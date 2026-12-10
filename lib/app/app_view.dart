@@ -1085,7 +1085,7 @@ class _AppViewState extends State<AppView> {
             ),
             Container(height: 1, color: separatorColor),
             // Content — TrinaGrid owns its own scrolling and sticky header.
-            // Per `components.md` C1.10 the package's filter/edit UIs are
+            // Per `components.md` C1.3 the package's filter/edit UIs are
             // bypassed; columns + rows are wired through `trina_grid_adapter`.
             Expanded(
               child: Stack(

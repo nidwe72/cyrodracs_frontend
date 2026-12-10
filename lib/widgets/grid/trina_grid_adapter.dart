@@ -27,7 +27,7 @@ double computeGridBodyHeight({
 
 /// Builds a [TrinaColumn] for the project's table surfaces.
 ///
-/// Project carve-outs (per `components.md` C1.10): in-cell editing,
+/// Project carve-outs (per `components.md` C1.3): in-cell editing,
 /// built-in filter UI, context menu, default sort cycle, and column drag
 /// are all disabled. Resize is enabled.
 ///
