@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../data_form_renderer/data_form_renderer_view.dart';
 import '../models/data_form.dart';
 import 'form_renderer_view.dart';
+import '../backend_url.dart';
 
 class BasicTab extends StatefulWidget {
   final String? helloMessage;
@@ -27,7 +28,7 @@ class _BasicTabState extends State<BasicTab> {
 
   Future<void> _fetchForm() async {
     try {
-      final response = await http.get(Uri.parse('http://localhost:8080/api/demo-form'));
+      final response = await http.get(Uri.parse('$backendUrl/api/demo-form'));
       if (response.statusCode == 200) {
         setState(() => _form = DataForm.fromJson(jsonDecode(response.body)));
       } else {

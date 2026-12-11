@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'admin/admin_tab.dart';
 import 'app/app_view.dart';
 import 'basic/basic_tab.dart';
+import 'backend_url.dart';
 // Note: _onHelloPressed still uses REST (/api/hello) — demo endpoint, not migrated to GraphQL
 
 class HomePage extends StatefulWidget {
@@ -17,7 +18,7 @@ class _HomePageState extends State<HomePage> {
   String? _helloMessage;
 
   Future<void> _onHelloPressed() async {
-    final response = await http.get(Uri.parse('http://localhost:8080/api/hello'));
+    final response = await http.get(Uri.parse('$backendUrl/api/hello'));
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
       setState(() {

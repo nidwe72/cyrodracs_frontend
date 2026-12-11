@@ -1,5 +1,6 @@
 import 'package:graphql/client.dart';
 import '../models/app_config_node.dart';
+import '../backend_url.dart';
 
 class BindingCompletion {
   final String segment;
@@ -135,7 +136,7 @@ const _appConfigFields = r'''
 
 class AppConfigService {
   static final _client = GraphQLClient(
-    link: HttpLink('http://localhost:8080/graphql'),
+    link: HttpLink('$backendUrl/graphql'),
     cache: GraphQLCache(),
   );
 

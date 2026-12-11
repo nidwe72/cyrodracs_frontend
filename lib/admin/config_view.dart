@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/test_node.dart';
 import 'tree_row.dart';
 import 'detail_panel.dart';
+import '../backend_url.dart';
 
 class _VisibleNode {
   final TestNode node;
@@ -50,7 +51,7 @@ class _ConfigViewState extends State<ConfigView> {
 
   Future<void> _fetchTree() async {
     try {
-      final response = await http.get(Uri.parse('http://localhost:8080/api/tree'));
+      final response = await http.get(Uri.parse('$backendUrl/api/tree'));
       if (response.statusCode == 200) {
         setState(() => _root = TestNode.fromJson(jsonDecode(response.body)));
         _focusNode.requestFocus();

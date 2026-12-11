@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import 'home_page.dart';
 import 'theme/app_theme.dart';
 
+/// UI-test build (`--dart-define=E2E=true`): build the semantics tree from
+/// the start, so test IDs are in the page (`testing.md` T4.1).
+const _e2e = bool.fromEnvironment('E2E');
+
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (_e2e) SemanticsBinding.instance.ensureSemantics();
   runApp(const MyApp());
 }
 
