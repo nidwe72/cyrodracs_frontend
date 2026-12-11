@@ -51,6 +51,7 @@ TrinaColumn buildTrinaColumn({
   double minWidth = 80,
   bool enableResize = true,
   TrinaColumnRenderer? cellRenderer,
+  String? testIdScope,
 }) {
   return TrinaColumn(
     title: header,
@@ -88,6 +89,8 @@ TrinaColumn buildTrinaColumn({
               animation: rebuildOn,
               builder: (_, __) => SortableFilterableHeader(
                 header: header,
+                sortTestId:
+                    testIdScope == null ? null : 'sort.$testIdScope.$columnKey',
                 isSortActive: getIsSortActive(),
                 sortDirection: getSortDirection(),
                 onSortToggle: () => onSortToggle(columnKey),

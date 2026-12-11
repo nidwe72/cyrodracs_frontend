@@ -15,6 +15,7 @@ import '../widgets/filters/debouncer.dart';
 import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
+import '../widgets/test_id.dart';
 
 /// Converts a SCREAMING_SNAKE_CASE backend type value to the camelCase name
 /// expected by [DataFormElementType.byName].
@@ -476,7 +477,7 @@ class _AppViewState extends State<AppView> {
   Widget? _buildFilterInputFor(_ColDef col) {
     final meta = _columnMeta[col.key];
     if (meta == null) return null;
-    return buildColumnFilterInput(
+    final input = buildColumnFilterInput(
       meta: meta,
       currentValue: _columnFilters[col.key],
       acquireController: (subkey) => _ensureController(col.key, subkey),
@@ -491,6 +492,9 @@ class _AppViewState extends State<AppView> {
       // Dismiss the picker overlay on any other-column filter change.
       dismissTrigger: _gridRebuildTrigger,
     );
+    return input == null
+        ? null
+        : testId('filter.${_selectedDef?.code}.${col.key}', input);
   }
 
   bool get _anyColumnFilterable {
@@ -520,12 +524,12 @@ class _AppViewState extends State<AppView> {
           final entity = entityFromRow(ctx.row);
           final id = (entity?['id'] as num?)?.toInt();
           if (id == null) return const SizedBox.shrink();
-          return Center(
+          return testId('grid.${def.code}.row.$id.edit', Center(
             child: AppTheme.actionIcon(
               icon: Icons.edit, tooltip: 'Edit',
               onTap: () => _editEntity(id),
             ),
-          );
+          ));
         },
       ));
     }
@@ -544,6 +548,7 @@ class _AppViewState extends State<AppView> {
         buildFilterInput: () => _buildFilterInputFor(col),
         enableResize: !isLastDataColumn,
         cellRenderer: _dataCellRenderer(col),
+        testIdScope: def.code,
       ));
     }
 
@@ -554,12 +559,12 @@ class _AppViewState extends State<AppView> {
         final entity = entityFromRow(ctx.row);
         final id = (entity?['id'] as num?)?.toInt();
         if (id == null) return const SizedBox.shrink();
-        return Center(
+        return testId('grid.${def.code}.row.$id.delete', Center(
           child: AppTheme.actionIcon(
             icon: Icons.delete, tooltip: 'Delete',
             onTap: () => _confirmDelete(id, entity?['name']),
           ),
-        );
+        ));
       },
     ));
 
@@ -571,14 +576,14 @@ class _AppViewState extends State<AppView> {
       final entity = entityFromRow(ctx.row);
       final value = entity?[col.key];
       final text = value == null ? '' : value.toString();
-      return Tooltip(
+      return testId('grid.${_selectedDef?.code}.row.${entity?['id']}.${col.key}', Tooltip(
         message: text,
         waitDuration: const Duration(milliseconds: 600),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: Text(text, overflow: TextOverflow.ellipsis, maxLines: 1),
         ),
-      );
+      ));
     };
   }
 
@@ -731,15 +736,15 @@ class _AppViewState extends State<AppView> {
         title: const Text('Unsaved changes'),
         content: const Text('You have unsaved changes. Discard and go back?'),
         actions: [
-          TextButton(
+          testId('dialog.cancel', TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
-          ),
-          TextButton(
+          )),
+          testId('dialog.confirm', TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(foregroundColor: Colors.red),
             child: const Text('Discard'),
-          ),
+          )),
         ],
       ),
     );
@@ -838,13 +843,13 @@ class _AppViewState extends State<AppView> {
   List<Widget> _buildTreeNodes(List<_ViewDef> defs, int depth) {
     final widgets = <Widget>[];
     for (final def in defs) {
-      widgets.add(_TreeNode(
+      widgets.add(testId('menu.${def.code}', _TreeNode(
         label: def.label,
         depth: depth,
         isGroup: def.type == 'GROUP',
         selected: _selectedDef?.code == def.code,
         onDoubleTap: () => _onNodeActivated(def),
-      ));
+      )));
       if (def.type == 'GROUP' && def.children.isNotEmpty) {
         widgets.addAll(_buildTreeNodes(def.children, depth + 1));
       }
@@ -892,22 +897,22 @@ class _AppViewState extends State<AppView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Root: ViewNode
-          _StackPathNode(
+          testId('path.0', _StackPathNode(
             label: def.label,
             depth: 0,
             isActive: frames.isEmpty,
             onTap: frames.isEmpty ? null : () => _popToIndex(-1),
-          ),
+          )),
           // Editor frames
           for (int i = 0; i < frames.length; i++)
-            _StackPathNode(
+            testId('path.${i + 1}', _StackPathNode(
               label: frames[i].label,
               depth: i + 1,
               isActive: i == frames.length - 1,
               onTap: i == frames.length - 1
                   ? null
                   : () => _popToIndex(i),
-            ),
+            )),
         ],
       ),
     );
@@ -1053,33 +1058,33 @@ class _AppViewState extends State<AppView> {
                 children: [
                   Text(def.label, style: AppTheme.panelHeaderTitle),
                   const SizedBox(width: AppTheme.spacingSm),
-                  Text('($_totalCount total)',
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+                  testId('grid.${def.code}.total', Text('($_totalCount total)',
+                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13))),
                   const Spacer(),
                   if (def.dataFormRef != null)
-                    IconButton(
+                    testId('grid.${def.code}.add', IconButton(
                       icon: const Icon(Icons.add, size: AppTheme.iconSize),
                       tooltip: 'Add',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: _addEntity,
-                    ),
+                    )),
                   const SizedBox(width: AppTheme.spacingSm),
-                  IconButton(
+                  testId('grid.${def.code}.clearFilters', IconButton(
                     icon: const Icon(Icons.filter_alt_off, size: AppTheme.iconSize),
                     tooltip: 'Clear filters',
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                     onPressed: _hasActiveFilters ? _clearColumnFilters : null,
-                  ),
+                  )),
                   const SizedBox(width: AppTheme.spacingSm),
-                  IconButton(
+                  testId('grid.${def.code}.reload', IconButton(
                     icon: const Icon(Icons.refresh, size: AppTheme.iconSize),
                     tooltip: 'Reload',
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                     onPressed: () => _fetchEntities(def, page: _page),
-                  ),
+                  )),
                 ],
               ),
             ),
@@ -1090,7 +1095,7 @@ class _AppViewState extends State<AppView> {
             Expanded(
               child: Stack(
                 children: [
-                  TrinaGrid(
+                  testId('grid.${def.code}', TrinaGrid(
                     // Generation in the key forces remount on each fetch —
                     // see `_gridGeneration` field for rationale.
                     key: ValueKey('entity-list:${def.code}:$_gridGeneration'),
@@ -1108,7 +1113,7 @@ class _AppViewState extends State<AppView> {
                                 style: const TextStyle(color: Colors.grey)),
                           )
                         : null,
-                  ),
+                  )),
                   if (_loading && !_initialFetchDone)
                     const Positioned.fill(
                       child: ColoredBox(
@@ -1131,36 +1136,36 @@ class _AppViewState extends State<AppView> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    IconButton(
+                    testId('grid.${def.code}.page.first', IconButton(
                       icon: const Icon(Icons.first_page, size: AppTheme.iconSize),
                       tooltip: 'First page',
                       onPressed: _page > 0
                           ? () => _fetchEntities(def, page: 0)
                           : null,
-                    ),
-                    IconButton(
+                    )),
+                    testId('grid.${def.code}.page.prev', IconButton(
                       icon: const Icon(Icons.chevron_left, size: AppTheme.iconSize),
                       tooltip: 'Previous page',
                       onPressed: _page > 0
                           ? () => _fetchEntities(def, page: _page - 1)
                           : null,
-                    ),
+                    )),
                     Text('Page ${_page + 1} of $_totalPages',
                         style: const TextStyle(fontSize: 13)),
-                    IconButton(
+                    testId('grid.${def.code}.page.next', IconButton(
                       icon: const Icon(Icons.chevron_right, size: AppTheme.iconSize),
                       tooltip: 'Next page',
                       onPressed: _page < _totalPages - 1
                           ? () => _fetchEntities(def, page: _page + 1)
                           : null,
-                    ),
-                    IconButton(
+                    )),
+                    testId('grid.${def.code}.page.last', IconButton(
                       icon: const Icon(Icons.last_page, size: AppTheme.iconSize),
                       tooltip: 'Last page',
                       onPressed: _page < _totalPages - 1
                           ? () => _fetchEntities(def, page: _totalPages - 1)
                           : null,
-                    ),
+                    )),
                   ],
                 ),
               ),
@@ -1176,15 +1181,15 @@ class _AppViewState extends State<AppView> {
         title: const Text('Confirm delete'),
         content: Text('Delete "${name ?? id}"?'),
         actions: [
-          TextButton(
+          testId('dialog.cancel', TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
-          ),
-          TextButton(
+          )),
+          testId('dialog.confirm', TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(foregroundColor: Colors.red),
             child: const Text('Delete'),
-          ),
+          )),
         ],
       ),
     );

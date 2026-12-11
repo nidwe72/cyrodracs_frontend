@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'column_sort.dart' show SortDirection;
+import '../test_id.dart';
 
 /// Two-row column header used inside a TrinaGrid via
 /// [TrinaColumn.titleRenderer]. Row 1 is the column label + sort glyph
@@ -17,6 +18,7 @@ class SortableFilterableHeader extends StatelessWidget {
     required this.sortDirection,
     required this.onSortToggle,
     this.filterInput,
+    this.sortTestId,
   });
 
   final String header;
@@ -24,6 +26,10 @@ class SortableFilterableHeader extends StatelessWidget {
   final SortDirection? sortDirection;
   final VoidCallback onSortToggle;
   final Widget? filterInput;
+
+  /// Test ID of the clickable label row (`sort.<grid>.<column>`,
+  /// `testing.md` T4.2); null leaves it without an ID.
+  final String? sortTestId;
 
   IconData get _glyph {
     if (!isSortActive) return Icons.unfold_more;
@@ -33,9 +39,12 @@ class SortableFilterableHeader extends StatelessWidget {
 
   Color? get _glyphColor => isSortActive ? null : Colors.grey.shade400;
 
+  Widget _withSortId(Widget w) =>
+      sortTestId == null ? w : testId(sortTestId!, w);
+
   @override
   Widget build(BuildContext context) {
-    final labelRow = InkWell(
+    final Widget labelRow = _withSortId(InkWell(
       onTap: onSortToggle,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -54,7 +63,7 @@ class SortableFilterableHeader extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
 
     if (filterInput == null) {
       return Center(child: labelRow);

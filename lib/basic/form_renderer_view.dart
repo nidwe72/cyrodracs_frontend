@@ -15,6 +15,7 @@ import '../widgets/filters/debouncer.dart';
 import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
+import '../widgets/test_id.dart';
 
 /// Callback for GRID add/edit actions: pushes a child editor.
 typedef GridActionCallback = void Function({
@@ -274,7 +275,9 @@ class _FormRendererViewState extends State<FormRendererView> {
     return FB5Row(
       classNames: 'g-3',
       children: elements
-          .map((e) => FB5Col(classNames: 'col-12 col-md-${e.cols}', child: _buildField(e)))
+          .map((e) => FB5Col(
+              classNames: 'col-12 col-md-${e.cols}',
+              child: testId('field.${widget.form.code}.${e.key}', _buildField(e))))
           .toList(),
     );
   }
@@ -508,14 +511,14 @@ class _FormRendererViewState extends State<FormRendererView> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
-          child: Form(
+          child: testId('form.${widget.form.code}', Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ..._buildRows(),
                 const SizedBox(height: 8),
-                ElevatedButton(onPressed: _onSubmit, child: const Text('Submit')),
+                testId('form.${widget.form.code}.save', ElevatedButton(onPressed: _onSubmit, child: const Text('Submit'))),
                 if (_submitResult != null) ...[
                   const SizedBox(height: 16),
                   const Divider(),
@@ -527,7 +530,7 @@ class _FormRendererViewState extends State<FormRendererView> {
                 ],
               ],
             ),
-          ),
+          )),
         ),
       ),
     );
@@ -914,7 +917,7 @@ class _MultiSelectFieldState extends State<_MultiSelectField> {
                 .toList(),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            testId('dialog.cancel', TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel'))),
             TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('OK')),
           ],
         ),
@@ -1792,15 +1795,15 @@ class _GridFieldState extends State<_GridField> {
         title: const Text('Confirm delete'),
         content: const Text('Remove this entry?'),
         actions: [
-          TextButton(
+          testId('dialog.cancel', TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
-          ),
-          TextButton(
+          )),
+          testId('dialog.confirm', TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(foregroundColor: Colors.red),
             child: const Text('Delete'),
-          ),
+          )),
         ],
       ),
     );
@@ -2031,7 +2034,7 @@ class _GridFieldState extends State<_GridField> {
   Widget? _buildFilterInputFor(GridTableColumn col) {
     final meta = _columnMeta[col.key];
     if (meta == null) return null;
-    return buildColumnFilterInput(
+    final input = buildColumnFilterInput(
       meta: meta,
       currentValue: _columnFilters[col.key],
       acquireController: (subkey) => _ensureController(col.key, subkey),
@@ -2053,6 +2056,9 @@ class _GridFieldState extends State<_GridField> {
       // dropdown options in create-new mode.
       pendingRowEnumValues: _pendingRowEnumValues(),
     );
+    return input == null
+        ? null
+        : testId('filter.${widget.dataFormCode}.${widget.elementCode}.${col.key}', input);
   }
 
   /// CF3.4.4 — collects, for each direct ENTITY_REF column on the row
@@ -2139,12 +2145,12 @@ class _GridFieldState extends State<_GridField> {
           if (isPending) return const SizedBox.shrink();
           final rowId = (entity?['id'] as num?)?.toInt();
           if (rowId == null) return const SizedBox.shrink();
-          return Center(
+          return testId('grid.${widget.dataFormCode}.${widget.elementCode}.row.$rowId.edit', Center(
             child: AppTheme.actionIcon(
               icon: Icons.edit, tooltip: 'Edit',
               onTap: () => widget.onEditAction!(rowId),
             ),
-          );
+          ));
         },
       ));
     }
@@ -2164,6 +2170,7 @@ class _GridFieldState extends State<_GridField> {
         buildFilterInput: () => _buildFilterInputFor(col),
         enableResize: !(isLastDataColumn && hasTrailing),
         cellRenderer: _dataCellRenderer(col, isFirstDataColumn: isFirstDataColumn),
+        testIdScope: '${widget.dataFormCode}.${widget.elementCode}',
       ));
     }
 
@@ -2177,23 +2184,23 @@ class _GridFieldState extends State<_GridField> {
           if (isPending) {
             if (!hasRemove) return const SizedBox.shrink();
             final pendingIndex = ctx.row.metadata!['pendingIndex'] as int;
-            return Center(
+            return testId('grid.${widget.dataFormCode}.${widget.elementCode}.pending.$pendingIndex.remove', Center(
               child: AppTheme.actionIcon(
                 icon: Icons.close,
                 tooltip: 'Remove',
                 onTap: () => widget.onRemovePending!(pendingIndex),
               ),
-            );
+            ));
           }
           if (!hasDelete) return const SizedBox.shrink();
           final rowId = (entity?['id'] as num?)?.toInt();
           if (rowId == null) return const SizedBox.shrink();
-          return Center(
+          return testId('grid.${widget.dataFormCode}.${widget.elementCode}.row.$rowId.delete', Center(
             child: AppTheme.actionIcon(
               icon: Icons.delete, tooltip: 'Delete',
               onTap: () => _confirmDelete(rowId),
             ),
-          );
+          ));
         },
       ));
     }
@@ -2211,6 +2218,10 @@ class _GridFieldState extends State<_GridField> {
       final value = entity?[col.key];
       final text = value == null ? '' : value.toString();
       final showBadge = isPending && ctx.rowIdx == 0 && isFirstDataColumn;
+      final rowKey = isPending
+          ? 'pending.${ctx.row.metadata?['pendingIndex']}'
+          : 'row.${entity?['id']}';
+      Widget withId(Widget w) => testId('grid.${widget.dataFormCode}.${widget.elementCode}.$rowKey.${col.key}', w);
 
       Widget textCell() => Tooltip(
             message: text,
@@ -2226,7 +2237,7 @@ class _GridFieldState extends State<_GridField> {
           );
 
       if (showBadge) {
-        return Row(children: [
+        return withId(Row(children: [
           Flexible(child: textCell()),
           const SizedBox(width: 6),
           Container(
@@ -2237,12 +2248,12 @@ class _GridFieldState extends State<_GridField> {
             ),
             child: const Text('pending', style: TextStyle(fontSize: 10)),
           ),
-        ]);
+        ]));
       }
-      return Align(
+      return withId(Align(
         alignment: AlignmentDirectional.centerStart,
         child: textCell(),
-      );
+      ));
     };
   }
 
@@ -2369,13 +2380,13 @@ class _GridFieldState extends State<_GridField> {
                   ],
                   const Spacer(),
                   if (widget.onAddAction != null)
-                    IconButton(
+                    testId('grid.${widget.dataFormCode}.${widget.elementCode}.add', IconButton(
                       icon: const Icon(Icons.add, size: AppTheme.iconSize),
                       tooltip: 'Add',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: widget.onAddAction,
-                    ),
+                    )),
                   if (widget.onAddAction != null)
                     const SizedBox(width: AppTheme.spacingSm),
                   // Clear-filters is available whenever the GRID has any
@@ -2383,20 +2394,20 @@ class _GridFieldState extends State<_GridField> {
                   // pending rows are filtered client-side too per
                   // columnFilters.md CF1.5.1.
                   if (_anyColumnFilterable)
-                    IconButton(
+                    testId('grid.${widget.dataFormCode}.${widget.elementCode}.clearFilters', IconButton(
                       icon: const Icon(Icons.filter_alt_off, size: AppTheme.iconSize),
                       tooltip: 'Clear filters',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: _hasActiveFilters ? _clearColumnFilters : null,
-                    ),
+                    )),
                   if (_anyColumnFilterable)
                     const SizedBox(width: AppTheme.spacingSm),
                   // Reload icon swaps for a same-sized spinner during any
                   // refetch so users see "we're working" without the table
                   // flickering away (gridElement.md G1.6.5 — Option A).
                   if (widget.entityId != null)
-                    IconButton(
+                    testId('grid.${widget.dataFormCode}.${widget.elementCode}.reload', IconButton(
                       icon: _loading
                           ? const SizedBox(
                               width: AppTheme.iconSize,
@@ -2408,7 +2419,7 @@ class _GridFieldState extends State<_GridField> {
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: _loading ? null : _fetchData,
-                    ),
+                    )),
                 ],
               ),
             ),
@@ -2444,7 +2455,7 @@ class _GridFieldState extends State<_GridField> {
                     : kTrinaColumnHeightNoFilter,
               ),
               width: double.infinity,
-              child: TrinaGrid(
+              child: testId('grid.${widget.dataFormCode}.${widget.elementCode}', TrinaGrid(
                 key: ValueKey(
                     'grid:${widget.dataFormCode}:${widget.elementCode}:$_gridGeneration'),
                 columns: _buildAllTrinaColumns(),
@@ -2475,7 +2486,7 @@ class _GridFieldState extends State<_GridField> {
                           style: const TextStyle(color: Colors.grey),
                         ),
                       ),
-              ),
+              )),
             ),
         ],
       ),
