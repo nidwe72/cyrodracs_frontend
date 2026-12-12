@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/filters/like_pattern.dart';
 import 'package:graphql/client.dart';
 import 'package:trina_grid/trina_grid.dart';
 import '../app_config_editor/app_config_service.dart';
@@ -17,13 +18,6 @@ import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
 import '../widgets/test_id.dart';
 
-/// Converts a SCREAMING_SNAKE_CASE backend type value to the camelCase name
-/// expected by [DataFormElementType.byName].
-String _toCamelCase(String screaming) {
-  final parts = screaming.toLowerCase().split('_').where((p) => p.isNotEmpty).toList();
-  return parts.first +
-      parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join();
-}
 
 DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
   for (final child in root.children) {
@@ -35,12 +29,7 @@ DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
             if (c.isCollection && c.label == 'elements') {
               for (final elem in c.children) {
                 final raw = elem.typeValue;
-                DataFormElementType type = DataFormElementType.inputString;
-                if (raw != null) {
-                  try {
-                    type = DataFormElementType.values.byName(_toCamelCase(raw));
-                  } catch (_) {}
-                }
+                final resolved = DataFormElement.resolveType(raw);
                 // Parse GridTableColumns and AddAction from children
                 final tableColumns = <GridTableColumn>[];
                 AddActionConfig? addAction;
@@ -89,7 +78,8 @@ DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
                 elements.add(DataFormElement(
                   key: elem.label,
                   label: elem.label,
-                  type: type,
+                  type: resolved.type,
+                  unknownType: resolved.unknownType,
                   dataBinding: elem.dataBinding,
                   dataBindingNodeId: elem.dataBindingNodeId,
                   entityProviderRef: elem.entityProviderRef,
@@ -97,6 +87,9 @@ DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
                   tableColumns: tableColumns,
                   reloadOnChangeOf: elem.reloadOnChangeOf,
                   mandatory: elem.mandatory,
+                  editable: elem.editable,
+                  editabilityExpressionRef: elem.editabilityExpressionRef,
+                  bindingProblem: elem.bindingProblem,
                   addAction: addAction,
                 ));
               }
@@ -141,10 +134,12 @@ class _ColDef {
   const _ColDef(this.header, this.key);
 }
 
+/// The views of the menu. A view without a type is left out, with its
+/// children: the type is mandatory (the Admin tab lists such views).
 List<_ViewDef> _buildViewDefs(AppConfigNode root) {
   for (final child in root.children) {
     if (child.isCollection && child.label == 'viewTree') {
-      return child.children.map(_buildViewDef).toList();
+      return child.children.where((v) => v.typeValue != null).map(_buildViewDef).toList();
     }
   }
   return [];
@@ -163,7 +158,7 @@ _ViewDef _buildViewDef(AppConfigNode node) {
       }
     } else if (child.isCollection && child.label == 'children') {
       for (final childNode in child.children) {
-        children.add(_buildViewDef(childNode));
+        if (childNode.typeValue != null) children.add(_buildViewDef(childNode));
       }
     }
   }
@@ -171,7 +166,7 @@ _ViewDef _buildViewDef(AppConfigNode node) {
   return _ViewDef(
     code: node.label,
     label: node.viewNodeLabel ?? node.label,
-    type: node.typeValue ?? 'GROUP',
+    type: node.typeValue!,
     dataFormRef: node.dataFormRef,
     content: node.viewContent,
     columns: columns,
@@ -180,13 +175,33 @@ _ViewDef _buildViewDef(AppConfigNode node) {
 }
 
 class AppView extends StatefulWidget {
-  const AppView({super.key});
+  /// The index of this view's tab in the enclosing [DefaultTabController]:
+  /// returning to it reloads the menu (bug-fix plan B6).
+  final int tabIndex;
+
+  const AppView({super.key, this.tabIndex = 0});
 
   @override
   State<AppView> createState() => _AppViewState();
 }
 
-class _AppViewState extends State<AppView> {
+class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
+  // Kept alive when another tab is shown: open forms and their unsaved
+  // values survive a tab switch (bug-fix plan B6).
+  @override
+  bool get wantKeepAlive => true;
+
+  TabController? _tabController;
+  /// Another tab was selected since the last menu load.
+  bool _wasAway = false;
+
+  /// Version of the live configuration, from the latest menu load.
+  String? _configVersion;
+  /// Version the open forms were built from; differs from
+  /// [_configVersion] after a configuration change → notice.
+  String? _formsVersion;
+  /// Bumped by "Reload form" to rebuild the open form.
+  int _formGeneration = 0;
   final _service = AppConfigService();
 
   List<_ViewDef> _viewDefs = [];
@@ -213,7 +228,9 @@ class _AppViewState extends State<AppView> {
   Map<String, ColumnFilterMeta> _columnMeta = const {};
   final Map<String, dynamic> _columnFilters = {};
   final Map<String, TextEditingController> _filterControllers = {};
-  final Debouncer _filterDebouncer = Debouncer();
+  // One debouncer per column: typing in a second column within 300 ms
+  // must not cancel the first column's pending filter (bug-fix plan B5).
+  final Map<String, Debouncer> _filterDebouncers = {};
   int _fetchSeq = 0;
 
   // TrinaGrid integration. We pass rows directly via the `rows` prop and
@@ -232,10 +249,13 @@ class _AppViewState extends State<AppView> {
 
   @override
   void dispose() {
+    _tabController?.removeListener(_onTabChanged);
     for (final c in _filterControllers.values) {
       c.dispose();
     }
-    _filterDebouncer.dispose();
+    for (final d in _filterDebouncers.values) {
+      d.dispose();
+    }
     _gridRebuildTrigger.dispose();
     super.dispose();
   }
@@ -246,21 +266,95 @@ class _AppViewState extends State<AppView> {
     _loadViewTree();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = DefaultTabController.maybeOf(context);
+    if (controller != _tabController) {
+      _tabController?.removeListener(_onTabChanged);
+      _tabController = controller;
+      controller?.addListener(_onTabChanged);
+    }
+  }
+
+  /// Back on this tab: reload the menu, so views added or changed in the
+  /// config editor show up, and learn the configuration version.
+  void _onTabChanged() {
+    final controller = _tabController;
+    if (controller == null) return;
+    // Noted even while the tab animation runs: a quick switch away and
+    // back may never report a settled index in between.
+    if (controller.index != widget.tabIndex) {
+      if (!_wasAway) setState(() => _wasAway = true); // hides semantics
+      return;
+    }
+    if (!_wasAway) return;
+    if (controller.indexIsChanging) {
+      setState(() {}); // shown again: semantics back at once
+      return;
+    }
+    setState(() => _wasAway = false);
+    _loadViewTree();
+  }
+
   Future<void> _loadViewTree() async {
     try {
       final root = await _service.fetchTree();
+      if (!mounted) return;
       if (root == null) {
         setState(() { _error = 'AppConfig not loaded'; _loading = false; });
         return;
       }
+      final changed = _configVersion != null && root.configVersion != _configVersion;
       setState(() {
         _viewDefs = _buildViewDefs(root);
+        _configVersion = root.configVersion;
         _loading = false;
+        // The selected view may have been renamed or removed
+        if (_selectedDef != null) {
+          _selectedDef = _findDef(_viewDefs, _selectedDef!.code) ?? _selectedDef;
+        }
       });
+      // A shown list follows the new configuration (columns, provider)
+      if (changed && _editorStack.isEmpty && _selectedDef?.type == 'ENTITY_LIST') {
+        _fetchColumnMeta(_selectedDef!);
+        _fetchEntities(_selectedDef!, page: _page);
+      }
     } catch (e) {
-      setState(() { _error = e.toString(); _loading = false; });
+      if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
   }
+
+  static _ViewDef? _findDef(List<_ViewDef> defs, String code) {
+    for (final d in defs) {
+      if (d.code == code) return d;
+      final hit = _findDef(d.children, code);
+      if (hit != null) return hit;
+    }
+    return null;
+  }
+
+  /// Rebuilds the open forms from the current configuration; the values
+  /// typed so far are kept.
+  Future<void> _reloadForms() async {
+    try {
+      final root = await _service.fetchTree();
+      if (!mounted || root == null) return;
+      setState(() {
+        for (final frame in _editorStack.frames) {
+          frame.form = _buildDataFormByCode(root, frame.dataFormCode) ?? frame.form;
+        }
+        _configVersion = root.configVersion;
+        _formsVersion = root.configVersion;
+        _formGeneration++;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  bool get _formsOutdated => _editorStack.isNotEmpty && _formsVersion != null
+      && _configVersion != null && _formsVersion != _configVersion;
 
   Future<void> _fetchColumnMeta(_ViewDef def) async {
     try {
@@ -268,7 +362,7 @@ class _AppViewState extends State<AppView> {
         document: gql(r'''
           query ColumnFilterMetadata($scope: ColumnFilterScopeInput!) {
             columnFilterMetadata(scope: $scope) {
-              columnKey filterType entityProviderRef entityRendererRef enumValues restrictByVisibleRows
+              columnKey filterType entityRendererRef enumValues restrictByVisibleRows
             }
           }
         '''),
@@ -309,7 +403,7 @@ class _AppViewState extends State<AppView> {
               'type': 'COMPARISON',
               'field': entry.key,
               'operator': 'LIKE',
-              'value': '%$value%',
+              'value': likeContains(value),
             });
           }
           break;
@@ -481,7 +575,7 @@ class _AppViewState extends State<AppView> {
       meta: meta,
       currentValue: _columnFilters[col.key],
       acquireController: (subkey) => _ensureController(col.key, subkey),
-      debouncer: _filterDebouncer,
+      debouncer: _filterDebouncers.putIfAbsent(col.key, Debouncer.new),
       onChanged: _onColumnFilterChanged,
       viewNodeCode: _selectedDef?.code,
       // CF3.4.3 — pass the host's user-filter tree so the backend can strip
@@ -636,6 +730,8 @@ class _AppViewState extends State<AppView> {
         setState(() { _error = 'DataForm "$dataFormCode" not found'; _loading = false; });
         return;
       }
+      if (_editorStack.isEmpty) _formsVersion = root.configVersion;
+      _configVersion = root.configVersion;
 
       Map<String, dynamic>? values;
       if (entityId != null) {
@@ -700,6 +796,8 @@ class _AppViewState extends State<AppView> {
               values: childValues,
               sourceElementCode: poppedFrame.sourceElementCode,
               displayValues: childDisplayValues ?? {},
+              // Its own unsaved rows go with it
+              children: List.of(poppedFrame.pendingChildren),
             ));
           }
         }
@@ -751,7 +849,12 @@ class _AppViewState extends State<AppView> {
     return result ?? false;
   }
 
-  void _onNodeActivated(_ViewDef def) {
+  Future<void> _onNodeActivated(_ViewDef def) async {
+    // Opening another entry closes the open forms: ask first (bug-fix plan B6)
+    if (_editorStack.hasUnsavedChanges) {
+      final confirmed = await _showUnsavedChangesDialog();
+      if (!confirmed || !mounted) return;
+    }
     if (def.type == 'ENTITY_LIST') {
       // Switching nodes resets per-table sort + filter state (CF1.3).
       _sortColumnKey = null;
@@ -807,6 +910,7 @@ class _AppViewState extends State<AppView> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context); // keep-alive
     if (_loading && _viewDefs.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -814,6 +918,16 @@ class _AppViewState extends State<AppView> {
       return Center(child: Text('Error: $_error', style: const TextStyle(color: Colors.red)));
     }
 
+    // While another tab is shown, the kept-alive view stays in the tree;
+    // its semantics (and test IDs) are left out (bug-fix plan B6).
+    final hidden = _tabController != null && _tabController!.index != widget.tabIndex;
+    return ExcludeSemantics(
+      excluding: hidden,
+      child: _buildMain(),
+    );
+  }
+
+  Widget _buildMain() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -879,9 +993,32 @@ class _AppViewState extends State<AppView> {
       children: [
         _buildStackPathTree(),
         const Divider(height: 1),
+        if (_formsOutdated) _buildConfigChangedNotice(),
         Expanded(child: _buildContent()),
       ],
     );
+  }
+
+  /// Shown above open forms when the configuration changed since they were
+  /// opened (bug-fix plan B6). Reloading keeps the values typed so far.
+  Widget _buildConfigChangedNotice() {
+    final scheme = Theme.of(context).colorScheme;
+    return testId('notice.configChanged', Container(
+      color: scheme.secondaryContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(children: [
+        Icon(Icons.info_outline, size: 18, color: scheme.onSecondaryContainer),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text('The configuration has changed.',
+              style: TextStyle(color: scheme.onSecondaryContainer)),
+        ),
+        testId('notice.configChanged.reload', TextButton(
+          onPressed: _reloadForms,
+          child: const Text('Reload form'),
+        )),
+      ]),
+    ));
   }
 
   /// Builds the vertical stack path tree above the editor area.
@@ -950,13 +1087,16 @@ class _AppViewState extends State<AppView> {
         _editorStack.frames[_editorStack.depth - 2].entityId == null;
 
     return FormRendererView(
-      key: ValueKey('edit-${frame.dataFormCode}-${frame.entityId ?? 'new'}-${_editorStack.depth}'),
+      key: ValueKey('edit-${frame.dataFormCode}-${frame.entityId ?? 'new'}-${_editorStack.depth}-$_formGeneration'),
       form: frame.form!,
       entityId: frame.entityId,
       initialValues: frame.formState ?? frame.initialValues,
       contextBindings: frame.contextBindings,
       onValuesChanged: (values) {
         frame.formState = values;
+      },
+      onBaselineReady: (values) {
+        frame.baseline ??= values;
       },
       pendingChildrenByElement: pendingByElement,
       onBeforeSave: isChildOfUnsavedParent
@@ -998,9 +1138,13 @@ class _AppViewState extends State<AppView> {
             '''),
             variables: {'dataFormCode': dataFormCode, 'elementCode': elementCode, 'entityId': entityId},
           ));
-          return !result.hasException;
+          if (!result.hasException) return null;
+          final errors = result.exception!.graphqlErrors;
+          return errors.isNotEmpty
+              ? errors.map((e) => e.message).join('\n')
+              : result.exception.toString();
         } catch (e) {
-          return false;
+          return e.toString();
         }
       },
       onRemovePending: (String elementCode, int index) {

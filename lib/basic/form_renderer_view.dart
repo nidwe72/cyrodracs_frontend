@@ -1,4 +1,5 @@
 import 'package:date_picker_plus/date_picker_plus.dart';
+import '../widgets/filters/like_pattern.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import 'package:graphql/client.dart';
@@ -26,8 +27,9 @@ typedef GridActionCallback = void Function({
   String? sourceElementCode,
 });
 
-/// Callback for GRID delete actions.
-typedef GridDeleteCallback = Future<bool> Function({
+/// Callback for GRID delete actions: deletes the row at once; returns null
+/// on success, else the error text.
+typedef GridDeleteCallback = Future<String?> Function({
   required String dataFormCode,
   required String elementCode,
   required int entityId,
@@ -54,6 +56,9 @@ class FormRendererView extends StatefulWidget {
   final Map<String, List<PendingChild>> pendingChildrenByElement;
   /// Callback to remove a pending child by element code and index.
   final void Function(String elementCode, int index)? onRemovePending;
+  /// Called once with the values the form starts with (after defaults are
+  /// filled in); "unsaved changes" compares the current values with these.
+  final void Function(Map<String, dynamic> values)? onBaselineReady;
 
   const FormRendererView({
     super.key,
@@ -68,6 +73,7 @@ class FormRendererView extends StatefulWidget {
     this.onValuesChanged,
     this.pendingChildrenByElement = const {},
     this.onRemovePending,
+    this.onBaselineReady,
   });
 
   @override
@@ -80,9 +86,22 @@ class _FormRendererViewState extends State<FormRendererView> {
   final Map<String, String> _displayLabels = {}; // entity select labels for display
   final Map<String, int> _reloadCounters = {}; // per-element reload counter for forcing rebuilds
   final Map<String, ElementState> _elementStates = {}; // central element state from evaluate endpoint
+  /// True once the first evaluation answered (or failed): until then entity
+  /// selects wait for their (possibly filtered) options instead of loading
+  /// the unfiltered list themselves.
+  bool _initialEvaluationDone = false;
   String? _submitResult;
 
+  /// Values of the elements the form may write (see
+  /// [DataFormElement.isWritable]); only these are saved and reported.
+  Map<String, dynamic> get _writableValues => {
+        for (final e in widget.form.elements)
+          if (e.isWritable) e.key: _values[e.key],
+      };
+
   void _updateValue(String key, dynamic value) {
+    // Empty text is no value (bug-fix plan B2).
+    if (value is String && value.trim().isEmpty) value = null;
     _values[key] = value;
     // Reset dependent elements that declare reloadOnChangeOf this key
     final hasDependents = widget.form.elements.any((e) => e.reloadOnChangeOf.contains(key));
@@ -96,7 +115,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       _evaluateForm(changedElement: key);
     }
     setState(() {});
-    widget.onValuesChanged?.call(Map<String, dynamic>.from(_values));
+    widget.onValuesChanged?.call(_writableValues);
   }
 
   Future<void> _evaluateForm({String? changedElement}) async {
@@ -112,32 +131,34 @@ class _FormRendererViewState extends State<FormRendererView> {
       );
       if (!mounted) return;
       setState(() {
+        _initialEvaluationDone = true;
         _elementStates.addAll(states);
-        // Bump reload counters for elements whose options changed
         for (final entry in states.entries) {
-          if (entry.value.options != null) {
+          // Bump reload counters for elements whose options or value changed
+          if (entry.value.options != null || entry.value.hasValue) {
             _reloadCounters[entry.key] = (_reloadCounters[entry.key] ?? 0) + 1;
           }
+          // Read-only (dotted) elements get their value from the evaluation
+          if (entry.value.hasValue) _values[entry.key] = entry.value.value;
         }
       });
     } catch (_) {
-      // Silently ignore evaluation errors — form remains functional
+      // Evaluation errors leave the form usable; entity selects then load
+      // their options themselves.
+      if (mounted && !_initialEvaluationDone) setState(() => _initialEvaluationDone = true);
     }
   }
 
-  /// Converts _values to Map<String, String> for the backend POST endpoint.
-  /// Uses dataBinding paths as keys (JPA field names) instead of element keys.
+  /// Converts _values to Map<String, String> for the backend.
+  /// Uses dataBinding paths as keys (JPA field names) instead of element
+  /// keys; read-only elements are left out.
   Map<String, String> _buildFormState() {
     final result = <String, String>{};
-    for (final entry in _values.entries) {
-      if (entry.value != null) {
-        // Resolve the dataBinding path for this element key
-        final element = widget.form.elements
-            .where((e) => e.key == entry.key)
-            .firstOrNull;
-        final key = element?.dataBinding ?? entry.key;
-        result[key] = entry.value.toString();
-      }
+    for (final e in widget.form.elements) {
+      if (!e.isWritable) continue;
+      final v = _values[e.key];
+      if (v == null) continue;
+      result[e.bindingPath] = v is List ? v.join(',') : v.toString();
     }
     return result;
   }
@@ -164,6 +185,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         };
       }
     }
+    widget.onBaselineReady?.call(_writableValues);
     // Initial evaluation: determine visibility and options for all elements.
     // Deferred to after first frame to avoid setState during build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -195,11 +217,9 @@ class _FormRendererViewState extends State<FormRendererView> {
   }
 
   Future<void> _persistEntity() async {
-    // Only send values for elements that belong to this form
-    final formKeys = widget.form.elements.map((e) => e.key).toSet();
-    final filteredValues = Map<String, dynamic>.fromEntries(
-      _values.entries.where((e) => formKeys.contains(e.key)),
-    );
+    // Only the writable elements of this form are sent: never read-only
+    // (dotted) fields, grids or values of other forms.
+    final filteredValues = _writableValues;
 
     // Check if caller wants to intercept (e.g., collect as pending instead of persisting)
     if (widget.onBeforeSave != null) {
@@ -250,6 +270,15 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
   }
 
+  /// May the user edit [e] now? [DataFormElement.isWritable], and for an
+  /// element with an editability rule the rule's result for this record
+  /// (locked until the evaluation answers).
+  bool _canEdit(DataFormElement e) {
+    if (!e.isWritable) return false;
+    if (e.editabilityExpressionRef == null) return true;
+    return _elementStates[e.key]?.editable ?? false;
+  }
+
   bool _isElementVisible(DataFormElement e) {
     final state = _elementStates[e.key];
     if (state == null) return true; // no state = visible by default
@@ -282,7 +311,74 @@ class _FormRendererViewState extends State<FormRendererView> {
     );
   }
 
+  /// The field label; mandatory fields are marked with " *".
+  String _label(DataFormElement e) => e.mandatory ? '${e.label} *' : e.label;
+
+  Widget _lockIcon(DataFormElement e) => testId('field.${widget.form.code}.${e.key}.locked',
+      const Icon(Icons.lock, size: 16, color: Colors.grey));
+
+  /// A read-only value as text.
+  static String _displayText(dynamic v) {
+    if (v == null) return '';
+    if (v is List) return v.join(', ');
+    if (v is double && v == v.truncateToDouble()) return v.toInt().toString();
+    return v.toString();
+  }
+
   Widget _buildField(DataFormElement e) {
+    final field = _buildFieldWidget(e);
+    if (!e.mandatory || !_canEdit(e) || widget.contextBindings.containsKey(e.key)) return field;
+    // Mandatory: checked in the form before saving (the server checks too).
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        field,
+        FormField<Object?>(
+          validator: (_) {
+            final v = _values[e.key];
+            final empty = v == null || (v is String && v.trim().isEmpty) || (v is List && v.isEmpty);
+            return empty ? '${e.label} is mandatory' : null;
+          },
+          builder: (state) => state.hasError
+              ? testId('field.${widget.form.code}.${e.key}.error', Padding(
+                  padding: const EdgeInsets.only(left: 12, bottom: 8),
+                  child: Text(state.errorText!,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
+                ))
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFieldWidget(DataFormElement e) {
+    // Unknown or missing type: a visible placeholder, not a guessed field
+    if (e.unknownType != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: testId('field.${widget.form.code}.${e.key}.unknownType', InputDecorator(
+          decoration: InputDecoration(
+            labelText: e.label,
+            errorText: "Unknown element type '${e.unknownType}': check the configuration",
+          ),
+          child: const SizedBox(height: 20),
+        )),
+      );
+    }
+    // Binding to an attribute that does not exist: shown, never written
+    if (e.bindingProblem != null && e.type != DataFormElementType.grid) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: testId('field.${widget.form.code}.${e.key}.brokenBinding', InputDecorator(
+          decoration: InputDecoration(
+            labelText: e.label,
+            errorText: 'Data binding broken: ${e.bindingProblem}',
+            errorMaxLines: 3,
+          ),
+          child: const SizedBox(height: 20),
+        )),
+      );
+    }
     // Context-bound fields are rendered as read-only
     final isBound = widget.contextBindings.containsKey(e.key);
     if (isBound) {
@@ -327,116 +423,170 @@ class _FormRendererViewState extends State<FormRendererView> {
         ),
       );
     }
+    // Not editable (editability off, or its rule says no for this record):
+    // shown with a lock. A read-only dotted binding such as
+    // producer.foundationYear follows the related select.
+    if (!_canEdit(e) && e.type != DataFormElementType.grid) {
+      final v = _values[e.key];
+      if (e.type == DataFormElementType.entitySelect) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: _EntitySelectField(
+            key: ValueKey('${e.key}_ro_${_reloadCounters[e.key] ?? 0}'),
+            label: e.label,
+            providerCode: e.entityProviderRef ?? '',
+            rendererCode: e.entityRendererRef ?? '',
+            initialValue: v == null ? null : int.tryParse(v.toString()),
+            onChanged: (_) {},
+            onSaved: (_) {},
+            readOnly: true,
+          ),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        // Plain text, not a disabled input: readable for screen readers and tests.
+        child: InputDecorator(
+          decoration: InputDecoration(labelText: e.label, suffixIcon: _lockIcon(e), enabled: false),
+          child: testId('field.${widget.form.code}.${e.key}.value', Text(_displayText(v),
+              style: TextStyle(color: Theme.of(context).disabledColor, fontSize: 16))),
+        ),
+      );
+    }
+    final value = _values[e.key];
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: switch (e.type) {
         DataFormElementType.inputString => TextFormField(
-            initialValue: _values[e.key]?.toString(),
-            decoration: InputDecoration(labelText: e.label),
+            initialValue: value?.toString(),
+            decoration: InputDecoration(labelText: _label(e)),
             onChanged: (v) => _updateValue(e.key, v),
-            onSaved: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.inputNumber => TextFormField(
-            decoration: InputDecoration(labelText: e.label),
+            initialValue: _displayText(value),
+            decoration: InputDecoration(labelText: _label(e)),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onSaved: (v) => _values[e.key] = v == null || v.isEmpty ? null : double.tryParse(v),
+            validator: (v) => v != null && v.trim().isNotEmpty && num.tryParse(v.trim()) == null
+                ? 'Not a number'
+                : null,
+            onChanged: (v) {
+              final t = v.trim();
+              // Invalid text keeps the last valid value; the validator reports it.
+              if (t.isEmpty) {
+                _updateValue(e.key, null);
+              } else if (num.tryParse(t) != null) {
+                _updateValue(e.key, num.parse(t));
+              }
+            },
           ),
         DataFormElementType.inputEmail => TextFormField(
-            decoration: InputDecoration(labelText: e.label),
+            initialValue: value?.toString(),
+            decoration: InputDecoration(labelText: _label(e)),
             keyboardType: TextInputType.emailAddress,
             onChanged: (v) => _updateValue(e.key, v),
-            onSaved: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.inputPassword => _PasswordField(
-            label: e.label,
-            onSaved: (v) => _updateValue(e.key, v),
+            label: _label(e),
+            initialValue: value?.toString(),
+            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.textarea => TextFormField(
+            initialValue: value?.toString(),
             decoration: InputDecoration(
-              labelText: e.label,
-      
+              labelText: _label(e),
               alignLabelWithHint: true,
             ),
             maxLines: e.rows ?? 3,
-            onSaved: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.select => DropdownButtonFormField<String>(
-            decoration: InputDecoration(labelText: e.label),
-            items: e.options.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
             onChanged: (v) => _updateValue(e.key, v),
-            onSaved: (v) => _updateValue(e.key, v),
+          ),
+        DataFormElementType.select => _SelectField(
+            label: _label(e),
+            options: e.options,
+            initialValue: value?.toString(),
+            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.multiSelect => _MultiSelectField(
-            label: e.label,
+            label: _label(e),
             options: e.options,
+            initialValue: _asStringList(value),
             onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.checkboxGroup => _CheckboxGroupField(
-            label: e.label,
+            label: _label(e),
             options: e.options,
+            initialValue: _asStringList(value),
             onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.radioGroup => _RadioGroupField(
-            label: e.label,
+            label: _label(e),
             options: e.options,
+            initialValue: value?.toString(),
             onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.checkbox => _CheckboxField(
-            label: e.label,
+            label: _label(e),
+            initialValue: _asBool(value),
             onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.toggle => _ToggleField(
-            label: e.label,
+            label: _label(e),
+            initialValue: _asBool(value),
             onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.datePicker => _DateField(
-            label: e.label,
-            initialValue: _values[e.key]?.toString(),
-            onSaved: (v) => _updateValue(e.key, v),
+            label: _label(e),
+            initialValue: value?.toString(),
+            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.timePicker => _TimeField(
-            label: e.label,
-            onSaved: (v) => _updateValue(e.key, v),
+            label: _label(e),
+            initialValue: value?.toString(),
+            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.dateTimePicker => _DateTimeField(
-            label: e.label,
-            onSaved: (v) => _updateValue(e.key, v),
+            label: _label(e),
+            initialValue: value?.toString(),
+            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.dateRangePicker => _DateRangeField(
-            label: e.label,
-            onSaved: (v) => _updateValue(e.key, v),
+            label: _label(e),
+            initialValue: value?.toString(),
+            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.slider => _SliderField(
-            label: e.label,
+            label: _label(e),
             min: e.min ?? 0.0,
             max: e.max ?? 100.0,
+            initialValue: value is num ? value.toDouble() : double.tryParse('${value ?? ''}'),
             onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.rating => _RatingField(
-            label: e.label,
+            label: _label(e),
             max: e.max?.toInt() ?? 5,
+            initialValue: value is num ? value.toInt() : int.tryParse('${value ?? ''}') ?? 0,
             onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.datePickerYearMonth => _YearMonthField(
-            label: e.label,
-            initialValue: _values[e.key]?.toString(),
-            onSaved: (v) => _updateValue(e.key, v),
+            label: _label(e),
+            initialValue: value?.toString(),
+            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.entitySelect => _EntitySelectField(
-            key: ValueKey('${e.key}_${_reloadCounters[e.key] ?? 0}'),
-            label: e.label,
+            key: ValueKey('${e.key}_${_reloadCounters[e.key] ?? 0}_$_initialEvaluationDone'),
+            label: _label(e),
             providerCode: e.entityProviderRef ?? '',
             rendererCode: e.entityRendererRef ?? '',
-            initialValue: _values[e.key] != null
-                ? int.tryParse(_values[e.key].toString())
+            initialValue: value != null
+                ? int.tryParse(value.toString())
                 : null,
             onChanged: (v) => _updateValue(e.key, v),
-            onSaved: (v) => _updateValue(e.key, v),
+            onSaved: (_) {},
             onLabelChanged: (label) => _displayLabels[e.key] = label,
             dataFormCode: widget.form.code,
             entityId: widget.entityId,
             formState: _buildFormState(),
             preloadedOptions: _elementStates[e.key]?.options,
+            waitForOptions: !_initialEvaluationDone,
           ),
         DataFormElementType.grid => _GridField(
             label: e.label,
@@ -487,12 +637,11 @@ class _FormRendererViewState extends State<FormRendererView> {
                 : null,
             onDeleteAction: widget.onGridDelete != null
                 ? (int rowEntityId) async {
-                    final success = await widget.onGridDelete!(
+                    return widget.onGridDelete!(
                       dataFormCode: widget.form.code ?? '',
                       elementCode: e.key,
                       entityId: rowEntityId,
                     );
-                    return success;
                   }
                 : null,
             pendingRows: widget.pendingChildrenByElement[e.key] ?? const [],
@@ -503,6 +652,15 @@ class _FormRendererViewState extends State<FormRendererView> {
       },
     );
   }
+
+  static List<String> _asStringList(dynamic v) {
+    if (v == null) return const [];
+    if (v is List) return v.map((x) => x.toString()).toList();
+    final s = v.toString();
+    return s.isEmpty ? const [] : s.split(',').map((x) => x.trim()).toList();
+  }
+
+  static bool _asBool(dynamic v) => v == true || v?.toString().toLowerCase() == 'true';
 
   @override
   Widget build(BuildContext context) {
@@ -541,11 +699,36 @@ class _FormRendererViewState extends State<FormRendererView> {
 // Text-based fields
 // ---------------------------------------------------------------------------
 
+/// ISO date `yyyy-MM-dd`.
+String _isoDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// ISO time `HH:mm`.
+String _isoTime(TimeOfDay t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// `HH:mm` of an ISO time or date-time text (`10:30:00`, `2026-01-02T10:30`).
+String? _timePart(String? s) {
+  if (s == null || s.isEmpty) return null;
+  final t = s.contains('T') ? s.split('T')[1] : s;
+  return t.length >= 5 ? t.substring(0, 5) : t;
+}
+
+TimeOfDay? _parseTime(String? s) {
+  final t = _timePart(s);
+  if (t == null) return null;
+  final parts = t.split(':');
+  if (parts.length < 2) return null;
+  final h = int.tryParse(parts[0]), m = int.tryParse(parts[1]);
+  return h == null || m == null ? null : TimeOfDay(hour: h, minute: m);
+}
+
 class _PasswordField extends StatefulWidget {
   final String label;
-  final void Function(String?) onSaved;
+  final String? initialValue;
+  final void Function(String?) onChanged;
 
-  const _PasswordField({required this.label, required this.onSaved});
+  const _PasswordField({required this.label, this.initialValue, required this.onChanged});
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
@@ -557,16 +740,55 @@ class _PasswordFieldState extends State<_PasswordField> {
   @override
   Widget build(BuildContext context) {
     return TextFormField(
+      initialValue: widget.initialValue,
       obscureText: _obscure,
       decoration: InputDecoration(
         labelText: widget.label,
-
         suffixIcon: IconButton(
           icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off, size: 18),
           onPressed: () => setState(() => _obscure = !_obscure),
         ),
       ),
-      onSaved: widget.onSaved,
+      onChanged: widget.onChanged,
+    );
+  }
+}
+
+/// A read-only text field opened by a picker, with a clear button. Shows
+/// [display] of the value; reports the ISO value on every change.
+class _PickerTextField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+  final IconData icon;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  const _PickerTextField({
+    required this.label,
+    required this.controller,
+    required this.icon,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      readOnly: true,
+      onTap: onPick,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (controller.text.isNotEmpty)
+              IconButton(icon: const Icon(Icons.clear, size: 18), onPressed: onClear),
+            Icon(icon, size: 18),
+            const SizedBox(width: 8),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -574,9 +796,9 @@ class _PasswordFieldState extends State<_PasswordField> {
 class _DateField extends StatefulWidget {
   final String label;
   final String? initialValue;
-  final void Function(String?) onSaved;
+  final void Function(String?) onChanged;
 
-  const _DateField({required this.label, this.initialValue, required this.onSaved});
+  const _DateField({required this.label, this.initialValue, required this.onChanged});
 
   @override
   State<_DateField> createState() => _DateFieldState();
@@ -588,7 +810,8 @@ class _DateFieldState extends State<_DateField> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.initialValue ?? '');
+    final v = widget.initialValue ?? '';
+    _controller = TextEditingController(text: v.length > 10 ? v.substring(0, 10) : v);
   }
 
   @override
@@ -600,55 +823,33 @@ class _DateFieldState extends State<_DateField> {
   Future<void> _pick() async {
     final picked = await showDatePickerDialog(
       context: context,
-      initialDate: DateTime.now(),
+      initialDate: DateTime.tryParse(_controller.text) ?? DateTime.now(),
       minDate: DateTime(1800),
       maxDate: DateTime(2200),
     );
     if (picked != null) {
-      setState(() {
-        _controller.text =
-            '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
-      });
+      setState(() => _controller.text = _isoDate(picked));
+      widget.onChanged(_controller.text);
     }
   }
 
   void _clear() {
     setState(() => _controller.clear());
+    widget.onChanged(null);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      controller: _controller,
-      readOnly: true,
-      onTap: _pick,
-      decoration: InputDecoration(
-        labelText: widget.label,
-
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_controller.text.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.clear, size: 18),
-                onPressed: _clear,
-              ),
-            const Icon(Icons.calendar_today, size: 18),
-            const SizedBox(width: 8),
-          ],
-        ),
-      ),
-      onSaved: (_) => widget.onSaved(_controller.text.isEmpty ? null : _controller.text),
-    );
-  }
+  Widget build(BuildContext context) => _PickerTextField(
+      label: widget.label, controller: _controller, icon: Icons.calendar_today,
+      onPick: _pick, onClear: _clear);
 }
 
 class _YearMonthField extends StatefulWidget {
   final String label;
   final String? initialValue;
-  final void Function(String?) onSaved;
+  final void Function(String?) onChanged;
 
-  const _YearMonthField({required this.label, this.initialValue, required this.onSaved});
+  const _YearMonthField({required this.label, this.initialValue, required this.onChanged});
 
   @override
   State<_YearMonthField> createState() => _YearMonthFieldState();
@@ -656,11 +857,13 @@ class _YearMonthField extends StatefulWidget {
 
 class _YearMonthFieldState extends State<_YearMonthField> {
   late final TextEditingController _controller;
+  static final _pattern = RegExp(r'^\d{4}-\d{2}$');
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.initialValue ?? '');
+    final v = widget.initialValue ?? '';
+    _controller = TextEditingController(text: v.length > 7 ? v.substring(0, 7) : v);
   }
 
   @override
@@ -692,11 +895,13 @@ class _YearMonthFieldState extends State<_YearMonthField> {
         _controller.text =
             '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
       });
+      widget.onChanged(_controller.text);
     }
   }
 
   void _clear() {
     setState(() => _controller.clear());
+    widget.onChanged(null);
   }
 
   @override
@@ -706,7 +911,6 @@ class _YearMonthFieldState extends State<_YearMonthField> {
       decoration: InputDecoration(
         labelText: widget.label,
         hintText: 'YYYY-MM',
-
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -722,23 +926,34 @@ class _YearMonthFieldState extends State<_YearMonthField> {
           ],
         ),
       ),
-      onSaved: (_) => widget.onSaved(_controller.text.isEmpty ? null : _controller.text),
+      validator: (v) => v != null && v.isNotEmpty && !_pattern.hasMatch(v) ? 'Use YYYY-MM' : null,
+      onChanged: (v) {
+        setState(() {});
+        // Typed text counts once it is a complete year-month (or empty).
+        if (v.isEmpty) {
+          widget.onChanged(null);
+        } else if (_pattern.hasMatch(v)) {
+          widget.onChanged(v);
+        }
+      },
     );
   }
 }
 
 class _TimeField extends StatefulWidget {
   final String label;
-  final void Function(String?) onSaved;
+  final String? initialValue;
+  final void Function(String?) onChanged;
 
-  const _TimeField({required this.label, required this.onSaved});
+  const _TimeField({required this.label, this.initialValue, required this.onChanged});
 
   @override
   State<_TimeField> createState() => _TimeFieldState();
 }
 
 class _TimeFieldState extends State<_TimeField> {
-  final _controller = TextEditingController();
+  late final TextEditingController _controller =
+      TextEditingController(text: _timePart(widget.initialValue) ?? '');
 
   @override
   void dispose() {
@@ -747,40 +962,49 @@ class _TimeFieldState extends State<_TimeField> {
   }
 
   Future<void> _pick() async {
-    final picked = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+    final picked = await showTimePicker(
+        context: context, initialTime: _parseTime(_controller.text) ?? TimeOfDay.now());
     if (picked != null && mounted) {
-      setState(() => _controller.text = picked.format(context));
+      // ISO HH:mm, independent of the browser's 12/24 h format
+      setState(() => _controller.text = _isoTime(picked));
+      widget.onChanged(_controller.text);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      controller: _controller,
-      readOnly: true,
-      onTap: _pick,
-      decoration: InputDecoration(
-        labelText: widget.label,
-
-        suffixIcon: const Icon(Icons.access_time, size: 18),
-      ),
-      onSaved: (_) => widget.onSaved(_controller.text.isEmpty ? null : _controller.text),
-    );
+  void _clear() {
+    setState(() => _controller.clear());
+    widget.onChanged(null);
   }
+
+  @override
+  Widget build(BuildContext context) => _PickerTextField(
+      label: widget.label, controller: _controller, icon: Icons.access_time,
+      onPick: _pick, onClear: _clear);
 }
 
 class _DateTimeField extends StatefulWidget {
   final String label;
-  final void Function(String?) onSaved;
+  final String? initialValue;
+  final void Function(String?) onChanged;
 
-  const _DateTimeField({required this.label, required this.onSaved});
+  const _DateTimeField({required this.label, this.initialValue, required this.onChanged});
 
   @override
   State<_DateTimeField> createState() => _DateTimeFieldState();
 }
 
 class _DateTimeFieldState extends State<_DateTimeField> {
-  final _controller = TextEditingController();
+  /// The ISO value `yyyy-MM-ddTHH:mm`; the field shows it with a space.
+  String? _iso;
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.initialValue;
+    if (v != null && v.length >= 16) _iso = v.substring(0, 16);
+    _controller = TextEditingController(text: _iso?.replaceFirst('T', ' ') ?? '');
+  }
 
   @override
   void dispose() {
@@ -789,59 +1013,68 @@ class _DateTimeFieldState extends State<_DateTimeField> {
   }
 
   Future<void> _pick() async {
+    final current = _iso != null ? DateTime.tryParse(_iso!) : null;
     final date = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
+      initialDate: current ?? DateTime.now(),
       firstDate: DateTime(1900),
       lastDate: DateTime(2100),
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+    final time = await showTimePicker(
+        context: context,
+        initialTime: current != null ? TimeOfDay.fromDateTime(current) : TimeOfDay.now());
     if (time == null || !mounted) return;
     setState(() {
-      final d =
-          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-      _controller.text = '$d ${time.format(context)}';
+      _iso = '${_isoDate(date)}T${_isoTime(time)}';
+      _controller.text = _iso!.replaceFirst('T', ' ');
     });
+    widget.onChanged(_iso);
+  }
+
+  void _clear() {
+    setState(() {
+      _iso = null;
+      _controller.clear();
+    });
+    widget.onChanged(null);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      controller: _controller,
-      readOnly: true,
-      onTap: _pick,
-      decoration: InputDecoration(
-        labelText: widget.label,
-
-        suffixIcon: const Icon(Icons.calendar_today, size: 18),
-      ),
-      onSaved: (_) => widget.onSaved(_controller.text.isEmpty ? null : _controller.text),
-    );
-  }
+  Widget build(BuildContext context) => _PickerTextField(
+      label: widget.label, controller: _controller, icon: Icons.calendar_today,
+      onPick: _pick, onClear: _clear);
 }
 
 class _DateRangeField extends StatefulWidget {
   final String label;
-  final void Function(String?) onSaved;
+  final String? initialValue;
+  final void Function(String?) onChanged;
 
-  const _DateRangeField({required this.label, required this.onSaved});
+  const _DateRangeField({required this.label, this.initialValue, required this.onChanged});
 
   @override
   State<_DateRangeField> createState() => _DateRangeFieldState();
 }
 
 class _DateRangeFieldState extends State<_DateRangeField> {
-  final _controller = TextEditingController();
+  /// ISO 8601 interval `start/end`; shown as `start – end`.
+  String? _iso;
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.initialValue;
+    if (v != null && v.contains('/')) _iso = v;
+    _controller = TextEditingController(text: _iso?.replaceFirst('/', ' – ') ?? '');
+  }
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
-
-  String _fmt(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<void> _pick() async {
     final range = await showDateRangePicker(
@@ -854,43 +1087,89 @@ class _DateRangeFieldState extends State<_DateRangeField> {
       ),
     );
     if (range != null) {
-      setState(() => _controller.text = '${_fmt(range.start)} – ${_fmt(range.end)}');
+      setState(() {
+        _iso = '${_isoDate(range.start)}/${_isoDate(range.end)}';
+        _controller.text = _iso!.replaceFirst('/', ' – ');
+      });
+      widget.onChanged(_iso);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      controller: _controller,
-      readOnly: true,
-      onTap: _pick,
-      decoration: InputDecoration(
-        labelText: widget.label,
-
-        suffixIcon: const Icon(Icons.date_range, size: 18),
-      ),
-      onSaved: (_) => widget.onSaved(_controller.text.isEmpty ? null : _controller.text),
-    );
+  void _clear() {
+    setState(() {
+      _iso = null;
+      _controller.clear();
+    });
+    widget.onChanged(null);
   }
+
+  @override
+  Widget build(BuildContext context) => _PickerTextField(
+      label: widget.label, controller: _controller, icon: Icons.date_range,
+      onPick: _pick, onClear: _clear);
 }
 
 // ---------------------------------------------------------------------------
 // Selection fields
 // ---------------------------------------------------------------------------
 
+/// SELECT: the configured options plus "(none)". A stored value that is not
+/// among the options is shown as an extra, disabled entry, so it is
+/// neither lost nor silently replaced.
+class _SelectField extends StatelessWidget {
+  final String label;
+  final List<String> options;
+  final String? initialValue;
+  final void Function(String?) onChanged;
+
+  const _SelectField({
+    required this.label,
+    required this.options,
+    this.initialValue,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final unknown = initialValue != null && !options.contains(initialValue);
+    return DropdownButtonFormField<String>(
+      initialValue: initialValue,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        const DropdownMenuItem<String>(value: null, child: Text('(none)')),
+        ...options.map((o) => DropdownMenuItem(value: o, child: Text(o))),
+        if (unknown)
+          DropdownMenuItem<String>(
+            value: initialValue,
+            enabled: false,
+            child: Text('$initialValue (not in the list)',
+                style: const TextStyle(fontStyle: FontStyle.italic)),
+          ),
+      ],
+      onChanged: onChanged,
+    );
+  }
+}
+
 class _MultiSelectField extends StatefulWidget {
   final String label;
   final List<String> options;
+  final List<String> initialValue;
   final void Function(List<String>) onChanged;
 
-  const _MultiSelectField({required this.label, required this.options, required this.onChanged});
+  const _MultiSelectField({
+    required this.label,
+    required this.options,
+    this.initialValue = const [],
+    required this.onChanged,
+  });
 
   @override
   State<_MultiSelectField> createState() => _MultiSelectFieldState();
 }
 
 class _MultiSelectFieldState extends State<_MultiSelectField> {
-  final _selected = <String>{};
+  late final Set<String> _selected = {...widget.initialValue};
 
   Future<void> _open() async {
     final temp = Set<String>.from(_selected);
@@ -901,7 +1180,7 @@ class _MultiSelectFieldState extends State<_MultiSelectField> {
           title: Text(widget.label),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            children: widget.options
+            children: {...widget.options, ...temp}
                 .map((o) => CheckboxListTile(
                       title: Text(o),
                       value: temp.contains(o),
@@ -939,7 +1218,6 @@ class _MultiSelectFieldState extends State<_MultiSelectField> {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: widget.label,
-  
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           suffixIcon: const Icon(Icons.arrow_drop_down),
         ),
@@ -964,27 +1242,33 @@ class _MultiSelectFieldState extends State<_MultiSelectField> {
 class _CheckboxGroupField extends StatefulWidget {
   final String label;
   final List<String> options;
+  final List<String> initialValue;
   final void Function(List<String>) onChanged;
 
-  const _CheckboxGroupField({required this.label, required this.options, required this.onChanged});
+  const _CheckboxGroupField({
+    required this.label,
+    required this.options,
+    this.initialValue = const [],
+    required this.onChanged,
+  });
 
   @override
   State<_CheckboxGroupField> createState() => _CheckboxGroupFieldState();
 }
 
 class _CheckboxGroupFieldState extends State<_CheckboxGroupField> {
-  final _selected = <String>{};
+  late final Set<String> _selected = {...widget.initialValue};
 
   @override
   Widget build(BuildContext context) {
     return InputDecorator(
       decoration: InputDecoration(
         labelText: widget.label,
-
         contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       ),
       child: Column(
-        children: widget.options
+        // Stored values that are no longer options stay visible.
+        children: {...widget.options, ...widget.initialValue}
             .map((o) => SizedBox(
                   height: 32,
                   child: CheckboxListTile(
@@ -1014,42 +1298,54 @@ class _CheckboxGroupFieldState extends State<_CheckboxGroupField> {
 class _RadioGroupField extends StatefulWidget {
   final String label;
   final List<String> options;
+  final String? initialValue;
   final void Function(String?) onChanged;
 
-  const _RadioGroupField({required this.label, required this.options, required this.onChanged});
+  const _RadioGroupField({
+    required this.label,
+    required this.options,
+    this.initialValue,
+    required this.onChanged,
+  });
 
   @override
   State<_RadioGroupField> createState() => _RadioGroupFieldState();
 }
 
 class _RadioGroupFieldState extends State<_RadioGroupField> {
-  String? _selected;
+  late String? _selected = widget.initialValue;
 
   @override
   Widget build(BuildContext context) {
+    final options = [
+      ...widget.options,
+      if (widget.initialValue != null && !widget.options.contains(widget.initialValue))
+        widget.initialValue!,
+    ];
     return InputDecorator(
       decoration: InputDecoration(
         labelText: widget.label,
-
         contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       ),
-      child: Column(
-        children: widget.options
-            .map((o) => SizedBox(
-                  height: 32,
-                  child: RadioListTile<String>(
-                    title: Text(o, style: const TextStyle(fontSize: 14)),
-                    value: o,
-                    groupValue: _selected,
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    onChanged: (v) {
-                      setState(() => _selected = v);
-                      widget.onChanged(v);
-                    },
-                  ),
-                ))
-            .toList(),
+      child: RadioGroup<String>(
+        groupValue: _selected,
+        onChanged: (v) {
+          setState(() => _selected = v);
+          widget.onChanged(v);
+        },
+        child: Column(
+          children: options
+              .map((o) => SizedBox(
+                    height: 32,
+                    child: RadioListTile<String>(
+                      title: Text(o, style: const TextStyle(fontSize: 14)),
+                      value: o,
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ))
+              .toList(),
+        ),
       ),
     );
   }
@@ -1061,22 +1357,22 @@ class _RadioGroupFieldState extends State<_RadioGroupField> {
 
 class _CheckboxField extends StatefulWidget {
   final String label;
+  final bool initialValue;
   final void Function(bool) onChanged;
 
-  const _CheckboxField({required this.label, required this.onChanged});
+  const _CheckboxField({required this.label, this.initialValue = false, required this.onChanged});
 
   @override
   State<_CheckboxField> createState() => _CheckboxFieldState();
 }
 
 class _CheckboxFieldState extends State<_CheckboxField> {
-  bool _value = false;
+  late bool _value = widget.initialValue;
 
   @override
   Widget build(BuildContext context) {
     return InputDecorator(
       decoration: const InputDecoration(
-
         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       ),
       child: CheckboxListTile(
@@ -1097,22 +1393,22 @@ class _CheckboxFieldState extends State<_CheckboxField> {
 
 class _ToggleField extends StatefulWidget {
   final String label;
+  final bool initialValue;
   final void Function(bool) onChanged;
 
-  const _ToggleField({required this.label, required this.onChanged});
+  const _ToggleField({required this.label, this.initialValue = false, required this.onChanged});
 
   @override
   State<_ToggleField> createState() => _ToggleFieldState();
 }
 
 class _ToggleFieldState extends State<_ToggleField> {
-  bool _value = false;
+  late bool _value = widget.initialValue;
 
   @override
   Widget build(BuildContext context) {
     return InputDecorator(
       decoration: const InputDecoration(
-
         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       ),
       child: Row(
@@ -1121,7 +1417,7 @@ class _ToggleFieldState extends State<_ToggleField> {
           Switch(
             value: _value,
             activeTrackColor: BootstrapTheme.of(context).colors.secondary,
-            activeColor: Colors.white,
+            activeThumbColor: Colors.white,
             onChanged: (v) {
               setState(() => _value = v);
               widget.onChanged(v);
@@ -1141,12 +1437,14 @@ class _SliderField extends StatefulWidget {
   final String label;
   final double min;
   final double max;
+  final double? initialValue;
   final void Function(double) onChanged;
 
   const _SliderField({
     required this.label,
     required this.min,
     required this.max,
+    this.initialValue,
     required this.onChanged,
   });
 
@@ -1160,7 +1458,7 @@ class _SliderFieldState extends State<_SliderField> {
   @override
   void initState() {
     super.initState();
-    _value = widget.min;
+    _value = (widget.initialValue ?? widget.min).clamp(widget.min, widget.max);
   }
 
   @override
@@ -1168,7 +1466,6 @@ class _SliderFieldState extends State<_SliderField> {
     return InputDecorator(
       decoration: InputDecoration(
         labelText: '${widget.label}: ${_value.toStringAsFixed(0)}',
-
         contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
       ),
       child: Slider(
@@ -1189,23 +1486,28 @@ class _SliderFieldState extends State<_SliderField> {
 class _RatingField extends StatefulWidget {
   final String label;
   final int max;
+  final int initialValue;
   final void Function(int) onChanged;
 
-  const _RatingField({required this.label, required this.max, required this.onChanged});
+  const _RatingField({
+    required this.label,
+    required this.max,
+    this.initialValue = 0,
+    required this.onChanged,
+  });
 
   @override
   State<_RatingField> createState() => _RatingFieldState();
 }
 
 class _RatingFieldState extends State<_RatingField> {
-  int _rating = 0;
+  late int _rating = widget.initialValue;
 
   @override
   Widget build(BuildContext context) {
     return InputDecorator(
       decoration: InputDecoration(
         labelText: widget.label,
-
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       ),
       child: Row(
@@ -1246,6 +1548,10 @@ class _EntitySelectField extends StatefulWidget {
   final int? entityId;
   final Map<String, String>? formState;
   final List<EntityOption>? preloadedOptions;
+  /// True while the form's first evaluation is still running: the field
+  /// waits for the (possibly filtered) options instead of loading the
+  /// unfiltered list.
+  final bool waitForOptions;
 
   const _EntitySelectField({
     super.key,
@@ -1261,6 +1567,7 @@ class _EntitySelectField extends StatefulWidget {
     this.entityId,
     this.formState,
     this.preloadedOptions,
+    this.waitForOptions = false,
   });
 
   @override
@@ -1281,7 +1588,7 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
     if (widget.preloadedOptions != null) {
       _options = widget.preloadedOptions!;
       _loading = false;
-    } else {
+    } else if (!widget.waitForOptions) {
       _fetchOptions();
     }
   }
@@ -1358,7 +1665,7 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
     }
 
     return DropdownButtonFormField<int>(
-      value: _options.any((o) => o.id == _selectedId) ? _selectedId : null,
+      initialValue: _options.any((o) => o.id == _selectedId) ? _selectedId : null,
       decoration: InputDecoration(
         labelText: widget.label,
 
@@ -1391,7 +1698,8 @@ class _GridField extends StatefulWidget {
   final AddActionConfig? addAction;
   final VoidCallback? onAddAction;
   final void Function(int entityId)? onEditAction;
-  final Future<bool> Function(int entityId)? onDeleteAction;
+  /// Deletes a saved row at once; null on success, else the error text.
+  final Future<String?> Function(int entityId)? onDeleteAction;
   final List<PendingChild> pendingRows;
   final void Function(int index)? onRemovePending;
 
@@ -1433,7 +1741,9 @@ class _GridFieldState extends State<_GridField> {
   Map<String, ColumnFilterMeta> _columnMeta = const {};
   final Map<String, dynamic> _columnFilters = {};
   final Map<String, TextEditingController> _filterControllers = {};
-  final Debouncer _filterDebouncer = Debouncer();
+  // One debouncer per column: typing in a second column within 300 ms
+  // must not cancel the first column's pending filter (bug-fix plan B2).
+  final Map<String, Debouncer> _filterDebouncers = {};
   int _fetchSeq = 0;
 
   // TrinaGrid integration. Same pattern as `app_view.dart` ENTITY_LIST:
@@ -1458,7 +1768,9 @@ class _GridFieldState extends State<_GridField> {
     for (final c in _filterControllers.values) {
       c.dispose();
     }
-    _filterDebouncer.dispose();
+    for (final d in _filterDebouncers.values) {
+      d.dispose();
+    }
     _gridRebuildTrigger.dispose();
     super.dispose();
   }
@@ -1538,13 +1850,20 @@ class _GridFieldState extends State<_GridField> {
     final meta = _columnMeta[colKey];
     if (meta == null) return null;
     final ascending = dir == SortDirection.asc;
+    // A related record sorts by the text it shows, like the backend does
+    // with the renderer's sort fields (bug-fix plan B5), not by its id.
+    final byText = meta.filterType == ColumnFilterType.entityRef;
     return (a, b) {
-      final va = _effectiveValue(a.key, a.value, colKey);
-      final vb = _effectiveValue(b.key, b.value, colKey);
+      final va = byText
+          ? _effectiveDisplay(a.key, a.value, colKey)
+          : _effectiveValue(a.key, a.value, colKey);
+      final vb = byText
+          ? _effectiveDisplay(b.key, b.value, colKey)
+          : _effectiveValue(b.key, b.value, colKey);
       if (va == null && vb == null) return 0;
       if (va == null) return ascending ? 1 : -1;
       if (vb == null) return ascending ? -1 : 1;
-      final base = _compareNonNull(va, vb, meta.filterType);
+      final base = _compareNonNull(va, vb, byText ? ColumnFilterType.string : meta.filterType);
       return ascending ? base : -base;
     };
   }
@@ -1792,8 +2111,11 @@ class _GridFieldState extends State<_GridField> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Confirm delete'),
-        content: const Text('Remove this entry?'),
+        title: const Text('Delete row'),
+        // A saved row is deleted at once, not when the form is saved
+        // (bug-fix plan B6: stays immediate, said clearly).
+        content: const Text('This row is deleted from the database now, '
+            'even if you leave the form without saving.'),
         actions: [
           testId('dialog.cancel', TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -1808,8 +2130,15 @@ class _GridFieldState extends State<_GridField> {
       ),
     );
     if (confirmed == true && widget.onDeleteAction != null) {
-      final success = await widget.onDeleteAction!(rowId);
-      if (success) _fetchData();
+      final error = await widget.onDeleteAction!(rowId);
+      if (!mounted) return;
+      if (error == null) {
+        _fetchData();
+      } else {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: testId('grid.deleteError', Text('Could not delete the row: $error')),
+        ));
+      }
     }
   }
 
@@ -1868,7 +2197,7 @@ class _GridFieldState extends State<_GridField> {
         document: gql(r'''
           query ColumnFilterMetadata($scope: ColumnFilterScopeInput!) {
             columnFilterMetadata(scope: $scope) {
-              columnKey filterType entityProviderRef entityRendererRef enumValues restrictByVisibleRows
+              columnKey filterType entityRendererRef enumValues restrictByVisibleRows
             }
           }
         '''),
@@ -1916,7 +2245,7 @@ class _GridFieldState extends State<_GridField> {
               'type': 'COMPARISON',
               'field': entry.key,
               'operator': 'LIKE',
-              'value': '%$value%',
+              'value': likeContains(value),
             });
           }
           break;
@@ -2038,7 +2367,7 @@ class _GridFieldState extends State<_GridField> {
       meta: meta,
       currentValue: _columnFilters[col.key],
       acquireController: (subkey) => _ensureController(col.key, subkey),
-      debouncer: _filterDebouncer,
+      debouncer: _filterDebouncers.putIfAbsent(col.key, Debouncer.new),
       onChanged: _onColumnFilterChanged,
       dataFormCode: widget.dataFormCode,
       elementCode: widget.elementCode,

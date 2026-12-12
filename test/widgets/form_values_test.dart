@@ -1,0 +1,304 @@
+import 'package:cyrodracs_frontend/models/data_form.dart';
+import 'package:cyrodracs_frontend/models/editor_stack.dart';
+import 'package:cyrodracs_frontend/models/form_values.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/finders.dart';
+import '../support/form_harness.dart';
+
+/// Bug-fix plan B2: form fields keep and report their values.
+void main() {
+  Map<String, dynamic>? last;
+  void track(Map<String, dynamic> v) => last = v;
+  setUp(() => last = null);
+
+  Map<String, dynamic>? saving(String op, Map<String, dynamic> vars) => switch (op) {
+        'Evaluate' => {
+            'evaluateDataForm': {'elements': <dynamic>[]}
+          },
+        'SaveFormData' => {
+            'saveDataFormData': {
+              'success': true,
+              'error': null,
+              'data': {'entityId': 1}
+            }
+          },
+        _ => null,
+      };
+
+  group('stored values are shown', () {
+    testWidgets('number, textarea, email, password', (tester) async {
+      await pumpForm(tester, [
+        element('n', 'inputNumber'),
+        element('t', 'textarea'),
+        element('m', 'inputEmail'),
+        element('p', 'inputPassword'),
+      ], initialValues: {'n': 12.0, 't': 'long text', 'm': 'a@b.c', 'p': 'secret'});
+      expect(find.text('12'), findsOneWidget);
+      expect(find.text('long text'), findsOneWidget);
+      expect(find.text('a@b.c'), findsOneWidget);
+      expect(find.text('secret'), findsOneWidget);
+    });
+
+    testWidgets('select shows a value that is not an option as disabled extra entry',
+        (tester) async {
+      await pumpForm(tester, [element('s', 'select', options: const ['A', 'B'])],
+          initialValues: {'s': 'OLD'});
+      expect(find.text('OLD (not in the list)'), findsOneWidget);
+    });
+
+    testWidgets('select, radio, checkbox, toggle, rating, slider', (tester) async {
+      await pumpForm(tester, [
+        element('s', 'select', options: const ['A', 'B']),
+        element('r', 'radioGroup', options: const ['X', 'Y']),
+        element('c', 'checkbox'),
+        element('g', 'toggle'),
+        element('k', 'rating'),
+        element('l', 'slider'),
+      ], initialValues: {'s': 'B', 'r': 'Y', 'c': true, 'g': true, 'k': 3, 'l': 40});
+      expect(find.text('B'), findsOneWidget);
+      final radios = tester.widgetList<RadioGroup<String>>(find.byType(RadioGroup<String>));
+      expect(radios.single.groupValue, 'Y');
+      expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isTrue);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(find.byIcon(Icons.star), findsNWidgets(3));
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 40);
+    });
+
+    testWidgets('multi-select and checkbox group', (tester) async {
+      await pumpForm(tester, [
+        element('m', 'multiSelect', options: const ['A', 'B']),
+        element('g', 'checkboxGroup', options: const ['A', 'B']),
+      ], initialValues: {'m': ['B'], 'g': ['A']});
+      expect(find.widgetWithText(Chip, 'B'), findsOneWidget);
+      final boxes = tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile)).toList();
+      expect(boxes.map((b) => b.value), [true, false]);
+    });
+
+    testWidgets('time and date-time in ISO form', (tester) async {
+      await pumpForm(tester, [
+        element('t', 'timePicker'),
+        element('d', 'dateTimePicker'),
+        element('a', 'datePicker'),
+      ], initialValues: {'t': '10:30:00', 'd': '2026-12-12T08:05:00', 'a': '2026-12-12'});
+      expect(find.text('10:30'), findsOneWidget);
+      expect(find.text('2026-12-12 08:05'), findsOneWidget);
+      expect(find.text('2026-12-12'), findsOneWidget);
+    });
+  });
+
+  group('changes are reported', () {
+    testWidgets('number is a number, empty text is null', (tester) async {
+      await pumpForm(tester, [element('n', 'inputNumber'), element('s', 'inputString')],
+          initialValues: {'s': 'x'}, onValuesChanged: track);
+      await tester.enterText(find.byType(TextFormField).first, '12');
+      expect(last!['n'], 12);
+      await tester.enterText(find.byType(TextFormField).last, '');
+      expect(last!['s'], isNull);
+    });
+
+    testWidgets('checkbox and toggle', (tester) async {
+      await pumpForm(tester, [element('c', 'checkbox'), element('g', 'toggle')],
+          onValuesChanged: track);
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+      expect(last!['c'], isTrue);
+      expect(last!['g'], isTrue);
+    });
+
+    testWidgets('a change triggers the evaluation of dependent elements', (tester) async {
+      final link = await pumpForm(tester, [
+        element('t', 'textarea'),
+        element('d', 'inputString', reloadOnChangeOf: const ['t']),
+      ]);
+      await tester.enterText(find.byType(TextFormField).first, 'abc');
+      await tester.pumpAndSettle();
+      expect(link.calls.where((c) => c.operationName == 'Evaluate' &&
+          (c.variables['input'] as Map)['changedElement'] == 't'), isNotEmpty);
+    });
+  });
+
+  group('mandatory', () {
+    testWidgets('marked, and an empty field blocks saving', (tester) async {
+      final link = await pumpForm(tester, [element('name', 'inputString', mandatory: true)],
+          handler: saving);
+      expect(find.text('name *'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), '   ');
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      expect(find.text('name is mandatory'), findsOneWidget);
+      expect(link.calls.where((c) => c.operationName == 'SaveFormData'), isEmpty);
+    });
+  });
+
+  group('dotted bindings', () {
+    Map<String, dynamic>? backend(String op, Map<String, dynamic> vars) {
+      if (op == 'Evaluate') {
+        final changed = (vars['input'] as Map)['changedElement'];
+        return {
+          'evaluateDataForm': {
+            'elements': [
+              {
+                'key': 'founded',
+                'value': {
+                  'visible': true,
+                  'options': null,
+                  'value': changed == null ? 1917 : 1932,
+                  'hasValue': true
+                }
+              },
+              {
+                'key': 'producer',
+                'value': {
+                  'visible': true,
+                  'options': [
+                    {'id': 3, 'label': 'Nikon'},
+                    {'id': 4, 'label': 'Canon'}
+                  ],
+                  'value': null,
+                  'hasValue': false
+                }
+              },
+            ]
+          }
+        };
+      }
+      return saving(op, vars);
+    }
+
+    final elements = [
+      element('producer', 'entitySelect', provider: 'p', renderer: 'r'),
+      element('founded', 'inputString', binding: 'producer.foundationYear', reloadOnChangeOf: const ['producer']),
+    ];
+
+    testWidgets('read-only with a lock, value from the evaluation, never sent', (tester) async {
+      final link = await pumpForm(tester, elements,
+          handler: backend, entityId: 1, initialValues: {'producer': 3, 'founded': 1917});
+      expect(byTestId('field.testForm.founded.locked'), findsOneWidget);
+      expect(find.text('1917'), findsOneWidget);
+
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      final save = link.calls.singleWhere((c) => c.operationName == 'SaveFormData');
+      final values = (save.variables['input'] as Map)['values'] as Map;
+      expect(values.containsKey('founded'), isFalse);
+      expect(values['producer'], 3);
+    });
+
+    testWidgets('follows a change of the related select', (tester) async {
+      await pumpForm(tester, elements, handler: backend, entityId: 1,
+          initialValues: {'producer': 3, 'founded': 1917});
+      await tester.tap(find.text('Nikon'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Canon').last);
+      await tester.pumpAndSettle();
+      expect(find.text('1932'), findsOneWidget);
+    });
+  });
+
+  testWidgets('entity select waits for the filtered options of the evaluation', (tester) async {
+    final link = await pumpForm(
+      tester,
+      [element('producer', 'entitySelect', provider: 'p', renderer: 'r')],
+      handler: (op, vars) => op == 'Evaluate'
+          ? {
+              'evaluateDataForm': {
+                'elements': [
+                  {
+                    'key': 'producer',
+                    'value': {
+                      'visible': true,
+                      'options': [
+                        {'id': 3, 'label': 'Nikon'}
+                      ],
+                      'value': null,
+                      'hasValue': false
+                    }
+                  }
+                ]
+              }
+            }
+          : null,
+    );
+    expect(link.calls.where((c) => c.operationName == 'EntityOptions'), isEmpty);
+  });
+
+  testWidgets('unknown element type shows a placeholder', (tester) async {
+    await pumpForm(tester, [element('x', 'FANCY_WIDGET')]);
+    expect(find.textContaining("Unknown element type 'FANCY_WIDGET'"), findsOneWidget);
+  });
+
+  group('unsaved changes', () {
+    test('equal values: empty text is null, 12.0 is 12, lists compare by content', () {
+      expect(formValuesEqual({'a': '', 'b': 12.0, 'c': ['x']}, {'a': null, 'b': 12, 'c': ['x']}), isTrue);
+      expect(formValuesEqual({'a': 'x'}, {'a': 'y'}), isFalse);
+      expect(formValuesEqual({'a': <String>[]}, {}), isTrue);
+    });
+
+    test('a new frame with only defaults has no unsaved changes', () {
+      final frame = EditorFrame(dataFormCode: 'f', form: DataForm.fromJson({'code': 'f', 'elements': []}));
+      frame.baseline = {'c': false, 'n': null};
+      frame.formState = {'c': false, 'n': ''};
+      expect(frame.hasUnsavedChanges, isFalse);
+      frame.formState = {'c': true, 'n': ''};
+      expect(frame.hasUnsavedChanges, isTrue);
+    });
+  });
+
+  group('editability', () {
+    testWidgets('a field that is not editable is locked and never sent', (tester) async {
+      final link = await pumpForm(tester,
+          [element('name', 'inputString'), element('serial', 'inputString', editable: false)],
+          handler: saving, initialValues: {'name': 'A', 'serial': 'S1'});
+      expect(byTestId('field.testForm.serial.locked'), findsOneWidget);
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      final save = link.calls.singleWhere((c) => c.operationName == 'SaveFormData');
+      final values = (save.variables['input'] as Map)['values'] as Map;
+      expect(values.containsKey('serial'), isFalse);
+      expect(values['name'], 'A');
+    });
+
+    Map<String, dynamic>? ruleSays(bool editable) => {
+          'evaluateDataForm': {
+            'elements': [
+              {
+                'key': 'serial',
+                'value': {'visible': true, 'editable': editable, 'options': null, 'value': null, 'hasValue': false}
+              }
+            ]
+          }
+        };
+
+    final ruled = [element('serial', 'inputString', editable: false, editabilityRule: 'r')];
+
+    testWidgets('an editability rule saying no locks the field', (tester) async {
+      await pumpForm(tester, ruled,
+          handler: (op, vars) => op == 'Evaluate' ? ruleSays(false) : null,
+          initialValues: {'serial': 'S1'});
+      expect(byTestId('field.testForm.serial.locked'), findsOneWidget);
+    });
+
+    testWidgets('an editability rule saying yes opens the field', (tester) async {
+      await pumpForm(tester, ruled,
+          handler: (op, vars) => op == 'Evaluate' ? ruleSays(true) : null,
+          initialValues: {'serial': 'S1'});
+      expect(byTestId('field.testForm.serial.locked'), findsNothing);
+    });
+  });
+
+  testWidgets('a broken binding is shown as such and never sent', (tester) async {
+    final link = await pumpForm(tester, [
+      element('name', 'inputString'),
+      element('serial', 'inputString', bindingProblem: "Camera has no attribute 'serial'"),
+    ], handler: saving, initialValues: {'name': 'A', 'serial': 'x'});
+    expect(byTestId('field.testForm.serial.brokenBinding'), findsOneWidget);
+    expect(find.textContaining("has no attribute 'serial'"), findsOneWidget);
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
+    final save = link.calls.singleWhere((c) => c.operationName == 'SaveFormData');
+    expect(((save.variables['input'] as Map)['values'] as Map).containsKey('serial'), isFalse);
+  });
+}

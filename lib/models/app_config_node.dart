@@ -30,10 +30,17 @@ class AppConfigNode {
   final int? templateNodeId;
   final String? filterInjectableRef;   // Expression code ref on EntityProvider
   final int? filterInjectableRefNodeId;
+  final String? filterExpressionRef;   // Expression code ref on a FilterNode
+  /// Root only: version of the live configuration (`AppConfig.version`,
+  /// "startId:counter"); changes with every configuration change.
+  final String? configVersion;
 
   // DataFormElement fields
   final List<String> reloadOnChangeOf;  // sibling element codes that trigger reload
   final bool mandatory;                  // field is required on save
+  final bool editable;                   // may a form write the field (editability)
+  final String? bindingProblem;          // set when the binding names no attribute
+  final String? editabilityExpressionRef;   // Expression deciding editability per record
   final String? visibilityExpressionRef;     // Expression code ref for visibility
   final int? visibilityExpressionRefNodeId;
 
@@ -51,6 +58,14 @@ class AppConfigNode {
   // backend SDL hides *NodeId suffix fields (see JavaSchemaGenerator);
   // the save flow falls back to addNode each time.
   final bool restrictByVisibleRows;
+  // AddAction: the form a new row opens in, and the label of new rows.
+  // ContextBinding: the element it fills (target), where the value comes
+  // from (source), and the form the target belongs to (for the choices).
+  final String? addActionTarget;
+  final String? addActionLabel;
+  final String? contextTarget;
+  final String? contextSource;
+  final String? contextTargetFormRef;
   final int? restrictByVisibleRowsNodeId;
 
   // collection-node fields
@@ -79,8 +94,13 @@ class AppConfigNode {
     this.templateNodeId,
     this.filterInjectableRef,
     this.filterInjectableRefNodeId,
+    this.filterExpressionRef,
+    this.configVersion,
     this.reloadOnChangeOf = const [],
     this.mandatory = false,
+    this.editable = false,
+    this.bindingProblem,
+    this.editabilityExpressionRef,
     this.visibilityExpressionRef,
     this.visibilityExpressionRefNodeId,
     this.viewNodeLabel,
@@ -90,6 +110,11 @@ class AppConfigNode {
     this.viewContent,
     this.viewContentNodeId,
     this.restrictByVisibleRows = true,
+    this.addActionTarget,
+    this.addActionLabel,
+    this.contextTarget,
+    this.contextSource,
+    this.contextTargetFormRef,
     this.restrictByVisibleRowsNodeId,
     this.childTypeCode,
     this.parentId,
@@ -115,6 +140,15 @@ class AppConfigNode {
 
   /// True for EntityProvider nodes.
   bool get isEntityProvider => typeCode == 'EntityProvider';
+
+  /// For a provider: whether it filters by an expression (its own filter
+  /// expression or one in a filter node). List views ignore such filters.
+  bool get usesExpressionFilter {
+    if (filterInjectableRef != null && filterInjectableRef!.isNotEmpty) return true;
+    bool walk(AppConfigNode n) =>
+        (n.filterExpressionRef != null && n.filterExpressionRef!.isNotEmpty) || n.children.any(walk);
+    return children.any(walk);
+  }
 
   /// True for EntityRenderer nodes.
   bool get isEntityRenderer => typeCode == 'EntityRenderer';
@@ -147,6 +181,10 @@ class AppConfigNode {
 
   /// True for SortField nodes.
   bool get isSortField => typeCode == 'SortField';
+
+  bool get isAddAction => typeCode == 'AddAction';
+
+  bool get isContextBinding => typeCode == 'ContextBinding';
 
   // ---------------------------------------------------------------------------
   // JSON parsing
@@ -184,7 +222,7 @@ class AppConfigNode {
             label: c['code'] as String,
             kind: AppConfigNodeKind.instance,
             id: (c['id'] as num?)?.toInt(),
-            typeCode: 'TableColumn',
+            typeCode: 'GridTableColumn',
             dataBinding: c['key'] as String?,
             dataBindingNodeId: (c['keyNodeId'] as num?)?.toInt(),
             viewNodeLabel: c['header'] as String?,
@@ -199,7 +237,7 @@ class AppConfigNode {
         // Parse AddAction for GRID elements
         final addActionRaw = elem['addAction'] as Map<String, dynamic>?;
         AppConfigNode? addActionNode;
-        if (addActionRaw != null && addActionRaw['targetDataFormRef'] != null) {
+        if (addActionRaw != null) {
           final bindingsRaw = (addActionRaw['contextBindings'] as List<dynamic>?) ?? [];
           final bindingNodes = <AppConfigNode>[];
           for (final b in bindingsRaw) {
@@ -209,19 +247,24 @@ class AppConfigNode {
               kind: AppConfigNodeKind.instance,
               id: (bm['id'] as num?)?.toInt(),
               typeCode: 'ContextBinding',
+              contextTarget: bm['target'] as String?,
+              contextSource: bm['source'] as String?,
+              contextTargetFormRef: addActionRaw['targetDataFormRef'] as String?,
               children: [
-                AppConfigNode(
-                  label: bm['target'] as String? ?? '',
-                  kind: AppConfigNodeKind.instance,
-                  typeCode: 'ContextBindingTarget',
-                  children: const [],
-                ),
-                AppConfigNode(
-                  label: bm['source'] as String? ?? '',
-                  kind: AppConfigNodeKind.instance,
-                  typeCode: 'ContextBindingSource',
-                  children: const [],
-                ),
+                if (bm['target'] != null)
+                  AppConfigNode(
+                    label: bm['target'] as String,
+                    kind: AppConfigNodeKind.instance,
+                    typeCode: 'ContextBindingTarget',
+                    children: const [],
+                  ),
+                if (bm['source'] != null)
+                  AppConfigNode(
+                    label: bm['source'] as String,
+                    kind: AppConfigNodeKind.instance,
+                    typeCode: 'ContextBindingSource',
+                    children: const [],
+                  ),
               ],
             ));
           }
@@ -230,13 +273,16 @@ class AppConfigNode {
             kind: AppConfigNodeKind.instance,
             id: (addActionRaw['id'] as num?)?.toInt(),
             typeCode: 'AddAction',
+            addActionTarget: addActionRaw['targetDataFormRef'] as String?,
+            addActionLabel: addActionRaw['childLabel'] as String?,
             children: [
-              AppConfigNode(
-                label: addActionRaw['targetDataFormRef'] as String? ?? '',
-                kind: AppConfigNodeKind.instance,
-                typeCode: 'AddActionTarget',
-                children: const [],
-              ),
+              if (addActionRaw['targetDataFormRef'] != null)
+                AppConfigNode(
+                  label: addActionRaw['targetDataFormRef'] as String,
+                  kind: AppConfigNodeKind.instance,
+                  typeCode: 'AddActionTarget',
+                  children: const [],
+                ),
               if (addActionRaw['childLabel'] != null)
                 AppConfigNode(
                   label: addActionRaw['childLabel'] as String,
@@ -248,6 +294,7 @@ class AppConfigNode {
                 label: 'contextBindings',
                 kind: AppConfigNodeKind.collection,
                 childTypeCode: 'ContextBinding',
+                parentId: (addActionRaw['id'] as num?)?.toInt(),
                 children: bindingNodes,
               ),
             ],
@@ -266,6 +313,15 @@ class AppConfigNode {
         }
         if (addActionNode != null) {
           elemChildren.add(addActionNode);
+        } else if (elemType == 'GRID') {
+          // A grid without add action: a slot to create one (single value)
+          elemChildren.add(AppConfigNode(
+            label: 'addAction',
+            kind: AppConfigNodeKind.collection,
+            childTypeCode: 'AddAction',
+            parentId: elemId,
+            children: const [],
+          ));
         }
 
         elementNodes.add(AppConfigNode(
@@ -283,6 +339,9 @@ class AppConfigNode {
           entityRendererRefNodeId: (elem['entityRendererRefNodeId'] as num?)?.toInt(),
           reloadOnChangeOf: (elem['reloadOnChangeOf'] as List<dynamic>?)?.cast<String>() ?? const [],
           mandatory: elem['mandatory'] as bool? ?? false,
+          editable: elem['editable'] as bool? ?? false,
+          bindingProblem: elem['bindingProblem'] as String?,
+          editabilityExpressionRef: (elem['editabilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
           visibilityExpressionRef: (elem['visibilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
           visibilityExpressionRefNodeId: ((elem['visibilityRule'] as Map<String, dynamic>?)?['expressionRefNodeId'] as num?)?.toInt(),
           children: elemChildren,
@@ -424,6 +483,7 @@ class AppConfigNode {
     }
 
     return AppConfigNode(
+      configVersion: json['version'] as String?,
       label: rootCode,
       kind: AppConfigNodeKind.instance,
       id: rootId,
@@ -590,6 +650,7 @@ class AppConfigNode {
       viewNodeLabel: fn['value'] as String?,       // comparison value (reuse viewNodeLabel)
       viewNodeLabelNodeId: (fn['valueNodeId'] as num?)?.toInt(),
       viewContent: valueItems.join(','),           // IN values as comma-separated (reuse viewContent)
+      filterExpressionRef: fn['expressionRef'] as String?,
       children: instanceChildren,
     );
   }

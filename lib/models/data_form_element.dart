@@ -21,6 +21,26 @@ enum DataFormElementType {
   grid,
 }
 
+/// Converts a backend type value (`DATE_PICKER__YEAR_MONTH`) to the
+/// camelCase name of [DataFormElementType] (`datePickerYearMonth`).
+String screamingToCamelCase(String screaming) {
+  final parts = screaming.toLowerCase().split('_').where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '';
+  return parts.first +
+      parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join();
+}
+
+/// The element type for a backend value (`INPUT_STRING`) or a camelCase
+/// name (`inputString`); null when the frontend does not know it.
+DataFormElementType? parseElementType(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  final name = raw.contains('_') || raw == raw.toUpperCase() ? screamingToCamelCase(raw) : raw;
+  for (final t in DataFormElementType.values) {
+    if (t.name == name) return t;
+  }
+  return null;
+}
+
 class AddActionContextBinding {
   final String target;
   final String source;
@@ -70,7 +90,34 @@ class DataFormElement {
   final List<GridTableColumn> tableColumns;
   final List<String> reloadOnChangeOf;
   final bool mandatory;
+  /// May the form write this element? Always stored in the configuration
+  /// (editability); [editabilityExpressionRef] decides per record instead.
+  final bool editable;
+  final String? editabilityExpressionRef;
+  /// Set when the data binding names no attribute (from the backend's
+  /// integrity check): the form shows the problem instead of a field.
+  final String? bindingProblem;
   final AddActionConfig? addAction;
+  /// Set when the configured type is unknown to the frontend (or missing):
+  /// the raw value, shown in a placeholder instead of a field.
+  final String? unknownType;
+
+  /// The attribute path the element reads and writes: its data binding,
+  /// else its key.
+  String get bindingPath =>
+      (dataBinding != null && dataBinding!.isNotEmpty) ? dataBinding! : key;
+
+  /// The one rule "may the form write this element?"; the backend has the
+  /// same rule (`DataFormElement.canWrite`): the element's [editable]
+  /// value, or, with an editability rule, true here and decided per record
+  /// by the evaluation (`ElementState.editable`). An editable dotted
+  /// binding (`producer.foundationYear`) writes through to the related
+  /// record. Grids and unknown types have no value.
+  bool get isWritable =>
+      type != DataFormElementType.grid &&
+      unknownType == null &&
+      bindingProblem == null &&
+      (editabilityExpressionRef != null || editable);
 
   const DataFormElement({
     required this.key,
@@ -91,14 +138,29 @@ class DataFormElement {
     this.tableColumns = const [],
     this.reloadOnChangeOf = const [],
     this.mandatory = false,
+    this.editable = false,
+    this.editabilityExpressionRef,
+    this.bindingProblem,
     this.addAction,
+    this.unknownType,
   });
 
+  /// Builds an element from its configured type value; an unknown or
+  /// missing type gives a placeholder element ([unknownType]).
+  static ({DataFormElementType type, String? unknownType}) resolveType(String? raw) {
+    final t = parseElementType(raw);
+    return t != null
+        ? (type: t, unknownType: null)
+        : (type: DataFormElementType.inputString, unknownType: raw ?? '(none)');
+  }
+
   factory DataFormElement.fromJson(Map<String, dynamic> json) {
+    final resolved = resolveType(json['type'] as String?);
     return DataFormElement(
       key: json['key'] as String,
       label: json['label'] as String,
-      type: DataFormElementType.values.byName(json['type'] as String),
+      type: resolved.type,
+      unknownType: resolved.unknownType,
       dataBinding: json['dataBinding'] as String?,
       dataBindingNodeId: (json['dataBindingNodeId'] as num?)?.toInt(),
       entityProviderRef: json['entityProviderRef'] as String?,
@@ -123,6 +185,10 @@ class DataFormElement {
           .toList(),
       reloadOnChangeOf: (json['reloadOnChangeOf'] as List<dynamic>?)?.cast<String>() ?? [],
       mandatory: json['mandatory'] as bool? ?? false,
+      editable: json['editable'] as bool? ?? false,
+      editabilityExpressionRef:
+          (json['editabilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
+      bindingProblem: json['bindingProblem'] as String?,
     );
   }
 }

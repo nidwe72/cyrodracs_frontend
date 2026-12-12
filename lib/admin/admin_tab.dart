@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../app_config_editor/app_config_editor_view.dart';
+import 'config_issues_view.dart';
 import 'config_view.dart';
 
 class AdminTab extends StatelessWidget {
@@ -8,13 +9,14 @@ class AdminTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         children: [
           const TabBar(
             tabs: [
               Tab(text: 'Config editor'),
               Tab(text: 'Config'),
+              Tab(text: 'Config issues'),
             ],
           ),
           Expanded(
@@ -22,6 +24,7 @@ class AdminTab extends StatelessWidget {
               children: [
                 const AppConfigEditorView(),
                 ConfigView(),
+                const ConfigIssuesView(),
               ],
             ),
           ),

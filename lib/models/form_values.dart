@@ -1,0 +1,36 @@
+// Comparing form values (bug-fix plan B2: a reliable "unsaved changes").
+
+/// A value as the form compares it: empty text and empty lists are "no
+/// value", whole doubles equal ints (12.0 == 12).
+Object? normalizeFormValue(Object? v) {
+  if (v is String) return v.isEmpty ? null : v;
+  if (v is List) return v.isEmpty ? null : v.map(normalizeFormValue).toList();
+  if (v is double && v == v.truncateToDouble() && v.isFinite) return v.toInt();
+  return v;
+}
+
+bool _equal(Object? a, Object? b) {
+  final na = normalizeFormValue(a), nb = normalizeFormValue(b);
+  if (na is List && nb is List) {
+    if (na.length != nb.length) return false;
+    for (var i = 0; i < na.length; i++) {
+      if (!_equal(na[i], nb[i])) return false;
+    }
+    return true;
+  }
+  if (na is num && nb is num) return na == nb;
+  if (na != null && nb != null && na.runtimeType != nb.runtimeType) {
+    return na.toString() == nb.toString();
+  }
+  return na == nb;
+}
+
+/// Whether two value maps hold the same values (keys missing on one side
+/// count as "no value").
+bool formValuesEqual(Map<String, dynamic>? a, Map<String, dynamic>? b) {
+  final keys = {...?a?.keys, ...?b?.keys};
+  for (final k in keys) {
+    if (!_equal(a?[k], b?[k])) return false;
+  }
+  return true;
+}

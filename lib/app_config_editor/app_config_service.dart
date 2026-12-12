@@ -45,12 +45,21 @@ class EntityOption {
 class ElementState {
   final bool visible;
   final List<EntityOption>? options;
+  /// Current value of a read-only (dotted) element; meant only when
+  /// [hasValue] (then null means "empty").
+  final dynamic value;
+  final bool hasValue;
+  /// Result of the element's editability rule; null without a rule.
+  final bool? editable;
 
-  const ElementState({required this.visible, this.options});
+  const ElementState({required this.visible, this.options, this.value, this.hasValue = false, this.editable});
 
   factory ElementState.fromJson(Map<String, dynamic> json) {
     return ElementState(
       visible: json['visible'] as bool? ?? true,
+      value: json['value'],
+      hasValue: json['hasValue'] as bool? ?? false,
+      editable: json['editable'] as bool?,
       options: json['options'] != null
           ? (json['options'] as List<dynamic>)
               .map((e) => EntityOption.fromJson(e as Map<String, dynamic>))
@@ -58,6 +67,54 @@ class ElementState {
           : null,
     );
   }
+}
+
+/// The readable text of a failed request: the backend's messages, else
+/// the transport error.
+String _errorText(OperationException e) {
+  if (e.graphqlErrors.isNotEmpty) {
+    return e.graphqlErrors.map((g) => g.message).join('\n');
+  }
+  return 'Request failed: ${e.linkException ?? e}';
+}
+
+/// One single-value child for [AppConfigService.setChildValues].
+class ChildValueInput {
+  final String typeCode;
+  final String? code;
+  final String? enumValue;
+
+  /// A text value; empty or null deletes the child.
+  const ChildValueInput.text(this.typeCode, String? value)
+      : code = value,
+        enumValue = null;
+
+  /// An enum value; empty or null deletes the child.
+  const ChildValueInput.enumValue(this.typeCode, String? value, {this.code})
+      : enumValue = value;
+
+  Map<String, dynamic> toJson() => {
+        'typeCode': typeCode,
+        'code': (code == null || code!.isEmpty) && enumValue == null ? null : code,
+        'enumValue': (enumValue == null || enumValue!.isEmpty) ? null : enumValue,
+      };
+}
+
+/// A problem in the stored configuration (`ConfigIssue` in the backend).
+class ConfigIssueInfo {
+  final String code;
+  final String severity;
+  final int? nodeId;
+  final String message;
+
+  const ConfigIssueInfo({required this.code, required this.severity, this.nodeId, required this.message});
+
+  factory ConfigIssueInfo.fromJson(Map<String, dynamic> json) => ConfigIssueInfo(
+        code: json['code'] as String,
+        severity: json['severity'] as String,
+        nodeId: (json['nodeId'] as num?)?.toInt(),
+        message: json['message'] as String,
+      );
 }
 
 class BindingProposalResponse {
@@ -87,14 +144,18 @@ const _appConfigFields = r'''
   fragment AppConfigFields on AppConfig {
     id
     code
+    version
     dataForms {
       id code entity
       elements {
         id code type dataBinding
         entityProviderRef entityRendererRef
         mandatory
+        editable
+        bindingProblem
         reloadOnChangeOf
         visibilityRule { expressionRef }
+        editabilityRule { expressionRef }
         tableColumns { id code key header entityRendererRef restrictByVisibleRows }
         addAction {
           id code targetDataFormRef childLabel
@@ -113,32 +174,27 @@ const _appConfigFields = r'''
     expressions { id code type baseClass expression description }
   }
 
+  # Views and filter groups are read 5 levels deep (bug-fix plan B3):
+  # GraphQL has no recursive fragments, so the levels are written out.
   fragment FilterFields on FilterNode {
-    id code type field operator value values expressionRef
-    children { id code type field operator value values expressionRef
-      children { id code type field operator value values expressionRef }
-    }
+    id code type field operator value values expressionRef children { id code type field operator value values expressionRef children { id code type field operator value values expressionRef children { id code type field operator value values expressionRef children { id code type field operator value values expressionRef } } } }
   }
 
   fragment ViewNodeFields on ViewNode {
-    id code type label entityProviderRef dataFormRef content
-    tableColumns { id code key header entityRendererRef restrictByVisibleRows }
-    children {
-      id code type label entityProviderRef dataFormRef content
-      tableColumns { id code key header entityRendererRef restrictByVisibleRows }
-      children {
-        id code type label entityProviderRef dataFormRef content
-        tableColumns { id code key header entityRendererRef restrictByVisibleRows }
-      }
-    }
+    id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } } } } }
   }
 ''';
 
 class AppConfigService {
-  static final _client = GraphQLClient(
+  static final _defaultClient = GraphQLClient(
     link: HttpLink('$backendUrl/graphql'),
     cache: GraphQLCache(),
   );
+
+  /// Set by widget tests to a client on a fake link; null in the app.
+  static GraphQLClient? clientOverride;
+
+  static GraphQLClient get _client => clientOverride ?? _defaultClient;
 
   // ---------------------------------------------------------------------------
   // Read
@@ -172,7 +228,7 @@ class AppConfigService {
       fetchPolicy: FetchPolicy.noCache,
     ));
     if (result.hasException) {
-      throw Exception('Mutation failed: ${result.exception}');
+      throw Exception(_errorText(result.exception!));
     }
     // Find the first non-null operation result that returns AppConfigView
     final data = result.data!;
@@ -194,7 +250,7 @@ class AppConfigService {
       fetchPolicy: FetchPolicy.noCache,
     ));
     if (result.hasException) {
-      throw Exception('Mutation failed: ${result.exception}');
+      throw Exception(_errorText(result.exception!));
     }
     final data = result.data!;
     for (final value in data.values) {
@@ -203,6 +259,43 @@ class AppConfigService {
       }
     }
     return null;
+  }
+
+  /// Sets single-value children of node [id] in one change: each entry
+  /// `typeCode → value` updates, creates or (null / empty value) deletes
+  /// that child; enum children take `enumValue`. A type path
+  /// `VisibilityRule/VisibilityExpressionRef` reaches a child's child.
+  /// [code] renames the node. See `AppConfigMutationService.setChildValues`.
+  Future<AppConfigNode?> setChildValues(int id,
+      {String? code, required List<ChildValueInput> values}) {
+    return _mutateWithVars(
+      r'''
+        mutation SetChildValues($input: SetChildValuesInput!) {
+          setAppConfigChildValues(input: $input) { ...AppConfigFields }
+        }
+      ''',
+      {
+        'input': {
+          'id': id,
+          if (code != null) 'code': code,
+          'values': values.map((v) => v.toJson()).toList(),
+        },
+      },
+    );
+  }
+
+  /// Problems and warnings of the live configuration (Admin tab).
+  Future<List<ConfigIssueInfo>> fetchConfigIssues() async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query ConfigIssues { configIssues { code severity nodeId message } }
+      '''),
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    return ((result.data!['configIssues'] as List<dynamic>?) ?? [])
+        .map((e) => ConfigIssueInfo.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<AppConfigNode?> addNode({
@@ -232,6 +325,7 @@ class AppConfigService {
     required int parentFormId,
     required String code,
     String? typeValue,
+    bool editable = false,
   }) async {
     return _mutateWithVars(
       r'''
@@ -244,6 +338,7 @@ class AppConfigService {
           'parentFormId': parentFormId,
           'code': code,
           if (typeValue != null) 'type': typeValue,
+          'editable': editable,
         },
       },
     );
@@ -436,7 +531,7 @@ class AppConfigService {
       document: gql(r'''
         query Evaluate($input: EvaluateInput!) {
           evaluateDataForm(input: $input) {
-            elements { key value { visible options { id label } } }
+            elements { key value { visible editable options { id label } value hasValue } }
           }
         }
       '''),

@@ -31,7 +31,6 @@ enum ColumnFilterType {
 class ColumnFilterMeta {
   final String columnKey;
   final ColumnFilterType filterType;
-  final String? entityProviderRef;
   final String? entityRendererRef;
   final List<String>? enumValues;
 
@@ -44,7 +43,6 @@ class ColumnFilterMeta {
   ColumnFilterMeta({
     required this.columnKey,
     required this.filterType,
-    this.entityProviderRef,
     this.entityRendererRef,
     this.enumValues,
     this.restrictByVisibleRows = true,
@@ -54,7 +52,6 @@ class ColumnFilterMeta {
     return ColumnFilterMeta(
       columnKey: json['columnKey'] as String,
       filterType: ColumnFilterType.fromWire(json['filterType'] as String),
-      entityProviderRef: json['entityProviderRef'] as String?,
       entityRendererRef: json['entityRendererRef'] as String?,
       enumValues: (json['enumValues'] as List<dynamic>?)?.cast<String>(),
       restrictByVisibleRows: json['restrictByVisibleRows'] as bool? ?? true,

@@ -5,13 +5,6 @@ import '../models/app_config_node.dart';
 import '../models/data_form.dart';
 import '../models/data_form_element.dart';
 
-/// Converts a SCREAMING_SNAKE_CASE backend type value to the camelCase name
-/// expected by [DataFormElementType.byName].
-String _toCamelCase(String screaming) {
-  final parts = screaming.toLowerCase().split('_').where((p) => p.isNotEmpty).toList();
-  return parts.first +
-      parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join();
-}
 
 DataForm _buildDataForm(AppConfigNode formNode) {
   final elements = <DataFormElement>[];
@@ -19,12 +12,7 @@ DataForm _buildDataForm(AppConfigNode formNode) {
     if (child.isCollection && child.label == 'elements') {
       for (final elem in child.children) {
         final raw = elem.typeValue;
-        DataFormElementType type = DataFormElementType.inputString;
-        if (raw != null) {
-          try {
-            type = DataFormElementType.values.byName(_toCamelCase(raw));
-          } catch (_) {}
-        }
+        final resolved = DataFormElement.resolveType(raw);
         // Parse GridTableColumns from tableColumns collection child
         final tableColumns = <GridTableColumn>[];
         for (final elemChild in elem.children) {
@@ -41,10 +29,14 @@ DataForm _buildDataForm(AppConfigNode formNode) {
         elements.add(DataFormElement(
           key: elem.label,
           label: elem.label,
-          type: type,
+          type: resolved.type,
+          unknownType: resolved.unknownType,
           entityProviderRef: elem.entityProviderRef,
           entityRendererRef: elem.entityRendererRef,
           tableColumns: tableColumns,
+          editable: elem.editable,
+          editabilityExpressionRef: elem.editabilityExpressionRef,
+                  bindingProblem: elem.bindingProblem,
         ));
       }
     }

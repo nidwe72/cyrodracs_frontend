@@ -1,4 +1,5 @@
 import '../models/data_form.dart';
+import 'form_values.dart';
 
 /// A pending child entity collected while the parent has no ID.
 class PendingChild {
@@ -8,6 +9,9 @@ class PendingChild {
   final String? sourceElementCode;
   /// Display-friendly values for rendering in the GRID table (labels instead of IDs).
   final Map<String, dynamic> displayValues;
+  /// Unsaved rows added in this row's own grids (bug-fix plan B6): they are
+  /// saved with it, after it, with its new id as their bound value.
+  final List<PendingChild> children;
 
   PendingChild({
     required this.dataFormCode,
@@ -15,13 +19,14 @@ class PendingChild {
     required this.values,
     this.sourceElementCode,
     this.displayValues = const {},
+    this.children = const [],
   });
 
   Map<String, dynamic> toJson() => {
     'dataFormCode': dataFormCode,
     'contextBindingTarget': contextBindingTarget,
     'values': values,
-    'pendingChildren': [],
+    'pendingChildren': children.map((c) => c.toJson()).toList(),
   };
 }
 
@@ -36,6 +41,9 @@ class EditorFrame {
   DataForm? form;
   Map<String, dynamic>? formState;
   Map<String, dynamic>? initialValues;
+  /// The values the form started with (set once by the form, after
+  /// defaults are filled in); "unsaved changes" compares against these.
+  Map<String, dynamic>? baseline;
   double scrollOffset = 0;
   final List<PendingChild> pendingChildren = [];
 
@@ -48,6 +56,13 @@ class EditorFrame {
     this.form,
     this.initialValues,
   });
+
+  /// Changed values compared with [baseline], or pending children.
+  bool get hasUnsavedChanges {
+    if (pendingChildren.isNotEmpty) return true;
+    if (baseline == null || formState == null) return false;
+    return !formValuesEqual(baseline, formState);
+  }
 
   /// Whether this frame is editing an existing entity (has ID) vs creating new.
   bool get isNew => entityId == null;
@@ -105,19 +120,8 @@ class EditorStack {
     _frames.clear();
   }
 
-  /// Whether any frame in the stack has unsaved changes.
-  /// For now this checks if formState differs from initialValues.
-  bool get hasUnsavedChanges {
-    for (final frame in _frames) {
-      if (frame.formState != null && frame.initialValues != null) {
-        if (frame.formState.toString() != frame.initialValues.toString()) {
-          return true;
-        }
-      }
-      if (frame.isNew && frame.formState != null && frame.formState!.isNotEmpty) {
-        return true;
-      }
-    }
-    return false;
-  }
+  /// Whether any frame in the stack has unsaved changes: values that
+  /// differ from what the form started with, or collected pending children.
+  bool get hasUnsavedChanges => _frames.any((f) => f.hasUnsavedChanges);
+
 }

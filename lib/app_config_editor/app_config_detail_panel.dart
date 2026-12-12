@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../widgets/test_id.dart';
 import 'package:flutter/services.dart';
 import '../models/app_config_node.dart';
 import 'app_config_service.dart';
@@ -123,6 +124,12 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   String? _selectedEntityRendererRef;
   String? _selectedFilterInjectableRef;
   String? _selectedVisibilityExpressionRef;
+  String? _selectedEditabilityExpressionRef;
+  String? _addActionTarget;
+  TextEditingController _addActionLabelCtrl = TextEditingController();
+  String? _contextTarget;
+  String _contextSource = 'ENTITY';
+  bool _editable = false;
   // Expression state
   String _selectedExpressionType = _kExpressionTypes.first;
   String _selectedInjectableBaseClass = _kInjectableBaseClasses.first;
@@ -134,6 +141,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   // CF3.4.5 — admin opt-out for the visible-rows restriction (TableColumn /
   // GridTableColumn). Default true mirrors the backend.
   bool _tableColRestrictByVisibleRows = true;
+  bool _mandatory = false;
   // FilterNode state
   String _selectedFilterNodeType = _kFilterNodeTypes.first;
   String _selectedFilterOperator = _kFilterOperators.first;
@@ -172,6 +180,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         text: (n != null && n.isInstance) ? n.label : '');
     _dataBindingCtrl = TextEditingController(
         text: n?.dataBinding ?? '');
+    // The dotted-binding warning of editability follows the typed path
+    _dataBindingCtrl.addListener(() { if (mounted) setState(() {}); });
     _templateCtrl = TextEditingController(
         text: n?.template ?? '');
     _viewLabelCtrl = TextEditingController(
@@ -188,6 +198,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedEntityRendererRef = n?.entityRendererRef;
     _selectedFilterInjectableRef = n?.filterInjectableRef;
     _selectedVisibilityExpressionRef = n?.visibilityExpressionRef;
+    _selectedEditabilityExpressionRef = n?.editabilityExpressionRef;
+    _editable = n?.editable ?? false;
     // Expression
     _selectedExpressionType = (n?.typeValue != null && _kExpressionTypes.contains(n!.typeValue))
         ? n.typeValue! : _kExpressionTypes.first;
@@ -199,6 +211,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedDataFormRef = n?.dataFormRef;
     _selectedTableColRendererRef = n?.entityRendererRef;
     _tableColRestrictByVisibleRows = n?.restrictByVisibleRows ?? true;
+    _addActionTarget = n?.addActionTarget;
+    _addActionLabelCtrl = TextEditingController(text: n?.addActionLabel ?? '');
+    _contextTarget = n?.contextTarget;
+    _contextSource = n?.contextSource ?? 'ENTITY';
+    _mandatory = n?.mandatory ?? false;
     _filterFieldCtrl = TextEditingController(text: n?.dataBinding ?? '');
     _filterValueCtrl = TextEditingController(text: n?.viewNodeLabel ?? '');
     _sortFieldCtrl = TextEditingController(text: n?.dataBinding ?? '');
@@ -458,13 +475,14 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   }
 
   /// Collects available EntityProvider codes from the root tree.
-  List<String> _entityProviderCodes() {
+  List<String> _entityProviderCodes({bool withoutExpressionFilter = false}) {
     final root = widget.root;
     if (root == null) return [];
     final codes = <String>[];
     for (final child in root.children) {
       if (child.isCollection && child.label == 'entityProviders') {
         for (final prov in child.children) {
+          if (withoutExpressionFilter && prov.usesExpressionFilter) continue;
           codes.add(prov.label);
         }
       }
@@ -488,14 +506,17 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   }
 
   /// Collects available Expression codes from the root tree.
-  List<String> _expressionCodes() {
+  /// Codes of the configured expressions; with [baseClass] only those of
+  /// that base class (visibility and editability rules need
+  /// `BOOLEAN_VALUE`).
+  List<String> _expressionCodes({String? baseClass}) {
     final root = widget.root;
     if (root == null) return [];
     final codes = <String>[];
     for (final child in root.children) {
       if (child.isCollection && child.label == 'expressions') {
         for (final expr in child.children) {
-          codes.add(expr.label);
+          if (baseClass == null || expr.entityValue == baseClass) codes.add(expr.label);
         }
       }
     }
@@ -503,6 +524,26 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   }
 
   /// Collects available DataForm codes from the root tree.
+  /// Element codes of the form [formCode] (choices for a context binding's
+  /// target).
+  List<String> _elementCodesOf(String? formCode) {
+    final root = widget.root;
+    if (root == null || formCode == null) return [];
+    for (final child in root.children) {
+      if (child.isCollection && child.label == 'dataForms') {
+        for (final form in child.children) {
+          if (form.label != formCode) continue;
+          for (final c in form.children) {
+            if (c.isCollection && c.childTypeCode == 'DataFormElement') {
+              return [for (final e in c.children) e.label];
+            }
+          }
+        }
+      }
+    }
+    return [];
+  }
+
   List<String> _dataFormCodes() {
     final root = widget.root;
     if (root == null) return [];
@@ -536,6 +577,23 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       );
     } else if (n.isCollection) {
       content = _buildAddForm(n);
+    } else if (n.id == null) {
+      // A value shown as its own tree entry (e.g. an add action's target):
+      // it has no row id of its own and is changed through its parent.
+      content = Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(n.typeCode ?? n.label, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            SelectableText(n.label),
+            const SizedBox(height: 12),
+            const Text('This value belongs to the entry above it and cannot be edited here.',
+                style: TextStyle(color: Colors.grey)),
+          ],
+        ),
+      );
     } else {
       content = _buildEditForm(n);
     }
@@ -589,7 +647,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     } else if (isSortField) {
       title = 'Add Sort Field';
     } else {
-      title = 'Add DataForm';
+      // Named after what is added (an expression, a form, a context binding …)
+      title = 'Add ${col.childTypeCode ?? col.label}';
     }
 
     return SingleChildScrollView(
@@ -611,7 +670,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             _labelField(),
             if (_selectedViewNodeType == 'ENTITY_LIST') ...[
               const SizedBox(height: 12),
-              _entityProviderRefDropdown(),
+              _entityProviderRefDropdown(forListView: true),
               const SizedBox(height: 12),
               _dataFormRefDropdown(),
             ],
@@ -654,6 +713,20 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(height: 12),
             _dataBindingField(),
           ],
+          if (col.childTypeCode == 'DataFormElement')
+            testId('configEditor.add.editable', CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              title: const Text('Editable'),
+              subtitle: Text(
+                _dataBindingCtrl.text.contains('.')
+                    ? 'The binding reads a related record: an edit changes that record.'
+                    : 'New fields start as not editable.',
+                style: const TextStyle(fontSize: 11)),
+              value: _editable,
+              onChanged: (v) => setState(() => _editable = v ?? false),
+            )),
           if (showEntitySelectRefs) ...[
             const SizedBox(height: 12),
             _entityProviderRefDropdown(),
@@ -688,6 +761,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
           parentFormId: col.parentId!,
           code: code,
           typeValue: _selectedType,
+          editable: _editable,
         );
         // If a dataBinding was specified, persist it on the newly created element
         if (dataBinding.isNotEmpty && tree != null) {
@@ -1071,7 +1145,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             _labelField(),
             if (_selectedViewNodeType == 'ENTITY_LIST') ...[
               const SizedBox(height: 12),
-              _entityProviderRefDropdown(),
+              _entityProviderRefDropdown(forListView: true),
               const SizedBox(height: 12),
               _dataFormRefDropdown(),
             ],
@@ -1104,6 +1178,55 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               ],
             ],
           ],
+          if (n.isAddAction) ...[
+            const SizedBox(height: 12),
+            testId('configEditor.addAction.target', DropdownButtonFormField<String>(
+              value: _dataFormCodes().contains(_addActionTarget) ? _addActionTarget : null,
+              decoration: const InputDecoration(
+                labelText: 'Target Data Form',
+                helperText: 'The form a new row is filled in.',
+                isDense: true,
+              ),
+              items: [for (final c in _dataFormCodes()) DropdownMenuItem(value: c, child: Text(c))],
+              onChanged: (v) => setState(() => _addActionTarget = v),
+            )),
+            const SizedBox(height: 12),
+            testId('configEditor.addAction.label', TextField(
+              controller: _addActionLabelCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Child Label',
+                helperText: 'Title of the form for a new row (optional).',
+                isDense: true,
+              ),
+            )),
+          ],
+          if (n.isContextBinding) ...[
+            const SizedBox(height: 12),
+            testId('configEditor.contextBinding.target', DropdownButtonFormField<String>(
+              value: _elementCodesOf(n.contextTargetFormRef).contains(_contextTarget) ? _contextTarget : null,
+              decoration: InputDecoration(
+                labelText: 'Target element',
+                helperText: 'The field of "${n.contextTargetFormRef ?? '?'}" that is filled and locked.',
+                isDense: true,
+              ),
+              items: [
+                for (final c in _elementCodesOf(n.contextTargetFormRef))
+                  DropdownMenuItem(value: c, child: Text(c)),
+              ],
+              onChanged: (v) => setState(() => _contextTarget = v),
+            )),
+            const SizedBox(height: 12),
+            testId('configEditor.contextBinding.source', DropdownButtonFormField<String>(
+              value: _contextSource,
+              decoration: const InputDecoration(
+                labelText: 'Source',
+                helperText: 'ENTITY: the record of the form that owns the grid.',
+                isDense: true,
+              ),
+              items: const [DropdownMenuItem(value: 'ENTITY', child: Text('ENTITY'))],
+              onChanged: (v) => setState(() => _contextSource = v ?? 'ENTITY'),
+            )),
+          ],
           if (n.isSortField) ...[
             const SizedBox(height: 12),
             _sortFieldField(),
@@ -1120,9 +1243,26 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(height: 12),
             _entityRendererRefDropdown(),
           ],
+          // A grid takes its rows from an entity provider
+          if (n.hasEntitySelectFields && _selectedType == 'GRID') ...[
+            const SizedBox(height: 12),
+            _entityProviderRefDropdown(),
+          ],
           if (n.hasTypeField) ...[
             const SizedBox(height: 12),
             _visibilityExpressionRefDropdown(),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              title: const Text('Mandatory'),
+              subtitle: const Text('The form cannot be saved while this field is empty.',
+                  style: TextStyle(fontSize: 11)),
+              value: _mandatory,
+              onChanged: (v) => setState(() => _mandatory = v ?? false),
+            ),
+            ..._editabilityFields(dataBindingText: _dataBindingCtrl.text),
           ],
           if (n.hasTemplateField) ...[
             const SizedBox(height: 12),
@@ -1171,9 +1311,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     final dataBindingChanged = n.hasDataBindingField
         && dataBindingText != (n.dataBinding ?? '');
     final providerRefChanged = n.hasEntitySelectFields
-        && _selectedEntityProviderRef != (n.entityProviderRef ?? '');
+        && (_selectedEntityProviderRef ?? '') != (n.entityProviderRef ?? '');
     final rendererRefChanged = n.hasEntitySelectFields
-        && _selectedEntityRendererRef != (n.entityRendererRef ?? '');
+        && (_selectedEntityRendererRef ?? '') != (n.entityRendererRef ?? '');
     final templateText = _templateCtrl.text;
     final templateChanged = n.hasTemplateField
         && templateText != (n.template ?? '');
@@ -1238,367 +1378,105 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && !filterTypeChanged && !filterFieldChanged && !filterOperatorChanged && !filterValueChanged
         && !sortFieldChanged && !sortDirectionChanged
         && !exprTypeChanged && !exprBaseClassChanged && !exprBodyChanged && !exprDescChanged
-        && !filterInjectableRefChanged && !visibilityExprRefChanged) {
+        && !filterInjectableRefChanged && !visibilityExprRefChanged
+        && !(n.isAddAction && ((_addActionTarget ?? '') != (n.addActionTarget ?? '')
+            || _addActionLabelCtrl.text.trim() != (n.addActionLabel ?? '')))
+        && !(n.isContextBinding && ((_contextTarget ?? '') != (n.contextTarget ?? '')
+            || _contextSource != (n.contextSource ?? '')))
+        && !(n.hasTypeField && _mandatory != n.mandatory)
+        && !(n.hasTypeField && _editable != n.editable)
+        && !(n.hasTypeField && (_selectedEditabilityExpressionRef ?? '') != (n.editabilityExpressionRef ?? ''))) {
       return;
     }
 
+    // Every kind is saved with one setChildValues call: changed fields are
+    // updated in place, emptied fields deleted (bug-fix plan B3). Only
+    // changed fields are sent.
+    final values = <ChildValueInput>[];
+    String? emptyToNull(String? v) => (v == null || v.trim().isEmpty) ? null : v.trim();
+
     if (n.isEntityProvider) {
-      await _run(() async {
-        AppConfigNode? tree = await widget.service.updateEntityProvider(
-              providerId: n.id!,
-              providerCode: n.label,
-              entityTypeNodeId: n.entityNodeId,
-              newCode: codeChanged ? code : null,
-              newEntityTypeValue: entityChanged ? _selectedEntity : null,
-            );
-        // FilterInjectableRef
-        if (filterInjectableRefChanged) {
-          final ref = _selectedFilterInjectableRef;
-          if (ref != null && ref.isNotEmpty) {
-            if (n.filterInjectableRefNodeId != null) {
-              tree = await widget.service.updateNode(n.filterInjectableRefNodeId!, code: ref);
-            } else {
-              tree = await widget.service.addNode(
-                parentObjectId: n.id, typeCode: 'FilterInjectableRef', code: ref,
-              );
-            }
-          }
-        }
-        return tree;
-      });
+      if (entityChanged) values.add(ChildValueInput.enumValue('EntityProviderEntityType', _selectedEntity, code: '${code}_entityType'));
+      if (filterInjectableRefChanged) values.add(ChildValueInput.text('FilterInjectableRef', emptyToNull(_selectedFilterInjectableRef)));
     } else if (n.isEntityRenderer) {
-      await _run(() => widget.service.updateEntityRenderer(
-            rendererId: n.id!,
-            rendererCode: n.label,
-            entityTypeNodeId: n.entityNodeId,
-            templateNodeId: n.templateNodeId,
-            newCode: codeChanged ? code : null,
-            newEntityTypeValue: entityChanged ? _selectedEntity : null,
-            newTemplate: templateChanged ? templateText : null,
-          ));
+      if (entityChanged) values.add(ChildValueInput.enumValue('EntityRendererEntityType', _selectedEntity, code: '${code}_entityType'));
+      if (templateChanged) values.add(ChildValueInput.text('EntityRendererTemplate', emptyToNull(templateText)));
     } else if (n.hasEntityField) {
-      await _run(() => widget.service.updateDataForm(
-            formId: n.id!,
-            formCode: n.label,
-            entityNodeId: n.entityNodeId,
-            newCode: codeChanged ? code : null,
-            newEntityValue: entityChanged ? _selectedEntity : null,
-          ));
+      if (entityChanged) values.add(ChildValueInput.enumValue('DataFormEntityType', _selectedEntity, code: '${code}_entity'));
     } else if (n.hasTypeField) {
-      await _run(() async {
-        AppConfigNode? tree = await widget.service.updateDataFormElementFull(
-            elementId: n.id!,
-            elementCode: n.label,
-            typeNodeId: n.typeNodeId,
-            dataBindingNodeId: n.dataBindingNodeId,
-            entityProviderRefNodeId: n.entityProviderRefNodeId,
-            entityRendererRefNodeId: n.entityRendererRefNodeId,
-            newCode: codeChanged ? code : null,
-            newTypeValue: typeChanged ? _selectedType : null,
-            newDataBinding: dataBindingChanged
-                ? (dataBindingText.isEmpty ? null : dataBindingText)
-                : null,
-            newEntityProviderRef: providerRefChanged
-                ? (_selectedEntityProviderRef?.isEmpty ?? true ? null : _selectedEntityProviderRef)
-                : null,
-            newEntityRendererRef: rendererRefChanged
-                ? (_selectedEntityRendererRef?.isEmpty ?? true ? null : _selectedEntityRendererRef)
-                : null,
-          );
-        if (visibilityExprRefChanged) {
-          final ref = _selectedVisibilityExpressionRef;
-          if (n.visibilityExpressionRefNodeId != null) {
-            if (ref != null && ref.isNotEmpty) {
-              tree = await widget.service.updateNode(n.visibilityExpressionRefNodeId!, code: ref);
-            } else {
-              tree = await widget.service.deleteNode(n.visibilityExpressionRefNodeId!);
-            }
-          } else if (ref != null && ref.isNotEmpty) {
-            // Need to create VisibilityRule + VisibilityExpressionRef
-            tree = await widget.service.addNode(
-              parentObjectId: n.id!, typeCode: 'VisibilityRule',
-              code: '${n.label}_visibility',
-            );
-            // Find the newly created VisibilityRule node to add the ref child
-            final visRuleNode = tree?.findChild(n.id!, 'VisibilityRule');
-            if (visRuleNode != null) {
-              tree = await widget.service.addNode(
-                parentObjectId: visRuleNode.id!, typeCode: 'VisibilityExpressionRef',
-                code: ref,
-              );
-            }
-          }
-        }
-        return tree;
-      });
+      if (typeChanged) values.add(ChildValueInput.enumValue('DataFormElementType', _selectedType, code: '${code}_type'));
+      if (dataBindingChanged) values.add(ChildValueInput.text('DataBinding', emptyToNull(dataBindingText)));
+      if (providerRefChanged) values.add(ChildValueInput.text('EntityProviderRef', emptyToNull(_selectedEntityProviderRef)));
+      if (rendererRefChanged) values.add(ChildValueInput.text('EntityRendererRef', emptyToNull(_selectedEntityRendererRef)));
+      if (_mandatory != n.mandatory) {
+        values.add(ChildValueInput.text('Mandatory', _mandatory ? 'true' : null));
+      }
+      if (visibilityExprRefChanged) {
+        values.add(ChildValueInput.text('VisibilityRule/VisibilityExpressionRef',
+            emptyToNull(_selectedVisibilityExpressionRef)));
+      }
+      // Editability is always stored: "false" is a value, not an absence
+      if (_editable != n.editable) {
+        values.add(ChildValueInput.text('Editable', _editable ? 'true' : 'false'));
+      }
+      if ((_selectedEditabilityExpressionRef ?? '') != (n.editabilityExpressionRef ?? '')) {
+        values.add(ChildValueInput.text('EditabilityRule/EditabilityExpressionRef',
+            emptyToNull(_selectedEditabilityExpressionRef)));
+      }
     } else if (n.isViewNode) {
-      await _run(() async {
-        AppConfigNode? tree;
-        if (codeChanged) {
-          tree = await widget.service.updateNode(n.id!, code: code);
-        }
-        // ViewNodeType
-        final vnTypeChanged = _selectedViewNodeType != (n.typeValue ?? '');
-        if (vnTypeChanged) {
-          if (n.typeNodeId != null) {
-            tree = await widget.service.updateNode(n.typeNodeId!, enumValue: _selectedViewNodeType);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'ViewNodeType',
-              code: '${code}_type', enumValue: _selectedViewNodeType,
-            );
-          }
-        }
-        // Label
-        final labelText = _viewLabelCtrl.text.trim();
-        final labelChanged = labelText != (n.viewNodeLabel ?? '');
-        if (labelChanged) {
-          if (n.viewNodeLabelNodeId != null) {
-            tree = await widget.service.updateNode(n.viewNodeLabelNodeId!, code: labelText);
-          } else if (labelText.isNotEmpty) {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'ViewNodeLabel', code: labelText,
-            );
-          }
-        }
-        // EntityProviderRef
-        final provRefChanged = _selectedEntityProviderRef != (n.entityProviderRef ?? '');
-        if (provRefChanged && _selectedEntityProviderRef != null && _selectedEntityProviderRef!.isNotEmpty) {
-          if (n.entityProviderRefNodeId != null) {
-            tree = await widget.service.updateNode(n.entityProviderRefNodeId!, code: _selectedEntityProviderRef!);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'ViewNodeProviderRef', code: _selectedEntityProviderRef!,
-            );
-          }
-        }
-        // DataFormRef
-        final dfRefChanged = _selectedDataFormRef != (n.dataFormRef ?? '');
-        if (dfRefChanged && _selectedDataFormRef != null && _selectedDataFormRef!.isNotEmpty) {
-          if (n.dataFormRefNodeId != null) {
-            tree = await widget.service.updateNode(n.dataFormRefNodeId!, code: _selectedDataFormRef!);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'ViewNodeDataFormRef', code: _selectedDataFormRef!,
-            );
-          }
-        }
-        // Content
-        final contentText = _viewContentCtrl.text.trim();
-        final contentChanged = contentText != (n.viewContent ?? '');
-        if (contentChanged && contentText.isNotEmpty) {
-          if (n.viewContentNodeId != null) {
-            tree = await widget.service.updateNode(n.viewContentNodeId!, code: contentText);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'ViewNodeContent', code: contentText,
-            );
-          }
-        }
-        return tree;
-      });
+      if (_selectedViewNodeType.isEmpty) {
+        setState(() => _error = 'A view needs a type.');
+        return;
+      }
+      if (viewNodeTypeChanged) values.add(ChildValueInput.enumValue('ViewNodeType', _selectedViewNodeType, code: '${code}_type'));
+      if (viewLabelChanged) values.add(ChildValueInput.text('ViewNodeLabel', emptyToNull(_viewLabelCtrl.text)));
+      if (viewProviderRefChanged) values.add(ChildValueInput.text('ViewNodeProviderRef', emptyToNull(_selectedEntityProviderRef)));
+      if (dataFormRefChanged) values.add(ChildValueInput.text('ViewNodeDataFormRef', emptyToNull(_selectedDataFormRef)));
+      if (viewContentChanged) values.add(ChildValueInput.text('ViewNodeContent', emptyToNull(_viewContentCtrl.text)));
     } else if (n.isAnyTableColumn) {
-      // Same save flow for TableColumn (under ViewNode) and
-      // GridTableColumn (under DataFormElement). The parent's typeCode
-      // determines which child typeCodes the new key/header/rendererRef
-      // nodes should carry. Per columnFilters.md CF3.6.
-      final String keyTypeCode =
-          n.isGridTableColumn ? 'GridTableColumnKey' : 'TableColumnKey';
-      final String headerTypeCode =
-          n.isGridTableColumn ? 'GridTableColumnHeader' : 'TableColumnHeader';
-      final String rendererRefTypeCode = n.isGridTableColumn
-          ? 'GridTableColumnRendererRef'
-          : 'TableColumnRendererRef';
-      final String restrictTypeCode = n.isGridTableColumn
-          ? 'GridTableColumnRestrictByVisibleRows'
-          : 'TableColumnRestrictByVisibleRows';
-      await _run(() async {
-        AppConfigNode? tree;
-        if (codeChanged) {
-          tree = await widget.service.updateNode(n.id!, code: code);
-        }
-        final keyText = _tableColKeyCtrl.text.trim();
-        final keyChanged = keyText != (n.dataBinding ?? '');
-        if (keyChanged && keyText.isNotEmpty) {
-          if (n.dataBindingNodeId != null) {
-            tree = await widget.service.updateNode(n.dataBindingNodeId!, code: keyText);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: keyTypeCode, code: keyText,
-            );
-          }
-        }
-        final headerText = _tableColHeaderCtrl.text.trim();
-        final headerChanged = headerText != (n.viewNodeLabel ?? '');
-        if (headerChanged && headerText.isNotEmpty) {
-          if (n.viewNodeLabelNodeId != null) {
-            tree = await widget.service.updateNode(n.viewNodeLabelNodeId!, code: headerText);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: headerTypeCode, code: headerText,
-            );
-          }
-        }
-        final renRefChanged = _selectedTableColRendererRef != (n.entityRendererRef ?? '');
-        if (renRefChanged && _selectedTableColRendererRef != null && _selectedTableColRendererRef!.isNotEmpty) {
-          if (n.entityRendererRefNodeId != null) {
-            tree = await widget.service.updateNode(n.entityRendererRefNodeId!, code: _selectedTableColRendererRef!);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: rendererRefTypeCode, code: _selectedTableColRendererRef!,
-            );
-          }
-        }
-        // CF3.4.5 — restrictByVisibleRows checkbox. The child node's
-        // 'code' carries 'true' / 'false'; backend reads it via
-        // Boolean.parseBoolean. NodeId is currently always null
-        // (SDL hides *NodeId), so each toggle creates a new child;
-        // last-write-wins on read inside AppConfigTreeBuilder.
-        if (tableColRestrictChanged) {
-          final restrictCode = _tableColRestrictByVisibleRows ? 'true' : 'false';
-          if (n.restrictByVisibleRowsNodeId != null) {
-            tree = await widget.service.updateNode(
-              n.restrictByVisibleRowsNodeId!, code: restrictCode);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: restrictTypeCode,
-              code: restrictCode,
-            );
-          }
-        }
-        return tree;
-      });
+      // TableColumn (under a view) and GridTableColumn (under a grid
+      // element) have the same fields under different child types.
+      final prefix = n.isGridTableColumn ? 'GridTableColumn' : 'TableColumn';
+      if (tableColKeyChanged) values.add(ChildValueInput.text('${prefix}Key', emptyToNull(_tableColKeyCtrl.text)));
+      if (tableColHeaderChanged) values.add(ChildValueInput.text('${prefix}Header', emptyToNull(_tableColHeaderCtrl.text)));
+      if (tableColRendererChanged) values.add(ChildValueInput.text('${prefix}RendererRef', emptyToNull(_selectedTableColRendererRef)));
+      if (tableColRestrictChanged) {
+        values.add(ChildValueInput.text('${prefix}RestrictByVisibleRows', _tableColRestrictByVisibleRows ? 'true' : 'false'));
+      }
     } else if (n.isFilterNode) {
-      await _run(() async {
-        AppConfigNode? tree;
-        if (codeChanged) {
-          tree = await widget.service.updateNode(n.id!, code: code);
-        }
-        if (filterTypeChanged) {
-          if (n.typeNodeId != null) {
-            tree = await widget.service.updateNode(n.typeNodeId!, enumValue: _selectedFilterNodeType);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'FilterNodeType',
-              code: '${code}_type', enumValue: _selectedFilterNodeType,
-            );
-          }
-        }
-        final fieldText = _filterFieldCtrl.text.trim();
-        if (filterFieldChanged && fieldText.isNotEmpty) {
-          if (n.dataBindingNodeId != null) {
-            tree = await widget.service.updateNode(n.dataBindingNodeId!, code: fieldText);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'FilterField', code: fieldText,
-            );
-          }
-        }
-        if (filterOperatorChanged) {
-          if (n.entityNodeId != null) {
-            tree = await widget.service.updateNode(n.entityNodeId!, enumValue: _selectedFilterOperator);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'FilterOperator',
-              code: '${code}_op', enumValue: _selectedFilterOperator,
-            );
-          }
-        }
-        final valText = _filterValueCtrl.text.trim();
-        if (filterValueChanged && valText.isNotEmpty) {
-          if (n.viewNodeLabelNodeId != null) {
-            tree = await widget.service.updateNode(n.viewNodeLabelNodeId!, code: valText);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'FilterValue', code: valText,
-            );
-          }
-        }
-        return tree;
-      });
+      if (filterTypeChanged) values.add(ChildValueInput.enumValue('FilterNodeType', _selectedFilterNodeType, code: '${code}_type'));
+      if (filterFieldChanged) values.add(ChildValueInput.text('FilterField', emptyToNull(_filterFieldCtrl.text)));
+      if (filterOperatorChanged) values.add(ChildValueInput.enumValue('FilterOperator', _selectedFilterOperator, code: '${code}_op'));
+      if (filterValueChanged) values.add(ChildValueInput.text('FilterValue', emptyToNull(_filterValueCtrl.text)));
+    } else if (n.isAddAction) {
+      if ((_addActionTarget ?? '') != (n.addActionTarget ?? '')) {
+        values.add(ChildValueInput.text('AddActionTarget', emptyToNull(_addActionTarget)));
+      }
+      if (_addActionLabelCtrl.text.trim() != (n.addActionLabel ?? '')) {
+        values.add(ChildValueInput.text('AddActionLabel', emptyToNull(_addActionLabelCtrl.text)));
+      }
+    } else if (n.isContextBinding) {
+      if ((_contextTarget ?? '') != (n.contextTarget ?? '')) {
+        values.add(ChildValueInput.text('ContextBindingTarget', emptyToNull(_contextTarget)));
+      }
+      if (_contextSource != (n.contextSource ?? '')) {
+        values.add(ChildValueInput.text('ContextBindingSource', _contextSource));
+      }
     } else if (n.isSortField) {
-      await _run(() async {
-        AppConfigNode? tree;
-        if (codeChanged) {
-          tree = await widget.service.updateNode(n.id!, code: code);
-        }
-        final fieldText = _sortFieldCtrl.text.trim();
-        if (sortFieldChanged && fieldText.isNotEmpty) {
-          if (n.dataBindingNodeId != null) {
-            tree = await widget.service.updateNode(n.dataBindingNodeId!, code: fieldText);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'SortFieldField', code: fieldText,
-            );
-          }
-        }
-        if (sortDirectionChanged) {
-          if (n.typeNodeId != null) {
-            tree = await widget.service.updateNode(n.typeNodeId!, enumValue: _selectedSortDirection);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'SortDirection',
-              code: '${code}_dir', enumValue: _selectedSortDirection,
-            );
-          }
-        }
-        return tree;
-      });
+      if (sortFieldChanged) values.add(ChildValueInput.text('SortFieldField', emptyToNull(_sortFieldCtrl.text)));
+      if (sortDirectionChanged) values.add(ChildValueInput.enumValue('SortDirection', _selectedSortDirection, code: '${code}_dir'));
     } else if (n.isExpression) {
-      await _run(() async {
-        AppConfigNode? tree;
-        if (codeChanged) {
-          tree = await widget.service.updateNode(n.id!, code: code);
-        }
-        // ExpressionType
-        if (exprTypeChanged) {
-          if (n.typeNodeId != null) {
-            tree = await widget.service.updateNode(n.typeNodeId!, enumValue: _selectedExpressionType);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'ExpressionType',
-              code: '${code}_type', enumValue: _selectedExpressionType,
-            );
-          }
-        }
-        // InjectableBaseClass
-        if (exprBaseClassChanged) {
-          if (n.entityNodeId != null) {
-            tree = await widget.service.updateNode(n.entityNodeId!, enumValue: _selectedInjectableBaseClass);
-          } else {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'InjectableBaseClass',
-              code: '${code}_baseClass', enumValue: _selectedInjectableBaseClass,
-            );
-          }
-        }
-        // Expression body (source code)
-        final bodyText = _expressionBodyCtrl.text;
-        if (exprBodyChanged) {
-          if (n.dataBindingNodeId != null) {
-            tree = await widget.service.updateNode(n.dataBindingNodeId!, code: bodyText);
-          } else if (bodyText.isNotEmpty) {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'ExpressionBody', code: bodyText,
-            );
-          }
-        }
-        // Description
-        final descText = _expressionDescCtrl.text;
-        if (exprDescChanged) {
-          if (n.templateNodeId != null) {
-            tree = await widget.service.updateNode(n.templateNodeId!, code: descText);
-          } else if (descText.isNotEmpty) {
-            tree = await widget.service.addNode(
-              parentObjectId: n.id, typeCode: 'ExpressionDescription', code: descText,
-            );
-          }
-        }
-        return tree;
-      });
-    } else {
-      await _run(() => widget.service.updateNode(n.id!, code: code));
+      if (exprTypeChanged) values.add(ChildValueInput.enumValue('ExpressionType', _selectedExpressionType, code: '${code}_type'));
+      if (exprBaseClassChanged) values.add(ChildValueInput.enumValue('InjectableBaseClass', _selectedInjectableBaseClass, code: '${code}_baseClass'));
+      // The body keeps its exact text (indentation), only an empty one is deleted
+      if (exprBodyChanged) {
+        values.add(ChildValueInput.text('ExpressionBody',
+            _expressionBodyCtrl.text.trim().isEmpty ? null : _expressionBodyCtrl.text));
+      }
+      if (exprDescChanged) values.add(ChildValueInput.text('ExpressionDescription', emptyToNull(_expressionDescCtrl.text)));
     }
+    await _run(() => widget.service.setChildValues(n.id!,
+        code: codeChanged ? code : null, values: values));
   }
 
   Future<void> _onDelete(AppConfigNode n) async {
@@ -1932,8 +1810,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   // Entity Provider / Renderer ref dropdowns (for ENTITY_SELECT elements)
   // ---------------------------------------------------------------------------
 
-  Widget _entityProviderRefDropdown() {
-    final codes = _entityProviderCodes();
+  /// Providers for an entity select, or, for a list view
+  /// ([forListView]), only those without an expression filter: list views
+  /// ignore expression filters.
+  Widget _entityProviderRefDropdown({bool forListView = false}) {
+    final codes = forListView ? _entityProviderCodes(withoutExpressionFilter: true) : _entityProviderCodes();
     final items = [
       const DropdownMenuItem<String>(value: null, child: Text('(none)')),
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
@@ -2088,8 +1969,53 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     );
   }
 
+  /// Editability of a form element: the checkbox, the optional rule, and a
+  /// warning when a dotted binding is made editable (it then writes to the
+  /// related record). Shown in the element's detail and in "Add".
+  List<Widget> _editabilityFields({required String dataBindingText}) {
+    final codes = _expressionCodes(baseClass: 'BOOLEAN_VALUE');
+    final dotted = dataBindingText.contains('.');
+    return [
+      testId('configEditor.editable', CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        dense: true,
+        title: const Text('Editable'),
+        subtitle: const Text('Users may change this field. Off: shown with a lock, never saved.',
+            style: TextStyle(fontSize: 11)),
+        value: _editable,
+        onChanged: _selectedEditabilityExpressionRef != null
+            ? null
+            : (v) => setState(() => _editable = v ?? false),
+      )),
+      if (dotted && (_editable || _selectedEditabilityExpressionRef != null))
+        testId('configEditor.editableDottedWarning', Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'The binding "$dataBindingText" reads a related record: '
+            'an edit here changes that record, for every form showing it.',
+            style: TextStyle(fontSize: 12, color: Colors.orange.shade800),
+          ),
+        )),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        value: codes.contains(_selectedEditabilityExpressionRef) ? _selectedEditabilityExpressionRef : null,
+        decoration: const InputDecoration(
+          labelText: 'Editability Expression (Boolean)',
+          helperText: 'Decides per record; replaces the checkbox while set.',
+          isDense: true,
+        ),
+        items: [
+          const DropdownMenuItem<String>(value: null, child: Text('(none — the checkbox decides)')),
+          ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+        ],
+        onChanged: (v) => setState(() => _selectedEditabilityExpressionRef = v),
+      ),
+    ];
+  }
+
   Widget _visibilityExpressionRefDropdown() {
-    final codes = _expressionCodes();
+    final codes = _expressionCodes(baseClass: 'BOOLEAN_VALUE');
     final items = [
       const DropdownMenuItem<String>(value: null, child: Text('(none — always visible)')),
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
