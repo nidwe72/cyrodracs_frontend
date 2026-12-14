@@ -3,12 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:graphql/client.dart';
 import '../../graphql_client.dart';
+import '../test_id.dart';
 import 'filter_field_style.dart';
+
+/// One page of typeahead candidates (`{id, label}` maps) and how many
+/// match in all.
+typedef CandidatePageFetcher = Future<({List<Map<String, dynamic>> items, int totalCount})>
+    Function(String term);
 
 /// Per-column entity-ref filter widget. Shows a compact text field; on focus
 /// opens a floating overlay listing typeahead candidates from the backend
 /// `entityRefPickerCandidates` query. Selection commits an EQUALS-on-id
 /// filter; clearing the field clears the filter.
+///
+/// A searchable reference field in a form uses the same widget
+/// (`filteredEntitySelect.md` F9): it passes [fetchPage] (its own query),
+/// [decoration] (a form field with label instead of the compact filter
+/// box) and [testIdPrefix]. When more candidates match than are shown, the
+/// list ends with "N more, type to narrow".
 class EntityRefFilterInput extends StatefulWidget {
   const EntityRefFilterInput({
     super.key,
@@ -22,7 +34,21 @@ class EntityRefFilterInput extends StatefulWidget {
     this.editorEntityId,
     this.dismissTrigger,
     this.pendingRowDirectValues,
+    this.fetchPage,
+    this.decoration,
+    this.testIdPrefix,
   });
+
+  /// Replaces the column-filter query (`entityRefPickerCandidates`).
+  final CandidatePageFetcher? fetchPage;
+
+  /// Set: a form field with this decoration, as wide as the form, instead
+  /// of the compact filter box.
+  final InputDecoration? decoration;
+
+  /// Test IDs `<prefix>.search` (the text field), `<prefix>.option` (each
+  /// candidate) and `<prefix>.more` (the "N more" line).
+  final String? testIdPrefix;
 
   /// `{ id: int, label: String }` when a candidate is selected, else null.
   final Map<String, dynamic>? value;
@@ -69,6 +95,8 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
   Timer? _debounceTimer;
   int _seq = 0;
   List<_Candidate> _candidates = const [];
+  int _totalCount = 0;
+  double _fieldWidth = 240;
   bool _loading = false;
   String? _error;
   int _highlightedIndex = 0;
@@ -170,10 +198,11 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
     });
     _overlay?.markNeedsBuild();
     try {
-      final results = await _fetchCandidates(term);
+      final (results, total) = await _fetchCandidates(term);
       if (mySeq != _seq || !mounted) return;
       setState(() {
         _candidates = results;
+        _totalCount = total;
         _loading = false;
         _highlightedIndex = results.isEmpty ? -1 : 0;
         _lastAppliedTerm = term;
@@ -191,7 +220,16 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
     }
   }
 
-  Future<List<_Candidate>> _fetchCandidates(String term) async {
+  Future<(List<_Candidate>, int)> _fetchCandidates(String term) async {
+    if (widget.fetchPage != null) {
+      final page = await widget.fetchPage!(term);
+      return (
+        page.items
+            .map((m) => _Candidate(id: (m['id'] as num).toInt(), label: m['label'] as String))
+            .toList(),
+        page.totalCount,
+      );
+    }
     final scope = <String, dynamic>{};
     if (widget.viewNodeCode != null) scope['viewNodeCode'] = widget.viewNodeCode;
     if (widget.dataFormCode != null) scope['dataFormCode'] = widget.dataFormCode;
@@ -230,12 +268,15 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
     if (result.hasException) throw result.exception!;
     final body = result.data!['entityRefPickerCandidates'] as Map<String, dynamic>;
     final items = (body['items'] as List<dynamic>).cast<Map<String, dynamic>>();
-    return items
-        .map((m) => _Candidate(
-              id: (m['id'] as num).toInt(),
-              label: m['label'] as String,
-            ))
-        .toList();
+    return (
+      items
+          .map((m) => _Candidate(
+                id: (m['id'] as num).toInt(),
+                label: m['label'] as String,
+              ))
+          .toList(),
+      (body['totalCount'] as num?)?.toInt() ?? items.length,
+    );
   }
 
   void _showOverlay() {
@@ -294,12 +335,13 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
   }
 
   Widget _buildOverlay(BuildContext ctx) {
+    final inForm = widget.decoration != null;
     return Positioned(
-      width: 240,
+      width: inForm ? _fieldWidth : 240,
       child: CompositedTransformFollower(
         link: _layerLink,
         showWhenUnlinked: false,
-        offset: const Offset(0, 30),
+        offset: Offset(0, inForm ? 56 : 30),
         child: Material(
           elevation: 4,
           child: ConstrainedBox(
@@ -334,14 +376,15 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
       //     the (already restricted) set.
       final isRestrictionEmpty = _lastAppliedTerm.isEmpty;
       final message = isRestrictionEmpty
-          ? 'No candidates match the current filters.'
+          ? (widget.decoration != null ? 'No candidates.' : 'No candidates match the current filters.')
           : 'No matches for "$_lastAppliedTerm".';
       return Padding(
         padding: const EdgeInsets.all(8),
         child: Text(message, style: const TextStyle(fontSize: 12, color: Colors.grey)),
       );
     }
-    return ListView.builder(
+    final more = _totalCount - _candidates.length;
+    final list = ListView.builder(
       controller: _scrollController,
       shrinkWrap: true,
       itemExtent: _itemHeight,
@@ -349,7 +392,7 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
       itemBuilder: (_, i) {
         final c = _candidates[i];
         final highlighted = i == _highlightedIndex;
-        return InkWell(
+        return _tid('option', InkWell(
           onTap: () => _select(c),
           onHover: (hovering) {
             if (hovering) _moveHighlightTo(i);
@@ -359,10 +402,27 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Text(c.label, style: const TextStyle(fontSize: 13)),
           ),
-        );
+        ));
       },
     );
+    if (more <= 0) return list;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(child: list),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: _tid('more', Text('$more more, type to narrow',
+              style: const TextStyle(fontSize: 12, color: Colors.grey))),
+        ),
+      ],
+    );
   }
+
+  Widget _tid(String suffix, Widget child) =>
+      widget.testIdPrefix == null ? child : testId('${widget.testIdPrefix}.$suffix', child);
 
   void _select(_Candidate c) {
     setState(() {
@@ -378,24 +438,49 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
     widget.onChanged(null);
   }
 
+  Map<ShortcutActivator, VoidCallback> get _keys => {
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _moveHighlight(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveHighlight(-1),
+        const SingleActivator(LogicalKeyboardKey.home): () => _moveHighlightTo(0),
+        const SingleActivator(LogicalKeyboardKey.end):
+            () => _moveHighlightTo(_candidates.length - 1),
+        const SingleActivator(LogicalKeyboardKey.enter): _selectHighlighted,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): _selectHighlighted,
+        const SingleActivator(LogicalKeyboardKey.escape): _dismissOverlay,
+      };
+
   @override
   Widget build(BuildContext context) {
+    if (widget.decoration != null) {
+      // A form field (F9): full width, with label; the overlay follows it
+      return LayoutBuilder(builder: (context, constraints) {
+        if (constraints.maxWidth.isFinite) _fieldWidth = constraints.maxWidth;
+        return CompositedTransformTarget(
+          link: _layerLink,
+          child: CallbackShortcuts(
+            bindings: _keys,
+            child: _tid('search', TextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              decoration: widget.decoration!.copyWith(
+                hintText: 'Type to search',
+                suffixIcon: _controller.text.isNotEmpty
+                    ? IconButton(icon: const Icon(Icons.clear), tooltip: 'Clear', onPressed: _clear)
+                    : const Icon(Icons.search),
+              ),
+              onChanged: (v) => _scheduleSearch(v),
+            )),
+          ),
+        );
+      });
+    }
     return CompositedTransformTarget(
       link: _layerLink,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 200),
         child: FilterFieldShell(
           child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.arrowDown): () => _moveHighlight(1),
-              const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveHighlight(-1),
-              const SingleActivator(LogicalKeyboardKey.home): () => _moveHighlightTo(0),
-              const SingleActivator(LogicalKeyboardKey.end):
-                  () => _moveHighlightTo(_candidates.length - 1),
-              const SingleActivator(LogicalKeyboardKey.enter): _selectHighlighted,
-              const SingleActivator(LogicalKeyboardKey.numpadEnter): _selectHighlighted,
-              const SingleActivator(LogicalKeyboardKey.escape): _dismissOverlay,
-            },
+            bindings: _keys,
             child: TextField(
               controller: _controller,
               focusNode: _focusNode,

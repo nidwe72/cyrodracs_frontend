@@ -40,6 +40,8 @@ class AppConfigNode {
   final bool mandatory;                  // field is required on save
   final bool editable;                   // may a form write the field (editability)
   final String? bindingProblem;          // set when the binding names no attribute
+  final String? parentReference;         // GRID: the row's reference to the edited record (G9)
+  final String? formLabel;               // DataForm: title for people (G9c)
   final String? editabilityExpressionRef;   // Expression deciding editability per record
   final String? visibilityExpressionRef;     // Expression code ref for visibility
   final int? visibilityExpressionRefNodeId;
@@ -49,6 +51,7 @@ class AppConfigNode {
   final int? viewNodeLabelNodeId;
   final String? dataFormRef;           // DataForm code ref on ViewNode
   final int? dataFormRefNodeId;
+  final bool allowAdd;                 // "+" on a list view (V5), default true
   final String? viewContent;           // content identifier on STATIC_PAGE
   final int? viewContentNodeId;
 
@@ -58,11 +61,9 @@ class AppConfigNode {
   // backend SDL hides *NodeId suffix fields (see JavaSchemaGenerator);
   // the save flow falls back to addNode each time.
   final bool restrictByVisibleRows;
-  // AddAction: the form a new row opens in, and the label of new rows.
   // ContextBinding: the element it fills (target), where the value comes
-  // from (source), and the form the target belongs to (for the choices).
-  final String? addActionTarget;
-  final String? addActionLabel;
+  // from (source), and the form the target belongs to (the GRID's row
+  // form, for the choices).
   final String? contextTarget;
   final String? contextSource;
   final String? contextTargetFormRef;
@@ -100,6 +101,8 @@ class AppConfigNode {
     this.mandatory = false,
     this.editable = false,
     this.bindingProblem,
+    this.parentReference,
+    this.formLabel,
     this.editabilityExpressionRef,
     this.visibilityExpressionRef,
     this.visibilityExpressionRefNodeId,
@@ -107,11 +110,10 @@ class AppConfigNode {
     this.viewNodeLabelNodeId,
     this.dataFormRef,
     this.dataFormRefNodeId,
+    this.allowAdd = true,
     this.viewContent,
     this.viewContentNodeId,
     this.restrictByVisibleRows = true,
-    this.addActionTarget,
-    this.addActionLabel,
     this.contextTarget,
     this.contextSource,
     this.contextTargetFormRef,
@@ -182,7 +184,6 @@ class AppConfigNode {
   /// True for SortField nodes.
   bool get isSortField => typeCode == 'SortField';
 
-  bool get isAddAction => typeCode == 'AddAction';
 
   bool get isContextBinding => typeCode == 'ContextBinding';
 
@@ -234,71 +235,35 @@ class AppConfigNode {
           ));
         }
 
-        // Parse AddAction for GRID elements
-        final addActionRaw = elem['addAction'] as Map<String, dynamic>?;
-        AppConfigNode? addActionNode;
-        if (addActionRaw != null) {
-          final bindingsRaw = (addActionRaw['contextBindings'] as List<dynamic>?) ?? [];
-          final bindingNodes = <AppConfigNode>[];
-          for (final b in bindingsRaw) {
-            final bm = b as Map<String, dynamic>;
-            bindingNodes.add(AppConfigNode(
-              label: bm['code'] as String? ?? '',
-              kind: AppConfigNodeKind.instance,
-              id: (bm['id'] as num?)?.toInt(),
-              typeCode: 'ContextBinding',
-              contextTarget: bm['target'] as String?,
-              contextSource: bm['source'] as String?,
-              contextTargetFormRef: addActionRaw['targetDataFormRef'] as String?,
-              children: [
-                if (bm['target'] != null)
-                  AppConfigNode(
-                    label: bm['target'] as String,
-                    kind: AppConfigNodeKind.instance,
-                    typeCode: 'ContextBindingTarget',
-                    children: const [],
-                  ),
-                if (bm['source'] != null)
-                  AppConfigNode(
-                    label: bm['source'] as String,
-                    kind: AppConfigNodeKind.instance,
-                    typeCode: 'ContextBindingSource',
-                    children: const [],
-                  ),
-              ],
-            ));
-          }
-          addActionNode = AppConfigNode(
-            label: addActionRaw['code'] as String? ?? 'addAction',
+        // Context bindings of a GRID: fill fields of its row form (G9.6)
+        final bindingNodes = <AppConfigNode>[];
+        for (final b in (elem['contextBindings'] as List<dynamic>?) ?? const []) {
+          final bm = b as Map<String, dynamic>;
+          bindingNodes.add(AppConfigNode(
+            label: bm['code'] as String? ?? '',
             kind: AppConfigNodeKind.instance,
-            id: (addActionRaw['id'] as num?)?.toInt(),
-            typeCode: 'AddAction',
-            addActionTarget: addActionRaw['targetDataFormRef'] as String?,
-            addActionLabel: addActionRaw['childLabel'] as String?,
+            id: (bm['id'] as num?)?.toInt(),
+            typeCode: 'ContextBinding',
+            contextTarget: bm['target'] as String?,
+            contextSource: bm['source'] as String?,
+            contextTargetFormRef: elem['dataFormRef'] as String?,
             children: [
-              if (addActionRaw['targetDataFormRef'] != null)
+              if (bm['target'] != null)
                 AppConfigNode(
-                  label: addActionRaw['targetDataFormRef'] as String,
+                  label: bm['target'] as String,
                   kind: AppConfigNodeKind.instance,
-                  typeCode: 'AddActionTarget',
+                  typeCode: 'ContextBindingTarget',
                   children: const [],
                 ),
-              if (addActionRaw['childLabel'] != null)
+              if (bm['source'] != null)
                 AppConfigNode(
-                  label: addActionRaw['childLabel'] as String,
+                  label: bm['source'] as String,
                   kind: AppConfigNodeKind.instance,
-                  typeCode: 'AddActionLabel',
+                  typeCode: 'ContextBindingSource',
                   children: const [],
                 ),
-              AppConfigNode(
-                label: 'contextBindings',
-                kind: AppConfigNodeKind.collection,
-                childTypeCode: 'ContextBinding',
-                parentId: (addActionRaw['id'] as num?)?.toInt(),
-                children: bindingNodes,
-              ),
             ],
-          );
+          ));
         }
 
         final elemChildren = <AppConfigNode>[];
@@ -311,16 +276,13 @@ class AppConfigNode {
             children: gridColumnNodes,
           ));
         }
-        if (addActionNode != null) {
-          elemChildren.add(addActionNode);
-        } else if (elemType == 'GRID') {
-          // A grid without add action: a slot to create one (single value)
+        if (elemType == 'GRID' || bindingNodes.isNotEmpty) {
           elemChildren.add(AppConfigNode(
-            label: 'addAction',
+            label: 'contextBindings',
             kind: AppConfigNodeKind.collection,
-            childTypeCode: 'AddAction',
+            childTypeCode: 'ContextBinding',
             parentId: elemId,
-            children: const [],
+            children: bindingNodes,
           ));
         }
 
@@ -341,6 +303,10 @@ class AppConfigNode {
           mandatory: elem['mandatory'] as bool? ?? false,
           editable: elem['editable'] as bool? ?? false,
           bindingProblem: elem['bindingProblem'] as String?,
+          parentReference: elem['parentReference'] as String?,
+          // GRID: the form of its rows, and "+" (G9c)
+          dataFormRef: elem['dataFormRef'] as String?,
+          allowAdd: elem['allowAdd'] as bool? ?? true,
           editabilityExpressionRef: (elem['editabilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
           visibilityExpressionRef: (elem['visibilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
           visibilityExpressionRefNodeId: ((elem['visibilityRule'] as Map<String, dynamic>?)?['expressionRefNodeId'] as num?)?.toInt(),
@@ -353,6 +319,7 @@ class AppConfigNode {
         kind: AppConfigNodeKind.instance,
         id: formId,
         typeCode: 'DataForm',
+        formLabel: form['label'] as String?,
         entityValue: form['entity'] as String?,
         entityNodeId: (form['entityNodeId'] as num?)?.toInt(),
         children: [
@@ -598,6 +565,7 @@ class AppConfigNode {
       entityProviderRefNodeId: (vn['entityProviderRefNodeId'] as num?)?.toInt(),
       dataFormRef: vn['dataFormRef'] as String?,
       dataFormRefNodeId: (vn['dataFormRefNodeId'] as num?)?.toInt(),
+      allowAdd: vn['allowAdd'] as bool? ?? true,
       viewContent: vn['content'] as String?,
       viewContentNodeId: (vn['contentNodeId'] as num?)?.toInt(),
       children: instanceChildren,

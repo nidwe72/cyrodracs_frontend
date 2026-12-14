@@ -13,6 +13,7 @@ import '../models/editor_stack.dart';
 import '../theme/app_theme.dart';
 import '../widgets/filters/column_filter_input.dart';
 import '../widgets/filters/debouncer.dart';
+import '../widgets/filters/entity_ref_filter_input.dart';
 import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
@@ -25,6 +26,7 @@ typedef GridActionCallback = void Function({
   Map<String, dynamic> contextBindings,
   String? childLabel,
   String? sourceElementCode,
+  String? parentReference,
 });
 
 /// Callback for GRID delete actions: deletes the row at once; returns null
@@ -52,6 +54,9 @@ class FormRendererView extends StatefulWidget {
   final GridDeleteCallback? onGridDelete;
   /// Called whenever a form field value changes. Used to keep EditorFrame.formState up to date.
   final void Function(Map<String, dynamic> values)? onValuesChanged;
+  /// The table this form was opened from (G9): sent on save as `parent`,
+  /// so the server sets the row's parent reference.
+  final Map<String, dynamic>? parentLink;
   /// Pending children grouped by source element code. Used when parent has no ID.
   final Map<String, List<PendingChild>> pendingChildrenByElement;
   /// Callback to remove a pending child by element code and index.
@@ -72,6 +77,7 @@ class FormRendererView extends StatefulWidget {
     this.onGridDelete,
     this.onValuesChanged,
     this.pendingChildrenByElement = const {},
+    this.parentLink,
     this.onRemovePending,
     this.onBaselineReady,
   });
@@ -128,6 +134,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         entityId: widget.entityId,
         changedElement: changedElement,
         formState: _buildFormState(),
+        lockedElements: _lockedSelects(),
       );
       if (!mounted) return;
       setState(() {
@@ -147,6 +154,41 @@ class _FormRendererViewState extends State<FormRendererView> {
       // their options themselves.
       if (mounted && !_initialEvaluationDone) setState(() => _initialEvaluationDone = true);
     }
+  }
+
+  /// The form a GRID's rows open in (its dataFormRef, G9.6).
+  String? _rowForm(DataFormElement e) => e.dataFormRef;
+
+  /// The title of that form for "+" and breadcrumbs.
+  String? _rowFormTitle(DataFormElement e) => e.rowFormLabel;
+
+  /// Selects shown locked for a reason only the form knows: bound to the
+  /// parent row. The backend adds selects that are not editable by
+  /// configuration or rule itself (F8).
+  List<String> _lockedSelects() => [
+        for (final e in widget.form.elements)
+          if (e.type == DataFormElementType.entitySelect &&
+              (widget.contextBindings.containsKey(e.key) || !e.isWritable))
+            e.key,
+      ];
+
+  /// A locked select as text (F8): the record's text from the evaluation,
+  /// no option list. Empty while the evaluation runs and when there is no
+  /// value; marked when the record does not exist.
+  Widget _lockedSelectText(DataFormElement e) {
+    final state = _elementStates[e.key];
+    final missing = state?.missing ?? false;
+    final text = missing ? '(record ${_values[e.key]} not found)' : (state?.label ?? '');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: InputDecorator(
+        decoration: InputDecoration(labelText: e.label, suffixIcon: _lockIcon(e), enabled: false),
+        child: testId('field.${widget.form.code}.${e.key}.value', Text(text,
+            style: TextStyle(
+                color: missing ? Theme.of(context).colorScheme.error : Theme.of(context).disabledColor,
+                fontSize: 16))),
+      ),
+    );
   }
 
   /// Converts _values to Map<String, String> for the backend.
@@ -240,6 +282,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       'values': filteredValues,
       if (widget.entityId != null) 'entityId': widget.entityId,
       if (allPending.isNotEmpty) 'pendingChildren': allPending,
+      if (widget.parentLink != null) 'parent': widget.parentLink,
     };
     try {
       final result = await graphqlClient.mutate(MutationOptions(
@@ -398,18 +441,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         );
       }
       if (e.type == DataFormElementType.entitySelect) {
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: _EntitySelectField(
-            label: e.label,
-            providerCode: e.entityProviderRef ?? '',
-            rendererCode: e.entityRendererRef ?? '',
-            initialValue: int.tryParse(boundValue.toString()),
-            onChanged: (_) {},
-            onSaved: (_) {},
-            readOnly: true,
-          ),
-        );
+        return _lockedSelectText(e);
       }
       return Padding(
         padding: const EdgeInsets.only(bottom: 16),
@@ -429,19 +461,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     if (!_canEdit(e) && e.type != DataFormElementType.grid) {
       final v = _values[e.key];
       if (e.type == DataFormElementType.entitySelect) {
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: _EntitySelectField(
-            key: ValueKey('${e.key}_ro_${_reloadCounters[e.key] ?? 0}'),
-            label: e.label,
-            providerCode: e.entityProviderRef ?? '',
-            rendererCode: e.entityRendererRef ?? '',
-            initialValue: v == null ? null : int.tryParse(v.toString()),
-            onChanged: (_) {},
-            onSaved: (_) {},
-            readOnly: true,
-          ),
-        );
+        return _lockedSelectText(e);
       }
       return Padding(
         padding: const EdgeInsets.only(bottom: 16),
@@ -587,6 +607,9 @@ class _FormRendererViewState extends State<FormRendererView> {
             formState: _buildFormState(),
             preloadedOptions: _elementStates[e.key]?.options,
             waitForOptions: !_initialEvaluationDone,
+            searchable: _elementStates[e.key]?.searchable ?? false,
+            currentLabel: _elementStates[e.key]?.label,
+            elementCode: e.key,
           ),
         DataFormElementType.grid => _GridField(
             label: e.label,
@@ -595,43 +618,30 @@ class _FormRendererViewState extends State<FormRendererView> {
             entityId: widget.entityId,
             formState: _values,
             tableColumns: e.tableColumns,
-            addAction: e.addAction,
-            onAddAction: widget.onGridAction != null && e.addAction != null
+            addTooltip: _rowFormTitle(e) == null ? 'Add' : 'Add ${_rowFormTitle(e)}',
+            // "+" if the table names its row form and allows adding; edit
+            // whenever it names one (G9.6). The parent link comes from the
+            // table's parentReference (G9), not from a context binding.
+            onAddRow: widget.onGridAction != null && _rowForm(e) != null
+                    && (e.dataFormRef == null || e.allowAdd)
                 ? () {
-                    final action = e.addAction!;
-                    // Resolve context bindings: ENTITY → parent entity ID
-                    final resolved = <String, dynamic>{};
-                    for (final b in action.contextBindings) {
-                      if (b.source == 'ENTITY') {
-                        resolved[b.target] = widget.entityId;
-                      }
-                      // Future: ENTITY.fieldPath support
-                    }
+                    final title = _rowFormTitle(e);
                     widget.onGridAction!(
-                      targetDataFormRef: action.targetDataFormRef,
-                      contextBindings: resolved,
-                      childLabel: action.childLabel != null
-                          ? 'New ${action.childLabel}'
-                          : null,
+                      targetDataFormRef: _rowForm(e)!,
+                      childLabel: title != null ? 'New $title' : null,
                       sourceElementCode: e.key,
+                      parentReference: e.parentReference,
                     );
                   }
                 : null,
-            onEditAction: widget.onGridAction != null && e.addAction != null
+            onEditAction: widget.onGridAction != null && _rowForm(e) != null
                 ? (int rowEntityId) {
-                    final action = e.addAction!;
-                    final resolved = <String, dynamic>{};
-                    for (final b in action.contextBindings) {
-                      if (b.source == 'ENTITY') {
-                        resolved[b.target] = widget.entityId;
-                      }
-                    }
                     widget.onGridAction!(
-                      targetDataFormRef: action.targetDataFormRef,
+                      targetDataFormRef: _rowForm(e)!,
                       entityId: rowEntityId,
-                      contextBindings: resolved,
-                      childLabel: action.childLabel,
+                      childLabel: _rowFormTitle(e),
                       sourceElementCode: e.key,
+                      parentReference: e.parentReference,
                     );
                   }
                 : null,
@@ -1542,7 +1552,6 @@ class _EntitySelectField extends StatefulWidget {
   final int? initialValue;
   final void Function(int?) onChanged;
   final void Function(int?) onSaved;
-  final bool readOnly;
   final void Function(String label)? onLabelChanged;
   final String? dataFormCode;
   final int? entityId;
@@ -1552,6 +1561,11 @@ class _EntitySelectField extends StatefulWidget {
   /// waits for the (possibly filtered) options instead of loading the
   /// unfiltered list.
   final bool waitForOptions;
+  /// Too many candidates to list (F9): the field searches as the user
+  /// types; [currentLabel] is the text of the current value.
+  final bool searchable;
+  final String? currentLabel;
+  final String? elementCode;
 
   const _EntitySelectField({
     super.key,
@@ -1561,13 +1575,15 @@ class _EntitySelectField extends StatefulWidget {
     this.initialValue,
     required this.onChanged,
     required this.onSaved,
-    this.readOnly = false,
     this.onLabelChanged,
     this.dataFormCode,
     this.entityId,
     this.formState,
     this.preloadedOptions,
     this.waitForOptions = false,
+    this.searchable = false,
+    this.currentLabel,
+    this.elementCode,
   });
 
   @override
@@ -1578,6 +1594,7 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
   final _service = AppConfigService();
   List<EntityOption> _options = [];
   int? _selectedId;
+  String? _selectedLabel;
   bool _loading = true;
   String? _error;
 
@@ -1585,7 +1602,10 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
   void initState() {
     super.initState();
     _selectedId = widget.initialValue;
-    if (widget.preloadedOptions != null) {
+    _selectedLabel = widget.currentLabel;
+    if (widget.searchable) {
+      _loading = false; // the matches come as the user types
+    } else if (widget.preloadedOptions != null) {
       _options = widget.preloadedOptions!;
       _loading = false;
     } else if (!widget.waitForOptions) {
@@ -1644,25 +1664,41 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
       );
     }
 
+    if (widget.searchable) {
+      return EntityRefFilterInput(
+        columnKey: widget.elementCode ?? '',
+        value: _selectedId == null ? null : {'id': _selectedId, 'label': _selectedLabel ?? '#$_selectedId'},
+        decoration: InputDecoration(labelText: widget.label),
+        testIdPrefix: 'field.${widget.dataFormCode}.${widget.elementCode}',
+        fetchPage: (term) async {
+          final page = await _service.fetchEntitySelectCandidates(
+            dataFormCode: widget.dataFormCode ?? '',
+            elementCode: widget.elementCode ?? '',
+            entityId: widget.entityId,
+            formState: widget.formState,
+            term: term,
+          );
+          return (
+            items: [for (final o in page.items) {'id': o.id, 'label': o.label}],
+            totalCount: page.totalCount,
+          );
+        },
+        onChanged: (v) {
+          final id = (v?['id'] as num?)?.toInt();
+          setState(() {
+            _selectedId = id;
+            _selectedLabel = v?['label'] as String?;
+          });
+          widget.onChanged(id);
+          if (v != null && widget.onLabelChanged != null) widget.onLabelChanged!(v['label'] as String);
+        },
+      );
+    }
+
     final items = [
       const DropdownMenuItem<int>(value: null, child: Text('(none)')),
       ..._options.map((o) => DropdownMenuItem(value: o.id, child: Text(o.label))),
     ];
-
-    if (widget.readOnly) {
-      final selectedLabel = _options
-          .where((o) => o.id == _selectedId)
-          .map((o) => o.label)
-          .firstOrNull ?? '(none)';
-      return TextFormField(
-        initialValue: selectedLabel,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          suffixIcon: const Icon(Icons.lock, size: 16, color: Colors.grey),
-        ),
-        enabled: false,
-      );
-    }
 
     return DropdownButtonFormField<int>(
       initialValue: _options.any((o) => o.id == _selectedId) ? _selectedId : null,
@@ -1695,8 +1731,8 @@ class _GridField extends StatefulWidget {
   final int? entityId;
   final Map<String, dynamic> formState;
   final List<GridTableColumn> tableColumns;
-  final AddActionConfig? addAction;
-  final VoidCallback? onAddAction;
+  final String addTooltip;
+  final VoidCallback? onAddRow;
   final void Function(int entityId)? onEditAction;
   /// Deletes a saved row at once; null on success, else the error text.
   final Future<String?> Function(int entityId)? onDeleteAction;
@@ -1710,8 +1746,8 @@ class _GridField extends StatefulWidget {
     this.entityId,
     required this.formState,
     required this.tableColumns,
-    this.addAction,
-    this.onAddAction,
+    this.addTooltip = 'Add',
+    this.onAddRow,
     this.onEditAction,
     this.onDeleteAction,
     this.pendingRows = const [],
@@ -2708,15 +2744,15 @@ class _GridFieldState extends State<_GridField> {
                     ),
                   ],
                   const Spacer(),
-                  if (widget.onAddAction != null)
+                  if (widget.onAddRow != null)
                     testId('grid.${widget.dataFormCode}.${widget.elementCode}.add', IconButton(
                       icon: const Icon(Icons.add, size: AppTheme.iconSize),
-                      tooltip: 'Add',
+                      tooltip: widget.addTooltip,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
-                      onPressed: widget.onAddAction,
+                      onPressed: widget.onAddRow,
                     )),
-                  if (widget.onAddAction != null)
+                  if (widget.onAddRow != null)
                     const SizedBox(width: AppTheme.spacingSm),
                   // Clear-filters is available whenever the GRID has any
                   // filterable columns (independent of entityId), because

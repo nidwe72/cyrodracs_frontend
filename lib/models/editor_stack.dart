@@ -1,12 +1,13 @@
 import '../models/data_form.dart';
 import 'form_values.dart';
 
-/// A pending child entity collected while the parent has no ID.
+/// A pending child entity collected while the parent has no ID. The
+/// server links it to the parent through the table it was added in
+/// ([sourceElementCode]: the GRID's `parentReference`, `gridElement.md` G9).
 class PendingChild {
   final String dataFormCode;
-  final String contextBindingTarget;
   final Map<String, dynamic> values;
-  final String? sourceElementCode;
+  final String sourceElementCode;
   /// Display-friendly values for rendering in the GRID table (labels instead of IDs).
   final Map<String, dynamic> displayValues;
   /// Unsaved rows added in this row's own grids (bug-fix plan B6): they are
@@ -15,16 +16,15 @@ class PendingChild {
 
   PendingChild({
     required this.dataFormCode,
-    required this.contextBindingTarget,
     required this.values,
-    this.sourceElementCode,
+    required this.sourceElementCode,
     this.displayValues = const {},
     this.children = const [],
   });
 
   Map<String, dynamic> toJson() => {
     'dataFormCode': dataFormCode,
-    'contextBindingTarget': contextBindingTarget,
+    'sourceElementCode': sourceElementCode,
     'values': values,
     'pendingChildren': children.map((c) => c.toJson()).toList(),
   };
@@ -37,6 +37,10 @@ class EditorFrame {
   final Map<String, dynamic> contextBindings;
   final String? breadcrumbLabel;
   final String? sourceElementCode;
+  /// The table this frame was opened from, sent on save as `parent`
+  /// (dataFormCode, elementCode, entityId of the parent); null for a
+  /// frame opened from a list. The server sets the parent reference.
+  final Map<String, dynamic>? parentLink;
 
   DataForm? form;
   Map<String, dynamic>? formState;
@@ -53,6 +57,7 @@ class EditorFrame {
     this.contextBindings = const {},
     this.breadcrumbLabel,
     this.sourceElementCode,
+    this.parentLink,
     this.form,
     this.initialValues,
   });

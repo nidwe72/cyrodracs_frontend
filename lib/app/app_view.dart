@@ -30,9 +30,8 @@ DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
               for (final elem in c.children) {
                 final raw = elem.typeValue;
                 final resolved = DataFormElement.resolveType(raw);
-                // Parse GridTableColumns and AddAction from children
+                // Parse GridTableColumns from children
                 final tableColumns = <GridTableColumn>[];
-                AddActionConfig? addAction;
                 for (final elemChild in elem.children) {
                   if (elemChild.isCollection && elemChild.label == 'tableColumns') {
                     for (final colNode in elemChild.children) {
@@ -41,37 +40,6 @@ DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
                         header: colNode.viewNodeLabel ?? colNode.label,
                         entityRendererRef: colNode.entityRendererRef,
                       ));
-                    }
-                  } else if (elemChild.isInstance && elemChild.typeCode == 'AddAction') {
-                    // Parse AddAction with contextBindings
-                    String? targetRef;
-                    String? childLabel;
-                    final bindings = <AddActionContextBinding>[];
-                    for (final actionChild in elemChild.children) {
-                      if (actionChild.typeCode == 'AddActionTarget') {
-                        targetRef = actionChild.label;
-                      } else if (actionChild.typeCode == 'AddActionLabel') {
-                        childLabel = actionChild.label;
-                      } else if (actionChild.isCollection && actionChild.label == 'contextBindings') {
-                        for (final bindingNode in actionChild.children) {
-                          String? target;
-                          String? source;
-                          for (final bc in bindingNode.children) {
-                            if (bc.typeCode == 'ContextBindingTarget') target = bc.label;
-                            if (bc.typeCode == 'ContextBindingSource') source = bc.label;
-                          }
-                          if (target != null && source != null) {
-                            bindings.add(AddActionContextBinding(target: target, source: source));
-                          }
-                        }
-                      }
-                    }
-                    if (targetRef != null) {
-                      addAction = AddActionConfig(
-                        targetDataFormRef: targetRef,
-                        childLabel: childLabel,
-                        contextBindings: bindings,
-                      );
                     }
                   }
                 }
@@ -90,7 +58,12 @@ DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
                   editable: elem.editable,
                   editabilityExpressionRef: elem.editabilityExpressionRef,
                   bindingProblem: elem.bindingProblem,
-                  addAction: addAction,
+                  parentReference: elem.parentReference,
+                  dataFormRef: elem.dataFormRef,
+                  allowAdd: elem.allowAdd,
+                  rowFormLabel: elem.dataFormRef == null ? null
+                      : (child.children.where((f) => f.label == elem.dataFormRef)
+                              .map((f) => f.formLabel).firstOrNull ?? elem.dataFormRef),
                 ));
               }
             }
@@ -113,6 +86,8 @@ class _ViewDef {
   final String label;
   final String type; // ENTITY_LIST, GROUP, STATIC_PAGE
   final String? dataFormRef;
+  /// "+" shown (ViewNode allowAdd, V5); editing is unaffected.
+  final bool allowAdd;
   final String? content;
   final List<_ColDef> columns;
   final List<_ViewDef> children;
@@ -122,6 +97,7 @@ class _ViewDef {
     required this.label,
     required this.type,
     this.dataFormRef,
+    this.allowAdd = true,
     this.content,
     this.columns = const [],
     this.children = const [],
@@ -168,6 +144,7 @@ _ViewDef _buildViewDef(AppConfigNode node) {
     label: node.viewNodeLabel ?? node.label,
     type: node.typeValue!,
     dataFormRef: node.dataFormRef,
+    allowAdd: node.allowAdd,
     content: node.viewContent,
     columns: columns,
     children: children,
@@ -701,11 +678,36 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         '''),
         variables: {'viewNodeCode': def.code, 'id': id},
       ));
-      if (result.hasException) throw result.exception!;
+      if (result.hasException) {
+        // A refusal (row still referenced, framework phase B) or another
+        // backend error: the list stays, a dialog shows the message
+        final errors = result.exception!.graphqlErrors;
+        await _showDeleteError(errors.isNotEmpty
+            ? errors.map((e) => e.message).join('\n')
+            : result.exception.toString());
+        return;
+      }
       _fetchEntities(def, page: _page);
     } catch (e) {
-      setState(() => _error = 'Delete failed: $e');
+      await _showDeleteError(e.toString());
     }
+  }
+
+  Future<void> _showDeleteError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Not deleted'),
+        content: testId('list.deleteError', Text(message)),
+        actions: [
+          testId('dialog.close', TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          )),
+        ],
+      ),
+    );
   }
 
   Future<void> _pushEditor({
@@ -714,6 +716,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
     String? label,
     Map<String, dynamic> contextBindings = const {},
     String? sourceElementCode,
+    String? parentReference,
   }) async {
     setState(() {
       _loading = true;
@@ -754,12 +757,30 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         values = (data['values'] as Map<String, dynamic>?) ?? {};
       }
 
+      // Opened from a table with a parentReference (G9): the element bound
+      // to it shows the parent, locked; the server sets the value on save.
+      Map<String, dynamic>? parentLink;
+      var bindings = contextBindings;
+      final opener = _editorStack.current;
+      if (parentReference != null && sourceElementCode != null && opener != null) {
+        parentLink = {
+          'dataFormCode': opener.dataFormCode,
+          'elementCode': sourceElementCode,
+          'entityId': opener.entityId,
+        };
+        final locked = form.elements.where((e) => e.bindingPath == parentReference);
+        if (locked.isNotEmpty) {
+          bindings = {...contextBindings, locked.first.key: opener.entityId};
+        }
+      }
+
       final frame = EditorFrame(
         dataFormCode: dataFormCode,
         entityId: entityId,
-        contextBindings: contextBindings,
+        contextBindings: bindings,
         breadcrumbLabel: label,
         sourceElementCode: sourceElementCode,
+        parentLink: parentLink,
         form: form,
         initialValues: values,
       );
@@ -782,19 +803,13 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       if (saved && poppedFrame != null && _editorStack.isNotEmpty) {
         final parentFrame = _editorStack.current!;
         if (parentFrame.entityId == null && poppedFrame.sourceElementCode != null) {
-          // Parent has no ID — collect child as pending
-          // Find the contextBindingTarget (the field that would receive the parent ID)
-          String? bindingTarget;
-          for (final entry in poppedFrame.contextBindings.entries) {
-            bindingTarget = entry.key;
-            break; // First binding is the parent reference
-          }
-          if (bindingTarget != null && childValues != null) {
+          // Parent has no ID: the row is kept as pending and saved with the
+          // parent; the server links it through its table (G9). Never dropped.
+          if (childValues != null) {
             parentFrame.pendingChildren.add(PendingChild(
               dataFormCode: poppedFrame.dataFormCode,
-              contextBindingTarget: bindingTarget,
               values: childValues,
-              sourceElementCode: poppedFrame.sourceElementCode,
+              sourceElementCode: poppedFrame.sourceElementCode!,
               displayValues: childDisplayValues ?? {},
               // Its own unsaved rows go with it
               children: List.of(poppedFrame.pendingChildren),
@@ -1077,7 +1092,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
     // Build pending children map grouped by source element code
     final pendingByElement = <String, List<PendingChild>>{};
     for (final pending in frame.pendingChildren) {
-      final key = pending.sourceElementCode ?? '';
+      final key = pending.sourceElementCode;
       pendingByElement.putIfAbsent(key, () => []).add(pending);
     }
 
@@ -1099,6 +1114,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         frame.baseline ??= values;
       },
       pendingChildrenByElement: pendingByElement,
+      parentLink: frame.parentLink,
       onBeforeSave: isChildOfUnsavedParent
           ? (Map<String, dynamic> values, Map<String, dynamic> displayValues) async {
               // Don't persist to DB — collect as pending on parent frame
@@ -1115,6 +1131,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         Map<String, dynamic> contextBindings = const {},
         String? childLabel,
         String? sourceElementCode,
+        String? parentReference,
       }) {
         _pushEditor(
           dataFormCode: targetDataFormRef,
@@ -1122,6 +1139,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
           label: childLabel,
           contextBindings: contextBindings,
           sourceElementCode: sourceElementCode,
+          parentReference: parentReference,
         );
       },
       onGridDelete: ({
@@ -1205,7 +1223,8 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                   testId('grid.${def.code}.total', Text('($_totalCount total)',
                       style: TextStyle(color: Colors.grey.shade600, fontSize: 13))),
                   const Spacer(),
-                  if (def.dataFormRef != null)
+                  // "+" can be switched off per view (V5); edit stays
+                  if (def.dataFormRef != null && def.allowAdd)
                     testId('grid.${def.code}.add', IconButton(
                       icon: const Icon(Icons.add, size: AppTheme.iconSize),
                       tooltip: 'Add',

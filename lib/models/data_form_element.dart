@@ -41,24 +41,6 @@ DataFormElementType? parseElementType(String? raw) {
   return null;
 }
 
-class AddActionContextBinding {
-  final String target;
-  final String source;
-  const AddActionContextBinding({required this.target, required this.source});
-}
-
-class AddActionConfig {
-  final String targetDataFormRef;
-  final String? childLabel;
-  final List<AddActionContextBinding> contextBindings;
-
-  const AddActionConfig({
-    required this.targetDataFormRef,
-    this.childLabel,
-    this.contextBindings = const [],
-  });
-}
-
 class GridTableColumn {
   final String key;
   final String header;
@@ -97,7 +79,17 @@ class DataFormElement {
   /// Set when the data binding names no attribute (from the backend's
   /// integrity check): the form shows the problem instead of a field.
   final String? bindingProblem;
-  final AddActionConfig? addAction;
+  /// GRID only: the reference of the row entity that points to the edited
+  /// record (`gridElement.md` G9). The child form opened by "+" or edit
+  /// shows the element bound to it locked; the server sets it.
+  final String? parentReference;
+  /// GRID only: the form a row opens in ("+" and edit), like a list
+  /// view's dataFormRef; [allowAdd] false hides "+", edit stays (G9.6).
+  final String? dataFormRef;
+  final bool allowAdd;
+  /// GRID only: the title of [dataFormRef] (its label, else its code),
+  /// for the "+" tooltip and the breadcrumb.
+  final String? rowFormLabel;
   /// Set when the configured type is unknown to the frontend (or missing):
   /// the raw value, shown in a placeholder instead of a field.
   final String? unknownType;
@@ -141,7 +133,10 @@ class DataFormElement {
     this.editable = false,
     this.editabilityExpressionRef,
     this.bindingProblem,
-    this.addAction,
+    this.parentReference,
+    this.dataFormRef,
+    this.allowAdd = true,
+    this.rowFormLabel,
     this.unknownType,
   });
 
@@ -189,6 +184,10 @@ class DataFormElement {
       editabilityExpressionRef:
           (json['editabilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
       bindingProblem: json['bindingProblem'] as String?,
+      parentReference: json['parentReference'] as String?,
+      dataFormRef: json['dataFormRef'] as String?,
+      allowAdd: json['allowAdd'] as bool? ?? true,
+      rowFormLabel: json['rowFormLabel'] as String?,
     );
   }
 }

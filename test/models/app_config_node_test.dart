@@ -26,7 +26,6 @@ Map<String, dynamic> _cameraProducerConfig() => {
               'reloadOnChangeOf': [],
               'visibilityRule': null,
               'tableColumns': [],
-              'addAction': null,
             },
             {
               'id': 16,
@@ -37,7 +36,6 @@ Map<String, dynamic> _cameraProducerConfig() => {
               'reloadOnChangeOf': [],
               'visibilityRule': null,
               'tableColumns': [],
-              'addAction': null,
             },
             {
               'id': 156,
@@ -74,20 +72,17 @@ Map<String, dynamic> _cameraProducerConfig() => {
                   'restrictByVisibleRows': true,
                 },
               ],
-              'addAction': {
-                'id': 224,
-                'code': 'addLensMountMapping',
-                'targetDataFormRef': 'lensMountMappingForm',
-                'childLabel': 'LensMount Assignment',
-                'contextBindings': [
-                  {
-                    'id': 227,
-                    'code': 'cameraProducerBinding',
-                    'target': 'cameraProducer',
-                    'source': 'ENTITY',
-                  },
-                ],
-              },
+              'dataFormRef': 'lensMountMappingForm',
+              'allowAdd': true,
+              'parentReference': 'cameraProducer',
+              'contextBindings': [
+                {
+                  'id': 227,
+                  'code': 'prefillYear',
+                  'target': 'fromYear',
+                  'source': 'ENTITY.foundationYear',
+                },
+              ],
             },
           ],
         },
@@ -137,7 +132,7 @@ void main() {
       expect(foundationYear.dataBinding, 'foundationYear');
     });
 
-    test('GRID element gets its table columns and add action', () {
+    test('GRID element gets its table columns, row form and context bindings', () {
       final grid = _child(_child(form, 'elements'), 'lensMountMappings');
       expect(grid.typeValue, 'GRID');
       expect(grid.entityProviderRef, 'mountsForCurrentProducer');
@@ -149,15 +144,15 @@ void main() {
       expect(columns.children.first.viewNodeLabel, 'Lens Mount');
       expect(columns.children.first.entityRendererRef, 'lensMountCaption');
 
-      final addAction = _child(grid, 'addLensMountMapping');
-      expect(addAction.typeCode, 'AddAction');
-      final target =
-          addAction.children.firstWhere((c) => c.typeCode == 'AddActionTarget');
-      expect(target.label, 'lensMountMappingForm');
-      final binding = _child(addAction, 'contextBindings').children.single;
+      expect(grid.dataFormRef, 'lensMountMappingForm');
+      expect(grid.allowAdd, isTrue);
+      expect(grid.parentReference, 'cameraProducer');
+      // Bindings hang on the GRID (G9c2); their targets are in its row form
+      final binding = _child(grid, 'contextBindings').children.single;
+      expect(binding.contextTargetFormRef, 'lensMountMappingForm');
       expect(
           binding.children.map((c) => '${c.typeCode}=${c.label}'),
-          ['ContextBindingTarget=cameraProducer', 'ContextBindingSource=ENTITY']);
+          ['ContextBindingTarget=fromYear', 'ContextBindingSource=ENTITY.foundationYear']);
     });
 
     test('non-GRID element without columns gets no tableColumns collection', () {

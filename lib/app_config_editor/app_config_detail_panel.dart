@@ -125,11 +125,16 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   String? _selectedFilterInjectableRef;
   String? _selectedVisibilityExpressionRef;
   String? _selectedEditabilityExpressionRef;
-  String? _addActionTarget;
-  TextEditingController _addActionLabelCtrl = TextEditingController();
   String? _contextTarget;
-  String _contextSource = 'ENTITY';
+  /// Since G9 no source fills the parent link (the table's parentReference
+  /// does); a stored ENTITY is still shown, nothing new is proposed.
+  String? _contextSource;
+  /// GRID: the row entity's reference to the form's record (G9), and the
+  /// references that qualify (to the form's entity type).
+  String? _parentReference;
+  List<String> _parentReferenceOptions = const [];
   bool _editable = false;
+  bool _allowAdd = true; // ViewNode "+" (V5)
   // Expression state
   String _selectedExpressionType = _kExpressionTypes.first;
   String _selectedInjectableBaseClass = _kInjectableBaseClasses.first;
@@ -200,6 +205,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedVisibilityExpressionRef = n?.visibilityExpressionRef;
     _selectedEditabilityExpressionRef = n?.editabilityExpressionRef;
     _editable = n?.editable ?? false;
+    _allowAdd = n?.allowAdd ?? true;
     // Expression
     _selectedExpressionType = (n?.typeValue != null && _kExpressionTypes.contains(n!.typeValue))
         ? n.typeValue! : _kExpressionTypes.first;
@@ -211,10 +217,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedDataFormRef = n?.dataFormRef;
     _selectedTableColRendererRef = n?.entityRendererRef;
     _tableColRestrictByVisibleRows = n?.restrictByVisibleRows ?? true;
-    _addActionTarget = n?.addActionTarget;
-    _addActionLabelCtrl = TextEditingController(text: n?.addActionLabel ?? '');
     _contextTarget = n?.contextTarget;
-    _contextSource = n?.contextSource ?? 'ENTITY';
+    _contextSource = n?.contextSource;
+    _parentReference = n?.parentReference;
     _mandatory = n?.mandatory ?? false;
     _filterFieldCtrl = TextEditingController(text: n?.dataBinding ?? '');
     _filterValueCtrl = TextEditingController(text: n?.viewNodeLabel ?? '');
@@ -226,6 +231,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedSortDirection = (n?.typeValue != null && _kSortDirections.contains(n!.typeValue))
         ? n.typeValue! : _kSortDirections.first;
     _parentEntityType = _findParentEntityType();
+    if (n != null && n.hasTypeField && _selectedType == 'GRID') {
+      _loadParentReferenceOptions();
+    }
     final shouldFetchCompletions = _parentEntityType != null && n != null
         && (n.hasDataBindingField
             || n.isAnyTableColumn          // TableColumn or GridTableColumn — CF3.6
@@ -399,6 +407,64 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (child.isCollection && child.label == 'viewTree') {
         searchViewNodes(child.children);
         if (result != null) return result;
+      }
+    }
+    return null;
+  }
+
+  /// The references of the GRID's row entity (from its provider) that point
+  /// to the form's entity type: the candidates for parentReference (G9).
+  Future<void> _loadParentReferenceOptions() async {
+    // What the rows are: the provider's entity, else the row form's entity
+    // (as the backend decides it, GridSurfaceResolver.effectiveProvider)
+    final rowEntity = (_selectedEntityProviderRef == null
+            ? null : _resolveProviderEntityType(_selectedEntityProviderRef!))
+        ?? (_selectedDataFormRef == null ? null : _resolveFormEntityType(_selectedDataFormRef!));
+    final formEntity = _parentEntityType;
+    if (rowEntity == null || formEntity == null) {
+      if (mounted) setState(() => _parentReferenceOptions = const []);
+      return;
+    }
+    try {
+      final response = await widget.service.fetchBindingProposals(rowEntity);
+      if (!mounted) return;
+      setState(() => _parentReferenceOptions = [
+            for (final c in response.completions)
+              if (!c.leaf && c.referencedEntityType == formEntity) c.segment,
+          ]);
+    } catch (_) {
+      // Proposals are assistance only
+    }
+  }
+
+  Widget _parentReferenceDropdown() {
+    final options = {..._parentReferenceOptions, if (_parentReference != null) _parentReference!}.toList();
+    return testId('configEditor.parentReference', DropdownButtonFormField<String>(
+      value: _parentReference,
+      decoration: InputDecoration(
+        labelText: 'Parent reference',
+        helperText: 'The reference of a row to the record of this form '
+            '(${_parentEntityType ?? '?'}). The table shows only that record\'s rows; "+" sets it.',
+        helperMaxLines: 2,
+        isDense: true,
+      ),
+      items: [
+        const DropdownMenuItem<String>(value: null, child: Text('(none)')),
+        for (final o in options) DropdownMenuItem(value: o, child: Text(o)),
+      ],
+      onChanged: (v) => setState(() => _parentReference = v),
+    ));
+  }
+
+  /// Looks up a DataForm by code and returns its entity value.
+  String? _resolveFormEntityType(String formCode) {
+    final root = widget.root;
+    if (root == null) return null;
+    for (final child in root.children) {
+      if (child.isCollection && child.label == 'dataForms') {
+        for (final form in child.children) {
+          if (form.label == formCode) return form.entityValue;
+        }
       }
     }
     return null;
@@ -1148,6 +1214,16 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               _entityProviderRefDropdown(forListView: true),
               const SizedBox(height: 12),
               _dataFormRefDropdown(),
+              testId('configEditor.allowAdd', CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                dense: true,
+                title: const Text('Allow add'),
+                subtitle: const Text('Shows "+" above the list. Editing and deleting rows are not affected.',
+                    style: TextStyle(fontSize: 11)),
+                value: _allowAdd,
+                onChanged: (v) => setState(() => _allowAdd = v ?? true),
+              )),
             ],
             if (_selectedViewNodeType == 'STATIC_PAGE') ...[
               const SizedBox(height: 12),
@@ -1178,28 +1254,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               ],
             ],
           ],
-          if (n.isAddAction) ...[
-            const SizedBox(height: 12),
-            testId('configEditor.addAction.target', DropdownButtonFormField<String>(
-              value: _dataFormCodes().contains(_addActionTarget) ? _addActionTarget : null,
-              decoration: const InputDecoration(
-                labelText: 'Target Data Form',
-                helperText: 'The form a new row is filled in.',
-                isDense: true,
-              ),
-              items: [for (final c in _dataFormCodes()) DropdownMenuItem(value: c, child: Text(c))],
-              onChanged: (v) => setState(() => _addActionTarget = v),
-            )),
-            const SizedBox(height: 12),
-            testId('configEditor.addAction.label', TextField(
-              controller: _addActionLabelCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Child Label',
-                helperText: 'Title of the form for a new row (optional).',
-                isDense: true,
-              ),
-            )),
-          ],
           if (n.isContextBinding) ...[
             const SizedBox(height: 12),
             testId('configEditor.contextBinding.target', DropdownButtonFormField<String>(
@@ -1220,11 +1274,17 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               value: _contextSource,
               decoration: const InputDecoration(
                 labelText: 'Source',
-                helperText: 'ENTITY: the record of the form that owns the grid.',
+                helperText: 'ENTITY no longer sets anything: the table\'s parent reference links '
+                    'new rows to the record.',
+                helperMaxLines: 2,
                 isDense: true,
               ),
-              items: const [DropdownMenuItem(value: 'ENTITY', child: Text('ENTITY'))],
-              onChanged: (v) => setState(() => _contextSource = v ?? 'ENTITY'),
+              items: [
+                const DropdownMenuItem<String>(value: null, child: Text('(none)')),
+                if (_contextSource != null)
+                  DropdownMenuItem(value: _contextSource, child: Text(_contextSource!)),
+              ],
+              onChanged: (v) => setState(() => _contextSource = v),
             )),
           ],
           if (n.isSortField) ...[
@@ -1243,10 +1303,28 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(height: 12),
             _entityRendererRefDropdown(),
           ],
-          // A grid takes its rows from an entity provider
+          // A grid takes its rows from an entity provider; a table of
+          // children names its parent reference (G9)
           if (n.hasEntitySelectFields && _selectedType == 'GRID') ...[
             const SizedBox(height: 12),
-            _entityProviderRefDropdown(),
+            _entityProviderRefDropdown(onChanged: _loadParentReferenceOptions),
+            const SizedBox(height: 12),
+            testId('configEditor.gridDataForm', _dataFormRefDropdown(
+                helperText: 'The form a row opens in, by "+" and by double-click. '
+                    'Without a provider the table shows the records of this form\'s entity.',
+                onChanged: _loadParentReferenceOptions)),
+            testId('configEditor.gridAllowAdd', CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              title: const Text('Allow add'),
+              subtitle: const Text('Shows "+" above the table. Editing and deleting rows are not affected.',
+                  style: TextStyle(fontSize: 11)),
+              value: _allowAdd,
+              onChanged: (v) => setState(() => _allowAdd = v ?? true),
+            )),
+            const SizedBox(height: 12),
+            _parentReferenceDropdown(),
           ],
           if (n.hasTypeField) ...[
             const SizedBox(height: 12),
@@ -1323,8 +1401,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && _viewLabelCtrl.text.trim() != (n.viewNodeLabel ?? '');
     final viewNodeTypeChanged = n.isViewNode
         && _selectedViewNodeType != (n.typeValue ?? '');
-    final dataFormRefChanged = n.isViewNode
+    // A list view and a GRID both name a form and allow "+" (G9c)
+    final isGrid = n.hasTypeField && _selectedType == 'GRID';
+    final dataFormRefChanged = (n.isViewNode || isGrid)
         && (_selectedDataFormRef ?? '') != (n.dataFormRef ?? '');
+    final allowAddChanged = (n.isViewNode || isGrid) && _allowAdd != n.allowAdd;
     final viewProviderRefChanged = n.isViewNode
         && (_selectedEntityProviderRef ?? '') != (n.entityProviderRef ?? '');
     final viewContentChanged = n.isViewNode
@@ -1371,7 +1452,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
     if (!codeChanged && !typeChanged && !entityChanged && !dataBindingChanged
         && !providerRefChanged && !rendererRefChanged && !templateChanged
-        && !viewLabelChanged && !viewNodeTypeChanged && !dataFormRefChanged
+        && !viewLabelChanged && !viewNodeTypeChanged && !dataFormRefChanged && !allowAddChanged
         && !viewProviderRefChanged && !viewContentChanged
         && !tableColKeyChanged && !tableColHeaderChanged && !tableColRendererChanged
         && !tableColRestrictChanged
@@ -1379,10 +1460,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && !sortFieldChanged && !sortDirectionChanged
         && !exprTypeChanged && !exprBaseClassChanged && !exprBodyChanged && !exprDescChanged
         && !filterInjectableRefChanged && !visibilityExprRefChanged
-        && !(n.isAddAction && ((_addActionTarget ?? '') != (n.addActionTarget ?? '')
-            || _addActionLabelCtrl.text.trim() != (n.addActionLabel ?? '')))
         && !(n.isContextBinding && ((_contextTarget ?? '') != (n.contextTarget ?? '')
-            || _contextSource != (n.contextSource ?? '')))
+            || (_contextSource ?? '') != (n.contextSource ?? '')))
+        && !(n.hasTypeField && (_parentReference ?? '') != (n.parentReference ?? ''))
         && !(n.hasTypeField && _mandatory != n.mandatory)
         && !(n.hasTypeField && _editable != n.editable)
         && !(n.hasTypeField && (_selectedEditabilityExpressionRef ?? '') != (n.editabilityExpressionRef ?? ''))) {
@@ -1408,6 +1488,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (dataBindingChanged) values.add(ChildValueInput.text('DataBinding', emptyToNull(dataBindingText)));
       if (providerRefChanged) values.add(ChildValueInput.text('EntityProviderRef', emptyToNull(_selectedEntityProviderRef)));
       if (rendererRefChanged) values.add(ChildValueInput.text('EntityRendererRef', emptyToNull(_selectedEntityRendererRef)));
+      if ((_parentReference ?? '') != (n.parentReference ?? '')) {
+        values.add(ChildValueInput.text('ParentReference', emptyToNull(_parentReference)));
+      }
+      if (dataFormRefChanged) values.add(ChildValueInput.text('GridDataFormRef', emptyToNull(_selectedDataFormRef)));
+      if (allowAddChanged) values.add(ChildValueInput.text('GridAllowAdd', _allowAdd ? 'true' : 'false'));
       if (_mandatory != n.mandatory) {
         values.add(ChildValueInput.text('Mandatory', _mandatory ? 'true' : null));
       }
@@ -1432,6 +1517,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (viewLabelChanged) values.add(ChildValueInput.text('ViewNodeLabel', emptyToNull(_viewLabelCtrl.text)));
       if (viewProviderRefChanged) values.add(ChildValueInput.text('ViewNodeProviderRef', emptyToNull(_selectedEntityProviderRef)));
       if (dataFormRefChanged) values.add(ChildValueInput.text('ViewNodeDataFormRef', emptyToNull(_selectedDataFormRef)));
+      if (allowAddChanged) values.add(ChildValueInput.text('ViewNodeAllowAdd', _allowAdd ? 'true' : 'false'));
       if (viewContentChanged) values.add(ChildValueInput.text('ViewNodeContent', emptyToNull(_viewContentCtrl.text)));
     } else if (n.isAnyTableColumn) {
       // TableColumn (under a view) and GridTableColumn (under a grid
@@ -1448,19 +1534,12 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (filterFieldChanged) values.add(ChildValueInput.text('FilterField', emptyToNull(_filterFieldCtrl.text)));
       if (filterOperatorChanged) values.add(ChildValueInput.enumValue('FilterOperator', _selectedFilterOperator, code: '${code}_op'));
       if (filterValueChanged) values.add(ChildValueInput.text('FilterValue', emptyToNull(_filterValueCtrl.text)));
-    } else if (n.isAddAction) {
-      if ((_addActionTarget ?? '') != (n.addActionTarget ?? '')) {
-        values.add(ChildValueInput.text('AddActionTarget', emptyToNull(_addActionTarget)));
-      }
-      if (_addActionLabelCtrl.text.trim() != (n.addActionLabel ?? '')) {
-        values.add(ChildValueInput.text('AddActionLabel', emptyToNull(_addActionLabelCtrl.text)));
-      }
     } else if (n.isContextBinding) {
       if ((_contextTarget ?? '') != (n.contextTarget ?? '')) {
         values.add(ChildValueInput.text('ContextBindingTarget', emptyToNull(_contextTarget)));
       }
-      if (_contextSource != (n.contextSource ?? '')) {
-        values.add(ChildValueInput.text('ContextBindingSource', _contextSource));
+      if ((_contextSource ?? '') != (n.contextSource ?? '')) {
+        values.add(ChildValueInput.text('ContextBindingSource', emptyToNull(_contextSource)));
       }
     } else if (n.isSortField) {
       if (sortFieldChanged) values.add(ChildValueInput.text('SortFieldField', emptyToNull(_sortFieldCtrl.text)));
@@ -1813,7 +1892,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   /// Providers for an entity select, or, for a list view
   /// ([forListView]), only those without an expression filter: list views
   /// ignore expression filters.
-  Widget _entityProviderRefDropdown({bool forListView = false}) {
+  Widget _entityProviderRefDropdown({bool forListView = false, VoidCallback? onChanged}) {
     final codes = forListView ? _entityProviderCodes(withoutExpressionFilter: true) : _entityProviderCodes();
     final items = [
       const DropdownMenuItem<String>(value: null, child: Text('(none)')),
@@ -1827,7 +1906,10 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         isDense: true,
       ),
       items: items,
-      onChanged: (v) => setState(() => _selectedEntityProviderRef = v),
+      onChanged: (v) {
+        setState(() => _selectedEntityProviderRef = v);
+        onChanged?.call();
+      },
     );
   }
 
@@ -2296,7 +2378,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         ),
       );
 
-  Widget _dataFormRefDropdown() {
+  Widget _dataFormRefDropdown({String? helperText, VoidCallback? onChanged}) {
     final codes = _dataFormCodes();
     final items = [
       const DropdownMenuItem<String>(value: null, child: Text('(none)')),
@@ -2304,13 +2386,17 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     ];
     return DropdownButtonFormField<String>(
       value: codes.contains(_selectedDataFormRef) ? _selectedDataFormRef : null,
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         labelText: 'Data Form',
-
+        helperText: helperText,
+        helperMaxLines: 2,
         isDense: true,
       ),
       items: items,
-      onChanged: (v) => setState(() => _selectedDataFormRef = v),
+      onChanged: (v) {
+        setState(() => _selectedDataFormRef = v);
+        onChanged?.call();
+      },
     );
   }
 

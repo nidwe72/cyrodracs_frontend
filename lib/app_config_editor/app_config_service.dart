@@ -51,8 +51,18 @@ class ElementState {
   final bool hasValue;
   /// Result of the element's editability rule; null without a rule.
   final bool? editable;
+  /// Text of the referenced record of a locked select (F8); no options then.
+  final String? label;
+  /// A locked select names a record that does not exist (any more).
+  final bool missing;
+  /// A select with too many candidates to list (F9): no options; the user
+  /// types to search ([AppConfigService.fetchEntitySelectCandidates]);
+  /// [label] is the current value's text, [totalCount] the number of all.
+  final bool searchable;
+  final int? totalCount;
 
-  const ElementState({required this.visible, this.options, this.value, this.hasValue = false, this.editable});
+  const ElementState({required this.visible, this.options, this.value, this.hasValue = false, this.editable,
+      this.label, this.missing = false, this.searchable = false, this.totalCount});
 
   factory ElementState.fromJson(Map<String, dynamic> json) {
     return ElementState(
@@ -60,6 +70,10 @@ class ElementState {
       value: json['value'],
       hasValue: json['hasValue'] as bool? ?? false,
       editable: json['editable'] as bool?,
+      label: json['label'] as String?,
+      missing: json['missing'] as bool? ?? false,
+      searchable: json['searchable'] as bool? ?? false,
+      totalCount: (json['totalCount'] as num?)?.toInt(),
       options: json['options'] != null
           ? (json['options'] as List<dynamic>)
               .map((e) => EntityOption.fromJson(e as Map<String, dynamic>))
@@ -146,21 +160,21 @@ const _appConfigFields = r'''
     code
     version
     dataForms {
-      id code entity
+      id code entity label
       elements {
         id code type dataBinding
         entityProviderRef entityRendererRef
         mandatory
         editable
         bindingProblem
+        parentReference
+        dataFormRef
+        allowAdd
         reloadOnChangeOf
         visibilityRule { expressionRef }
         editabilityRule { expressionRef }
         tableColumns { id code key header entityRendererRef restrictByVisibleRows }
-        addAction {
-          id code targetDataFormRef childLabel
-          contextBindings { id code target source }
-        }
+        contextBindings { id code target source }
       }
     }
     entityProviders {
@@ -181,7 +195,7 @@ const _appConfigFields = r'''
   }
 
   fragment ViewNodeFields on ViewNode {
-    id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef content tableColumns { id code key header entityRendererRef restrictByVisibleRows } } } } }
+    id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } } } } }
   }
 ''';
 
@@ -513,6 +527,44 @@ class AppConfigService {
         .toList();
   }
 
+  /// The first matches of a searchable select (F9) and how many match in
+  /// all. The backend takes provider and renderer from the element; the
+  /// form values give a filter with form context its input.
+  Future<({List<EntityOption> items, int totalCount})> fetchEntitySelectCandidates({
+    required String dataFormCode,
+    required String elementCode,
+    int? entityId,
+    Map<String, String>? formState,
+    String? term,
+  }) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query EntitySelectCandidates($input: EntitySelectCandidatesInput!) {
+          entitySelectCandidates(input: $input) { totalCount items { id label } }
+        }
+      '''),
+      variables: {
+        'input': {
+          'dataFormCode': dataFormCode,
+          'elementCode': elementCode,
+          if (entityId != null) 'entityId': entityId,
+          if (formState != null)
+            'formState': [for (final e in formState.entries) {'key': e.key, 'value': e.value}],
+          if (term != null && term.isNotEmpty) 'term': term,
+        },
+      },
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    final body = result.data!['entitySelectCandidates'] as Map<String, dynamic>;
+    return (
+      items: (body['items'] as List<dynamic>)
+          .map((e) => EntityOption.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      totalCount: (body['totalCount'] as num).toInt(),
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // DataForm Evaluation
   // ---------------------------------------------------------------------------
@@ -522,6 +574,7 @@ class AppConfigService {
     int? entityId,
     String? changedElement,
     Map<String, String> formState = const {},
+    List<String> lockedElements = const [],
   }) async {
     final formStateEntries = formState.entries
         .map((e) => {'key': e.key, 'value': e.value})
@@ -531,7 +584,7 @@ class AppConfigService {
       document: gql(r'''
         query Evaluate($input: EvaluateInput!) {
           evaluateDataForm(input: $input) {
-            elements { key value { visible editable options { id label } value hasValue } }
+            elements { key value { visible editable options { id label } value hasValue label missing searchable totalCount } }
           }
         }
       '''),
@@ -541,6 +594,7 @@ class AppConfigService {
           'entityId': entityId,
           'changedElement': changedElement,
           'formState': formStateEntries,
+          'lockedElements': lockedElements,
         },
       },
       fetchPolicy: FetchPolicy.noCache,
