@@ -457,7 +457,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
     // Not editable (editability off, or its rule says no for this record):
     // shown with a lock. A read-only dotted binding such as
-    // producer.foundationYear follows the related select.
+    // producer.company.foundedYear follows the related select.
     if (!_canEdit(e) && e.type != DataFormElementType.grid) {
       final v = _values[e.key];
       if (e.type == DataFormElementType.entitySelect) {

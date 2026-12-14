@@ -103,7 +103,7 @@ class DataFormElement {
   /// same rule (`DataFormElement.canWrite`): the element's [editable]
   /// value, or, with an editability rule, true here and decided per record
   /// by the evaluation (`ElementState.editable`). An editable dotted
-  /// binding (`producer.foundationYear`) writes through to the related
+  /// binding (`producer.company.foundedYear`) writes through to the related
   /// record. Grids and unknown types have no value.
   bool get isWritable =>
       type != DataFormElementType.grid &&
