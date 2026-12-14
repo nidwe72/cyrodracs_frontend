@@ -88,5 +88,10 @@ void main() {
 
     expect(last?['camera'], 3);
     expect(find.text('Nikon F3'), findsOneWidget, reason: 'the field shows the chosen text');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Nikon F1'), findsNothing, reason: 'the list stays closed after the choice');
+    final field = tester.widget<TextField>(find.widgetWithText(TextField, 'camera'));
+    expect(field.focusNode?.hasFocus, isFalse, reason: 'the field gives up the focus');
   });
 }
