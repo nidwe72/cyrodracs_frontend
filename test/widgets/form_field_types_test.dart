@@ -25,6 +25,7 @@ void main() {
     'slider',
     'rating',
     'datePickerYearMonth',
+    'yearPicker',
   ];
 
   for (final type in simpleTypes) {

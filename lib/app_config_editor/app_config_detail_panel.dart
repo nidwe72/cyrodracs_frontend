@@ -25,6 +25,7 @@ const _kTypeValues = [
   'SLIDER',
   'RATING',
   'DATE_PICKER__YEAR_MONTH',
+  'YEAR_PICKER',
   'ENTITY_SELECT',
   'GRID',
 ];

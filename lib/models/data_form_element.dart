@@ -17,6 +17,7 @@ enum DataFormElementType {
   slider,
   rating,
   datePickerYearMonth,
+  yearPicker,
   entitySelect,
   grid,
 }

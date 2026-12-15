@@ -1,6 +1,7 @@
 import 'package:date_picker_plus/date_picker_plus.dart';
 import '../widgets/filters/like_pattern.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import 'package:graphql/client.dart';
 import 'package:trina_grid/trina_grid.dart';
@@ -117,10 +118,14 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// One focus node per element, around the whole element (its text and
   /// its own buttons): the element is left when this node loses the focus.
   final Map<String, FocusNode> _elementFocus = {};
+  /// ▲▼ of a year picker: the check runs 300 ms after the last click, not
+  /// on each click (VR7.1, CW51A R3-10).
+  final Debouncer _stepCheck = Debouncer();
 
   /// Picked values: checked on change. Text-like elements (text, number,
-  /// e-mail, password, long text, date, time, year–month) are checked on
-  /// leaving; the slider on let-go (VR7.1).
+  /// e-mail, password, long text, date, time, year–month, a typed year)
+  /// are checked on leaving; the slider on let-go; the year picker's grid
+  /// at once and its ▲▼ 300 ms after the last click (VR7.1).
   static const _checkedOnChange = {
     DataFormElementType.select,
     DataFormElementType.multiSelect,
@@ -139,13 +144,25 @@ class _FormRendererViewState extends State<FormRendererView> {
           if (e.isWritable) e.key: _values[e.key],
       };
 
-  void _updateValue(String key, dynamic value) {
+  /// [how]: a value changed by a button of the field itself (the year
+  /// picker's grid or ▲▼) rather than by typing; null = by the element's
+  /// type (picked values at once, typed ones on leaving).
+  void _updateValue(String key, dynamic value, {_ChangedBy? how}) {
     // Empty text is no value (bug-fix plan B2).
     if (value is String && value.trim().isEmpty) value = null;
     _values[key] = value;
     _shown.add(key);
     final element = widget.form.elements.where((e) => e.key == key).firstOrNull;
-    if (element != null && _checkedOnChange.contains(element.type)) {
+    if (how == _ChangedBy.pick) {
+      _typing.remove(key); // a picked year counts like a picked value
+      _check();
+    } else if (how == _ChangedBy.step) {
+      _stepCheck.run(() {
+        if (!mounted) return;
+        _typing.remove(key);
+        _check();
+      });
+    } else if (element != null && _checkedOnChange.contains(element.type)) {
       _check();
     } else if (element != null && element.type != DataFormElementType.slider) {
       _typing.add(key); // typing hides the field's own message
@@ -224,6 +241,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// [showAll]: show the messages of every element (opening, Save).
   Future<Map<String, String>?> _check({bool showAll = false}) async {
     if (widget.form.code == null || !widget.form.hasEntity) return null;
+    _stepCheck.cancel(); // this check covers the latest ▲▼ clicks too
     final seq = ++_checkSeq;
     _checkedValues = Map<String, dynamic>.of(_values);
     Map<String, String> results;
@@ -353,6 +371,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     for (final n in _elementFocus.values) {
       n.dispose();
     }
+    _stepCheck.dispose();
     super.dispose();
   }
 
@@ -731,6 +750,14 @@ class _FormRendererViewState extends State<FormRendererView> {
             label: _label(e),
             initialValue: value?.toString(),
             onChanged: (v) => _updateValue(e.key, v),
+          ),
+        DataFormElementType.yearPicker => _YearPickerField(
+            label: _label(e),
+            testIdBase: 'field.${widget.form.code}.${e.key}',
+            initialValue: value is num ? value : num.tryParse('${value ?? ''}'),
+            onTyped: (v) => _updateValue(e.key, v),
+            onStepped: (v) => _updateValue(e.key, v, how: _ChangedBy.step),
+            onPicked: (v) => _updateValue(e.key, v, how: _ChangedBy.pick),
           ),
         DataFormElementType.entitySelect => _EntitySelectField(
             key: ValueKey('${e.key}_${_reloadCounters[e.key] ?? 0}_$_initialEvaluationDone'),
@@ -1142,6 +1169,249 @@ class _YearMonthFieldState extends State<_YearMonthField> {
           widget.onChanged(v);
         }
       },
+    );
+  }
+}
+
+/// How a field's own buttons changed its value (see `_updateValue`).
+enum _ChangedBy {
+  /// Picked from a list or grid: checked at once.
+  pick,
+
+  /// Stepped with ▲▼: checked 300 ms after the last click.
+  step,
+}
+
+/// YEAR_PICKER (FC3, `dataForms.md`): a year that can be typed, stepped
+/// with ▲▼ (±1 year) or picked from a grid (📅) of the decade around the
+/// value (around this year when empty), with ◀ ▶ to the previous or next
+/// decade. It has no range of its own: wrong years are caught by a
+/// ValidityRule (`validity.md`). Typed text that is a number counts (a
+/// decimal is reported by the server); other text keeps the last value and
+/// is marked "Not a number" on Save, like INPUT_NUMBER.
+class _YearPickerField extends StatefulWidget {
+  final String label;
+  final String testIdBase;
+  final num? initialValue;
+  final void Function(num?) onTyped;
+  final void Function(int) onStepped;
+  final void Function(int) onPicked;
+
+  const _YearPickerField({
+    required this.label,
+    required this.testIdBase,
+    required this.initialValue,
+    required this.onTyped,
+    required this.onStepped,
+    required this.onPicked,
+  });
+
+  @override
+  State<_YearPickerField> createState() => _YearPickerFieldState();
+}
+
+class _YearPickerFieldState extends State<_YearPickerField> {
+  late final TextEditingController _controller;
+  final _grid = OverlayPortalController();
+  final _link = LayerLink();
+  final _tapGroup = Object();
+  /// First year of the decade the open grid shows.
+  int _decade = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.initialValue;
+    _controller = TextEditingController(text: v == null ? '' : _FormRendererViewState._displayText(v));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// The year in the field: the typed number (a decimal rounded down), or
+  /// null when the field is empty or holds no number.
+  int? get _year => num.tryParse(_controller.text.trim())?.floor();
+
+  void _show(int year) {
+    _controller.value = TextEditingValue(
+        text: '$year', selection: TextSelection.collapsed(offset: '$year'.length));
+  }
+
+  void _step(int delta) {
+    final year = (_year ?? DateTime.now().year) + delta;
+    setState(() => _show(year));
+    if (_grid.isShowing) setState(() => _decade = _decadeOf(year));
+    widget.onStepped(year);
+  }
+
+  static int _decadeOf(int year) => year - year % 10;
+
+  void _toggleGrid() {
+    if (_grid.isShowing) {
+      _grid.hide();
+    } else {
+      _decade = _decadeOf(_year ?? DateTime.now().year);
+      _grid.show();
+    }
+    setState(() {});
+  }
+
+  void _pick(int year) {
+    _grid.hide();
+    setState(() => _show(year));
+    widget.onPicked(year);
+  }
+
+  Widget _button(String part, IconData icon, String tooltip, VoidCallback onPressed) =>
+      testId('${widget.testIdBase}.$part', IconButton(
+        icon: Icon(icon, size: part == 'pick' ? 18 : 22),
+        tooltip: tooltip,
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 32),
+        onPressed: onPressed,
+      ));
+
+  Widget _yearGrid(BuildContext context) {
+    final theme = Theme.of(context);
+    final selected = _year;
+    final base = widget.testIdBase;
+    Widget nav(String part, String text, int delta) => testId('$base.$part', TextButton(
+          onPressed: () => setState(() => _decade += delta),
+          style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact, foregroundColor: theme.colorScheme.onSurface),
+          child: Text(text),
+        ));
+    Widget yearButton(int y) {
+      final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(4));
+      final child = Text('$y');
+      return SizedBox(
+        height: 32,
+        child: y == selected
+            ? FilledButton(
+                onPressed: () => _pick(y),
+                style: FilledButton.styleFrom(padding: EdgeInsets.zero, shape: shape),
+                child: child)
+            : TextButton(
+                onPressed: () => _pick(y),
+                style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero, foregroundColor: theme.colorScheme.onSurface, shape: shape),
+                child: child),
+      );
+    }
+
+    return CompositedTransformFollower(
+      link: _link,
+      targetAnchor: Alignment.bottomRight,
+      followerAnchor: Alignment.topRight,
+      offset: const Offset(0, 4),
+      child: Align(
+        alignment: Alignment.topRight,
+        child: TapRegion(
+          groupId: _tapGroup,
+          // Clicks in the grid keep the text field's focus (the element is
+          // not left)
+          child: TextFieldTapRegion(
+            child: testId('$base.years', Material(
+                elevation: 4,
+                borderRadius: BorderRadius.circular(6),
+                color: theme.colorScheme.surface,
+                child: SizedBox(
+                  width: 350,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Row(children: [
+                        nav('prev', '◀ ${_decade - 10}s', -10),
+                        Expanded(
+                          child: testId('$base.decade', Text('$_decade – ${_decade + 9}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontWeight: FontWeight.bold))),
+                        ),
+                        nav('next', '${_decade + 10}s ▶', 10),
+                      ]),
+                      const SizedBox(height: 4),
+                      // Rows of four years (no GridView: a scrollable on the
+                      // web page would take the clicks of its cells)
+                      for (var row = _decade; row < _decade + 10; row += 4)
+                        Row(children: [
+                          for (var y = row; y < row + 4; y++)
+                            Expanded(
+                              // Keyed by year: the web page keeps a semantics
+                              // node's test ID when only the ID changes
+                              key: ValueKey('year.$y'),
+                              child: y >= _decade + 10
+                                  ? const SizedBox()
+                                  : Padding(
+                                      padding: const EdgeInsets.all(2),
+                                      child: testId('$base.year.$y', yearButton(y)),
+                                    ),
+                            ),
+                        ]),
+                    ]),
+                  ),
+                ),
+              )),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final field = TextFormField(
+      controller: _controller,
+      keyboardType: TextInputType.number,
+      decoration: InputDecoration(
+        labelText: widget.label,
+        suffixIcon: Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _button('up', Icons.arrow_drop_up, 'Next year', () => _step(1)),
+              _button('down', Icons.arrow_drop_down, 'Previous year', () => _step(-1)),
+              _button('pick', Icons.calendar_today, 'Choose a year', _toggleGrid),
+            ],
+          ),
+        ),
+      ),
+      validator: (v) => v != null && v.trim().isNotEmpty && num.tryParse(v.trim()) == null
+          ? 'Not a number'
+          : null,
+      onChanged: (v) {
+        final t = v.trim();
+        // Invalid text keeps the last valid value; the validator reports it.
+        if (t.isEmpty) {
+          widget.onTyped(null);
+        } else if (num.tryParse(t) != null) {
+          widget.onTyped(num.parse(t));
+        }
+        if (_grid.isShowing && _year != null) setState(() => _decade = _decadeOf(_year!));
+      },
+    );
+    void close() {
+      if (_grid.isShowing) setState(_grid.hide);
+    }
+    return OverlayPortal(
+      controller: _grid,
+      overlayChildBuilder: _yearGrid,
+      child: CompositedTransformTarget(
+        link: _link,
+        // A click outside the field and its grid, or Escape, closes the grid
+        child: TapRegion(
+          groupId: _tapGroup,
+          onTapOutside: (_) => close(),
+          child: CallbackShortcuts(
+            bindings: {const SingleActivator(LogicalKeyboardKey.escape): close},
+            child: field,
+          ),
+        ),
+      ),
     );
   }
 }
