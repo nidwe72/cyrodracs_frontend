@@ -34,3 +34,6 @@ bool formValuesEqual(Map<String, dynamic>? a, Map<String, dynamic>? b) {
   }
   return true;
 }
+
+/// Whether two single form values are the same (see [normalizeFormValue]).
+bool formValueEqual(Object? a, Object? b) => _equal(a, b);

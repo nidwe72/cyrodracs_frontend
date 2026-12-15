@@ -130,6 +130,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   String? _selectedFilterInjectableRef;
   String? _selectedVisibilityExpressionRef;
   String? _selectedEditabilityExpressionRef;
+  String? _selectedValidityExpressionRef;
   String? _contextTarget;
   /// Since G9 no source fills the parent link (the table's parentReference
   /// does); a stored ENTITY is still shown, nothing new is proposed.
@@ -209,6 +210,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedFilterInjectableRef = n?.filterInjectableRef;
     _selectedVisibilityExpressionRef = n?.visibilityExpressionRef;
     _selectedEditabilityExpressionRef = n?.editabilityExpressionRef;
+    _selectedValidityExpressionRef = n?.validityExpressionRef;
     _editable = n?.editable ?? false;
     _allowAdd = n?.allowAdd ?? true;
     // Expression
@@ -1334,6 +1336,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
           if (n.hasTypeField) ...[
             const SizedBox(height: 12),
             _visibilityExpressionRefDropdown(),
+            const SizedBox(height: 12),
+            _validityExpressionRefDropdown(),
             const SizedBox(height: 8),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -1454,6 +1458,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     // DataFormElement visibility expression ref
     final visibilityExprRefChanged = n.hasTypeField
         && (_selectedVisibilityExpressionRef ?? '') != (n.visibilityExpressionRef ?? '');
+    // DataFormElement validity expression ref (FC1, validity.md VR1)
+    final validityExprRefChanged = n.hasTypeField
+        && (_selectedValidityExpressionRef ?? '') != (n.validityExpressionRef ?? '');
 
     if (!codeChanged && !typeChanged && !entityChanged && !dataBindingChanged
         && !providerRefChanged && !rendererRefChanged && !templateChanged
@@ -1464,7 +1471,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && !filterTypeChanged && !filterFieldChanged && !filterOperatorChanged && !filterValueChanged
         && !sortFieldChanged && !sortDirectionChanged
         && !exprTypeChanged && !exprBaseClassChanged && !exprBodyChanged && !exprDescChanged
-        && !filterInjectableRefChanged && !visibilityExprRefChanged
+        && !filterInjectableRefChanged && !visibilityExprRefChanged && !validityExprRefChanged
         && !(n.isContextBinding && ((_contextTarget ?? '') != (n.contextTarget ?? '')
             || (_contextSource ?? '') != (n.contextSource ?? '')))
         && !(n.hasTypeField && (_parentReference ?? '') != (n.parentReference ?? ''))
@@ -1504,6 +1511,10 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (visibilityExprRefChanged) {
         values.add(ChildValueInput.text('VisibilityRule/VisibilityExpressionRef',
             emptyToNull(_selectedVisibilityExpressionRef)));
+      }
+      if (validityExprRefChanged) {
+        values.add(ChildValueInput.text('ValidityRule/ValidityExpressionRef',
+            emptyToNull(_selectedValidityExpressionRef)));
       }
       // Editability is always stored: "false" is a value, not an absence
       if (_editable != n.editable) {
@@ -2115,6 +2126,27 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ),
       items: items,
       onChanged: (v) => setState(() => _selectedVisibilityExpressionRef = v),
+    );
+  }
+
+  /// The element's validity rule (FC1, `validity.md` VR1): a BOOLEAN_VALUE
+  /// expression; false = a message under the field and Save refused.
+  Widget _validityExpressionRefDropdown() {
+    final codes = _expressionCodes(baseClass: 'BOOLEAN_VALUE');
+    final items = [
+      const DropdownMenuItem<String>(value: null, child: Text('(none — not checked)')),
+      ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+    ];
+    return DropdownButtonFormField<String>(
+      // ignore: deprecated_member_use
+      value: codes.contains(_selectedValidityExpressionRef) ? _selectedValidityExpressionRef : null,
+      decoration: const InputDecoration(
+        labelText: 'Validity Expression (Boolean)',
+        helperText: 'false = a message under the field; the record is not saved.',
+        isDense: true,
+      ),
+      items: items,
+      onChanged: (v) => setState(() => _selectedValidityExpressionRef = v),
     );
   }
 

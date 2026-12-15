@@ -10,6 +10,7 @@ import '../models/data_form.dart';
 import '../models/data_form_element.dart';
 import '../models/column_filter_meta.dart';
 import '../models/editor_stack.dart';
+import '../models/form_values.dart';
 import '../theme/app_theme.dart';
 import '../widgets/filters/column_filter_input.dart';
 import '../widgets/filters/debouncer.dart';
@@ -99,6 +100,38 @@ class _FormRendererViewState extends State<FormRendererView> {
   bool _initialEvaluationDone = false;
   String? _submitResult;
 
+  // ── Validity (FC1, `validity.md` VR7) ──────────────────────────────
+  /// Messages of the latest check answer, by element code.
+  final Map<String, String> _messages = {};
+  /// Elements whose messages may show: the ones the user changed, and
+  /// all after the check on opening a stored record or on Save.
+  final Set<String> _shown = {};
+  /// Elements typed in since they last lost the focus: their own message
+  /// is hidden until the focus leaves the element.
+  final Set<String> _typing = {};
+  /// The values the last check was sent with ("changed since last check").
+  Map<String, dynamic> _checkedValues = {};
+  /// Number of the latest check call; older answers are dropped.
+  int _checkSeq = 0;
+  bool _saving = false;
+  /// One focus node per element, around the whole element (its text and
+  /// its own buttons): the element is left when this node loses the focus.
+  final Map<String, FocusNode> _elementFocus = {};
+
+  /// Picked values: checked on change. Text-like elements (text, number,
+  /// e-mail, password, long text, date, time, year–month) are checked on
+  /// leaving; the slider on let-go (VR7.1).
+  static const _checkedOnChange = {
+    DataFormElementType.select,
+    DataFormElementType.multiSelect,
+    DataFormElementType.checkboxGroup,
+    DataFormElementType.radioGroup,
+    DataFormElementType.checkbox,
+    DataFormElementType.toggle,
+    DataFormElementType.rating,
+    DataFormElementType.entitySelect,
+  };
+
   /// Values of the elements the form may write (see
   /// [DataFormElement.isWritable]); only these are saved and reported.
   Map<String, dynamic> get _writableValues => {
@@ -110,6 +143,13 @@ class _FormRendererViewState extends State<FormRendererView> {
     // Empty text is no value (bug-fix plan B2).
     if (value is String && value.trim().isEmpty) value = null;
     _values[key] = value;
+    _shown.add(key);
+    final element = widget.form.elements.where((e) => e.key == key).firstOrNull;
+    if (element != null && _checkedOnChange.contains(element.type)) {
+      _check();
+    } else if (element != null && element.type != DataFormElementType.slider) {
+      _typing.add(key); // typing hides the field's own message
+    }
     // Reset dependent elements that declare reloadOnChangeOf this key
     final hasDependents = widget.form.elements.any((e) => e.reloadOnChangeOf.contains(key));
     if (hasDependents) {
@@ -157,6 +197,73 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
   }
 
+  /// The input of the check call and of the save: the writable values by
+  /// element code, the record's id, the table it was opened from (only
+  /// when that record has an id: a row of an unsaved parent is checked
+  /// without it, VR2.3) and the pending rows.
+  Map<String, dynamic> _formInput({required bool forCheck}) {
+    final allPending = <Map<String, dynamic>>[
+      for (final entry in widget.pendingChildrenByElement.entries)
+        for (final pending in entry.value) pending.toJson(),
+    ];
+    final parent = widget.parentLink;
+    final sendParent = parent != null && (!forCheck || parent['entityId'] != null);
+    return {
+      'dataFormCode': widget.form.code,
+      'values': _writableValues,
+      if (widget.entityId != null) 'entityId': widget.entityId,
+      if (allPending.isNotEmpty) 'pendingChildren': allPending,
+      if (sendParent) 'parent': parent,
+    };
+  }
+
+  /// Runs the check call (VR3.3) with the current values. Every call is
+  /// numbered; an answer that is not the latest is not shown. Returns the
+  /// messages (also of an older call, for Save), or null when the call
+  /// failed: then nothing is blocked (the server checks on Save anyway).
+  /// [showAll]: show the messages of every element (opening, Save).
+  Future<Map<String, String>?> _check({bool showAll = false}) async {
+    if (widget.form.code == null || !widget.form.hasEntity) return null;
+    final seq = ++_checkSeq;
+    _checkedValues = Map<String, dynamic>.of(_values);
+    Map<String, String> results;
+    try {
+      results = await AppConfigService().checkDataForm(_formInput(forCheck: true));
+    } catch (_) {
+      return null;
+    }
+    if (mounted && seq == _checkSeq) {
+      setState(() {
+        _messages
+          ..clear()
+          ..addAll(results);
+        if (showAll) {
+          _shown.addAll(results.keys);
+          _typing.clear();
+        }
+      });
+    }
+    return results;
+  }
+
+  /// The focus left element [e]: check it if its value changed since the
+  /// last check; show its message again (typing had hidden it).
+  void _onElementFocusChange(DataFormElement e, bool hasFocus) {
+    if (hasFocus) return;
+    final wasTyping = _typing.remove(e.key);
+    if (!formValueEqual(_values[e.key], _checkedValues[e.key])) {
+      _check();
+    } else if (wasTyping && mounted) {
+      setState(() {});
+    }
+  }
+
+  /// The message shown under [e], or null.
+  String? _messageFor(DataFormElement e) {
+    if (_typing.contains(e.key) || !_shown.contains(e.key)) return null;
+    return _messages[e.key];
+  }
+
   /// The form a GRID's rows open in (its dataFormRef, G9.6).
   String? _rowForm(DataFormElement e) => e.dataFormRef;
 
@@ -181,7 +288,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     final missing = state?.missing ?? false;
     final text = missing ? '(record ${_values[e.key]} not found)' : (state?.label ?? '');
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.zero,
       child: InputDecorator(
         decoration: InputDecoration(labelText: e.label, suffixIcon: _lockIcon(e), enabled: false),
         child: testId('field.${widget.form.code}.${e.key}.value', Text(text,
@@ -229,21 +336,59 @@ class _FormRendererViewState extends State<FormRendererView> {
       }
     }
     widget.onBaselineReady?.call(_writableValues);
+    _checkedValues = Map<String, dynamic>.of(_values);
     // Initial evaluation: determine visibility and options for all elements.
     // Deferred to after first frame to avoid setState during build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _evaluateForm();
+      if (!mounted) return;
+      _evaluateForm();
+      // A stored record is checked once on opening, and its messages show
+      // (VR7.1); a new record is not.
+      if (widget.entityId != null) _check(showAll: true);
     });
   }
 
-  void _onSubmit() {
-    if (_formKey.currentState!.validate()) {
-      _formKey.currentState!.save();
-      if (widget.form.hasEntity) {
-        _persistEntity();
-      } else {
-        _showValues();
+  @override
+  void dispose() {
+    for (final n in _elementFocus.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Save (VR7.3): mandatory fields and value formats in the form, then a
+  /// fresh check of every rule, then the save. A message blocks it; a
+  /// failed check call does not (the server checks again).
+  Future<void> _onSubmit() async {
+    if (_saving) return;
+    final valid = _formKey.currentState!.validate();
+    setState(() {
+      _typing.clear();
+      _shown.addAll(_messages.keys);
+    });
+    if (!valid) return;
+    _formKey.currentState!.save();
+    if (!widget.form.hasEntity) {
+      _showValues();
+      return;
+    }
+    _saving = true;
+    try {
+      final messages = await _check(showAll: true);
+      if (!mounted) return;
+      if (messages != null && messages.isNotEmpty) {
+        // Messages of elements the page does not show (hidden) go below
+        // the button, so a blocked Save always says why (VE2.3).
+        final shownKeys = {for (final e in widget.form.elements) if (_isElementVisible(e)) e.key};
+        final elsewhere = messages.entries.where((m) => !shownKeys.contains(m.key)).toList();
+        setState(() => _submitResult = elsewhere.isEmpty
+            ? null
+            : 'Not saved:\n${elsewhere.map((m) => "${m.key}: ${m.value}").join('\n')}');
+        return;
       }
+      await _persistEntity();
+    } finally {
+      _saving = false;
     }
   }
 
@@ -270,21 +415,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       if (!shouldPersist) return; // Caller handled it
     }
 
-    // Collect all pending children from all elements
-    final allPending = <Map<String, dynamic>>[];
-    for (final entry in widget.pendingChildrenByElement.entries) {
-      for (final pending in entry.value) {
-        allPending.add(pending.toJson());
-      }
-    }
-
-    final body = <String, dynamic>{
-      'dataFormCode': widget.form.code,
-      'values': filteredValues,
-      if (widget.entityId != null) 'entityId': widget.entityId,
-      if (allPending.isNotEmpty) 'pendingChildren': allPending,
-      if (widget.parentLink != null) 'parent': widget.parentLink,
-    };
+    final body = _formInput(forCheck: false);
     try {
       final result = await graphqlClient.mutate(MutationOptions(
         document: gql(r'''
@@ -329,30 +460,31 @@ class _FormRendererViewState extends State<FormRendererView> {
     return state.visible;
   }
 
+  /// Rows as configured (breakBefore), without the hidden elements. Rows
+  /// and columns are keyed by element, so an element that appears or
+  /// disappears never rebuilds the others (they keep focus and cursor).
   List<Widget> _buildRows() {
-    final rows = <Widget>[];
-    var group = <DataFormElement>[];
+    final groups = <List<DataFormElement>>[];
     for (final e in widget.form.elements) {
-      if (!_isElementVisible(e)) continue; // skip hidden elements
-      if (e.breakBefore && group.isNotEmpty) {
-        rows.add(_buildRow(group));
-        group = [];
-      }
-      group.add(e);
+      if (groups.isEmpty || e.breakBefore) groups.add([]);
+      groups.last.add(e);
     }
-    if (group.isNotEmpty) rows.add(_buildRow(group));
-    return rows;
+    return [
+      for (final g in groups)
+        if (g.any(_isElementVisible)) _buildRow(g.first.key, g.where(_isElementVisible).toList()),
+    ];
   }
 
-  Widget _buildRow(List<DataFormElement> elements) {
-    return FB5Row(
+  Widget _buildRow(String rowKey, List<DataFormElement> elements) {
+    return KeyedSubtree(key: ValueKey('row.$rowKey'), child: FB5Row(
       classNames: 'g-3',
       children: elements
           .map((e) => FB5Col(
+              key: ValueKey('col.${e.key}'),
               classNames: 'col-12 col-md-${e.cols}',
               child: testId('field.${widget.form.code}.${e.key}', _buildField(e))))
           .toList(),
-    );
+    ));
   }
 
   /// The field label; mandatory fields are marked with " *".
@@ -369,37 +501,43 @@ class _FormRendererViewState extends State<FormRendererView> {
     return v.toString();
   }
 
+  static bool _isEmptyValue(dynamic v) =>
+      v == null || (v is String && v.trim().isEmpty) || (v is List && v.isEmpty);
+
+  /// One element: a focus wrapper around all of it (leaving it starts the
+  /// check, VR7.1), the mandatory check of Save, and the message place
+  /// under the field, which is always there (VR7.2). The structure is the
+  /// same whatever the state, so a message never rebuilds the field.
   Widget _buildField(DataFormElement e) {
-    final field = _buildFieldWidget(e);
-    if (!e.mandatory || !_canEdit(e) || widget.contextBindings.containsKey(e.key)) return field;
-    // Mandatory: checked in the form before saving (the server checks too).
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        field,
-        FormField<Object?>(
-          validator: (_) {
-            final v = _values[e.key];
-            final empty = v == null || (v is String && v.trim().isEmpty) || (v is List && v.isEmpty);
-            return empty ? '${e.label} is mandatory' : null;
-          },
-          builder: (state) => state.hasError
-              ? testId('field.${widget.form.code}.${e.key}.error', Padding(
-                  padding: const EdgeInsets.only(left: 12, bottom: 8),
-                  child: Text(state.errorText!,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
-                ))
-              : const SizedBox.shrink(),
-        ),
-      ],
+    final node = _elementFocus.putIfAbsent(
+        e.key, () => FocusNode(debugLabel: 'element ${e.key}', canRequestFocus: false, skipTraversal: true));
+    return Focus(
+      focusNode: node,
+      onFocusChange: (hasFocus) => _onElementFocusChange(e, hasFocus),
+      child: FormField<Object?>(
+        // Mandatory: checked in the form before saving (the server checks too).
+        validator: (_) {
+          if (!e.mandatory || !_canEdit(e) || widget.contextBindings.containsKey(e.key)) return null;
+          return _isEmptyValue(_values[e.key]) ? '${e.label} is mandatory' : null;
+        },
+        builder: (state) {
+          // A mandatory message goes once the field has a value
+          final mandatory = state.hasError && _isEmptyValue(_values[e.key]) ? state.errorText : null;
+          return _FieldMessage(
+            testIdBase: 'field.${widget.form.code}.${e.key}',
+            message: mandatory ?? _messageFor(e),
+            child: Builder(builder: (context) => _buildFieldWidget(context, e)),
+          );
+        },
+      ),
     );
   }
 
-  Widget _buildFieldWidget(DataFormElement e) {
+  Widget _buildFieldWidget(BuildContext context, DataFormElement e) {
     // Unknown or missing type: a visible placeholder, not a guessed field
     if (e.unknownType != null) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.zero,
         child: testId('field.${widget.form.code}.${e.key}.unknownType', InputDecorator(
           decoration: InputDecoration(
             labelText: e.label,
@@ -412,7 +550,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     // Binding to an attribute that does not exist: shown, never written
     if (e.bindingProblem != null && e.type != DataFormElementType.grid) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.zero,
         child: testId('field.${widget.form.code}.${e.key}.brokenBinding', InputDecorator(
           decoration: InputDecoration(
             labelText: e.label,
@@ -430,7 +568,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       if (boundValue == null) {
         // Parent has no ID yet — show placeholder
         return Padding(
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: EdgeInsets.zero,
           child: TextFormField(
             initialValue: '(will be assigned on save)',
             decoration: InputDecoration(
@@ -445,7 +583,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         return _lockedSelectText(e);
       }
       return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.zero,
         child: TextFormField(
           initialValue: boundValue.toString(),
           decoration: InputDecoration(
@@ -465,7 +603,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         return _lockedSelectText(e);
       }
       return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.zero,
         // Plain text, not a disabled input: readable for screen readers and tests.
         child: InputDecorator(
           decoration: InputDecoration(labelText: e.label, suffixIcon: _lockIcon(e), enabled: false),
@@ -476,7 +614,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
     final value = _values[e.key];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.zero,
       child: switch (e.type) {
         DataFormElementType.inputString => TextFormField(
             initialValue: value?.toString(),
@@ -492,6 +630,7 @@ class _FormRendererViewState extends State<FormRendererView> {
                 : null,
             onChanged: (v) {
               final t = v.trim();
+              _typing.add(e.key); // typing hides the field's own message
               // Invalid text keeps the last valid value; the validator reports it.
               if (t.isEmpty) {
                 _updateValue(e.key, null);
@@ -580,6 +719,7 @@ class _FormRendererViewState extends State<FormRendererView> {
             max: e.max ?? 100.0,
             initialValue: value is num ? value.toDouble() : double.tryParse('${value ?? ''}'),
             onChanged: (v) => _updateValue(e.key, v),
+            onChangeEnd: (_) => _check(), // checked when let go (VR7.1)
           ),
         DataFormElementType.rating => _RatingField(
             label: _label(e),
@@ -692,16 +832,71 @@ class _FormRendererViewState extends State<FormRendererView> {
                   const SizedBox(height: 16),
                   const Divider(),
                   const SizedBox(height: 8),
-                  SelectableText(
+                  // Selectable, and readable as text (a SelectableText is an
+                  // empty text area for screen readers and tests on the web)
+                  testId('form.${widget.form.code}.result', SelectionArea(child: Text(
                     _submitResult!,
                     style: const TextStyle(fontFamily: 'monospace'),
-                  ),
+                  ))),
                 ],
               ],
             ),
           )),
         ),
       ),
+    );
+  }
+}
+
+/// The message place under a form element (FC1, `validity.md` VR7.2):
+/// always there, empty when the value is fine, so a message appearing or
+/// disappearing never rebuilds the field (it keeps focus and cursor).
+/// With a message the field gets a red outline and a red label, and the
+/// message stands under it (test ID `<field>.invalid`).
+class _FieldMessage extends StatelessWidget {
+  final String testIdBase;
+  final String? message;
+  final Widget child;
+
+  const _FieldMessage({required this.testIdBase, required this.message, required this.child});
+
+  static InputBorder _red(InputBorder? b, Color color, double width) {
+    final side = BorderSide(color: color, width: width);
+    return b is OutlineInputBorder ? b.copyWith(borderSide: side) : OutlineInputBorder(borderSide: side);
+  }
+
+  static ThemeData _invalid(ThemeData theme) {
+    final error = theme.colorScheme.error;
+    final t = theme.inputDecorationTheme;
+    final labelStyle = TextStyle(color: error);
+    return theme.copyWith(
+      inputDecorationTheme: t.copyWith(
+        border: _red(t.border, error, 1),
+        enabledBorder: _red(t.enabledBorder ?? t.border, error, 1),
+        focusedBorder: _red(t.focusedBorder ?? t.border, error, 2),
+        labelStyle: labelStyle,
+        floatingLabelStyle: labelStyle,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Theme(data: message == null ? theme : _invalid(theme), child: child),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 22),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 12, top: 4, bottom: 2),
+            child: testId('$testIdBase.invalid', Text(message ?? '',
+                style: TextStyle(color: theme.colorScheme.error, fontSize: 12))),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1450,6 +1645,7 @@ class _SliderField extends StatefulWidget {
   final double max;
   final double? initialValue;
   final void Function(double) onChanged;
+  final void Function(double)? onChangeEnd;
 
   const _SliderField({
     required this.label,
@@ -1457,6 +1653,7 @@ class _SliderField extends StatefulWidget {
     required this.max,
     this.initialValue,
     required this.onChanged,
+    this.onChangeEnd,
   });
 
   @override
@@ -1489,6 +1686,7 @@ class _SliderFieldState extends State<_SliderField> {
           setState(() => _value = v);
           widget.onChanged(v);
         },
+        onChangeEnd: widget.onChangeEnd,
       ),
     );
   }

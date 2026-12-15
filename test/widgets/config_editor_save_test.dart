@@ -99,6 +99,41 @@ void main() {
     expect(values, hasLength(2));
   });
 
+  testWidgets('choosing a validity rule sends ValidityRule/ValidityExpressionRef', (tester) async {
+    final root = AppConfigNode.fromJson(tree);
+    final element = findNode(root, (n) => n.typeCode == 'DataFormElement' && n.label == 'name');
+    expect(element.validityExpressionRef, isNull);
+    final link = await pump(tester, element, root);
+
+    final dropdown = find.ancestor(
+        of: find.text('Validity Expression (Boolean)'), matching: find.byType(DropdownButtonFormField<String>));
+    await tester.ensureVisible(dropdown);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('isSet').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final call = link.calls.singleWhere((c) => c.operationName == 'SetChildValues');
+    expect((call.variables['input'] as Map)['values'],
+        [{'typeCode': 'ValidityRule/ValidityExpressionRef', 'code': 'isSet', 'enumValue': null}]);
+  });
+
+  test('the validity rule of an element is read from the tree', () {
+    final root = AppConfigNode.fromJson({
+      ...tree,
+      'dataForms': [
+        {'id': 10, 'code': 'camera', 'entity': 'CAMERA', 'elements': [
+          {'id': 11, 'code': 'year', 'type': 'INPUT_NUMBER', 'dataBinding': 'year',
+            'validityRule': {'expressionRef': 'isSet'}},
+        ]},
+      ],
+    });
+    expect(findNode(root, (n) => n.label == 'year').validityExpressionRef, 'isSet');
+  });
+
   testWidgets('only mandatory changed is still saved', (tester) async {
     final root = AppConfigNode.fromJson(tree);
     final element = findNode(root, (n) => n.typeCode == 'DataFormElement' && n.label == 'name');

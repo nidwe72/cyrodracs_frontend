@@ -174,6 +174,7 @@ const _appConfigFields = r'''
         reloadOnChangeOf
         visibilityRule { expressionRef }
         editabilityRule { expressionRef }
+        validityRule { expressionRef }
         tableColumns { id code key header entityRendererRef restrictByVisibleRows }
         contextBindings { id code target source }
       }
@@ -609,6 +610,36 @@ class AppConfigService {
         (entry as Map<String, dynamic>)['key'] as String:
             ElementState.fromJson(entry['value'] as Map<String, dynamic>),
     };
+  }
+
+  /// The check of a form's values (FC1, `validity.md` VR3.3): the same
+  /// input as the save (values by element code, entityId, parent,
+  /// pendingChildren); returns element code → message, empty when the
+  /// record would pass. Throws when the call fails (the form then blocks
+  /// nothing, VR7.1).
+  Future<Map<String, String>> checkDataForm(Map<String, dynamic> input) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query CheckDataForm($input: DataFormDataInput!) {
+          checkDataForm(input: $input) { element message }
+        }
+      '''),
+      variables: {'input': input},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) {
+      throw Exception('Failed to check the form: ${result.exception}');
+    }
+    final list = result.data?['checkDataForm'] as List<dynamic>?;
+    if (list == null) throw Exception('Failed to check the form: no answer');
+    final out = <String, String>{};
+    for (final r in list) {
+      final m = r as Map<String, dynamic>;
+      final element = m['element'] as String;
+      final message = m['message'] as String;
+      out[element] = out.containsKey(element) ? '${out[element]}\n$message' : message;
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------------------

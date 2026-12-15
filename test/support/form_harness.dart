@@ -55,6 +55,8 @@ Future<FakeLink> pumpForm(
   FakeHandler handler = emptyBackend,
   void Function(Map<String, dynamic>)? onValuesChanged,
   GridActionCallback? onGridAction,
+  Map<String, dynamic>? parentLink,
+  Future<bool> Function(Map<String, dynamic>, Map<String, dynamic>)? onBeforeSave,
 }) async {
   final link = installFakeGraphQl(handler);
   tester.view.physicalSize = const Size(1400, 2400);
@@ -74,6 +76,8 @@ Future<FakeLink> pumpForm(
           initialValues: initialValues,
           onValuesChanged: onValuesChanged,
           onGridAction: onGridAction,
+          parentLink: parentLink,
+          onBeforeSave: onBeforeSave,
         ),
       ),
     ),

@@ -48,6 +48,7 @@ class AppConfigNode {
   final String? editabilityExpressionRef;   // Expression deciding editability per record
   final String? visibilityExpressionRef;     // Expression code ref for visibility
   final int? visibilityExpressionRefNodeId;
+  final String? validityExpressionRef;       // Expression code ref of the ValidityRule (FC1)
 
   // ViewNode fields
   final String? viewNodeLabel;         // display label on ViewNode
@@ -110,6 +111,7 @@ class AppConfigNode {
     this.editabilityExpressionRef,
     this.visibilityExpressionRef,
     this.visibilityExpressionRefNodeId,
+    this.validityExpressionRef,
     this.viewNodeLabel,
     this.viewNodeLabelNodeId,
     this.dataFormRef,
@@ -315,6 +317,7 @@ class AppConfigNode {
           editabilityExpressionRef: (elem['editabilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
           visibilityExpressionRef: (elem['visibilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
           visibilityExpressionRefNodeId: ((elem['visibilityRule'] as Map<String, dynamic>?)?['expressionRefNodeId'] as num?)?.toInt(),
+          validityExpressionRef: (elem['validityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
           children: elemChildren,
         ));
       }
