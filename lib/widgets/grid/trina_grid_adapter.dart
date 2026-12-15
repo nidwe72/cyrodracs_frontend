@@ -197,14 +197,25 @@ TrinaRow<Map<String, dynamic>> buildTrinaRow({
   );
 }
 
+/// The text a data cell shows for [value], the same in entity lists and
+/// in GRID elements (gridElement.md G1.6.11): a yes/no value is a check
+/// mark for `true` and nothing for `false`; null is empty; anything else
+/// is its `toString()` (the backend already rendered references and
+/// dot paths, G1.6.3).
+String cellDisplayText(Object? value) => switch (value) {
+      null => '',
+      true => '\u2713',
+      false => '',
+      _ => value.toString(),
+    };
+
 /// Default text-with-tooltip-ellipsis cell renderer. Use this for plain
 /// String / Number / Date display where the cell value is already the
-/// display string. Specialised renderers (boolean checkmark, formatted
-/// date, multi-line, etc.) can be passed to [buildTrinaColumn] via
-/// `cellRenderer`.
+/// display string; the text comes from [cellDisplayText]. Specialised
+/// renderers (formatted date, multi-line, etc.) can be passed to
+/// [buildTrinaColumn] via `cellRenderer`.
 Widget defaultCellRenderer(TrinaColumnRendererContext ctx) {
-  final raw = ctx.cell.value;
-  final text = raw == null ? '' : raw.toString();
+  final text = cellDisplayText(ctx.cell.value);
   return Tooltip(
     message: text,
     waitDuration: const Duration(milliseconds: 600),

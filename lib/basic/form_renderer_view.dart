@@ -2599,8 +2599,7 @@ class _GridFieldState extends State<_GridField> {
     return (ctx) {
       final entity = entityFromRow(ctx.row);
       final isPending = ctx.row.metadata?['pending'] == true;
-      final value = entity?[col.key];
-      final text = value == null ? '' : value.toString();
+      final text = cellDisplayText(entity?[col.key]);
       final showBadge = isPending && ctx.rowIdx == 0 && isFirstDataColumn;
       final rowKey = isPending
           ? 'pending.${ctx.row.metadata?['pendingIndex']}'

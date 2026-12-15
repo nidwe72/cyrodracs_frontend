@@ -663,8 +663,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
   TrinaColumnRenderer _dataCellRenderer(_ColDef col) {
     return (ctx) {
       final entity = entityFromRow(ctx.row);
-      final value = entity?[col.key];
-      final text = value == null ? '' : value.toString();
+      final text = cellDisplayText(entity?[col.key]);
       return testId('grid.${_selectedDef?.code}.row.${entity?['id']}.${col.key}', Tooltip(
         message: text,
         waitDuration: const Duration(milliseconds: 600),
