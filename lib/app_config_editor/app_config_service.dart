@@ -167,6 +167,7 @@ const _appConfigFields = r'''
         mandatory
         editable
         bindingProblem
+        options
         parentReference
         dataFormRef
         allowAdd

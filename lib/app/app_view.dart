@@ -59,6 +59,7 @@ DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
                   editable: elem.editable,
                   editabilityExpressionRef: elem.editabilityExpressionRef,
                   bindingProblem: elem.bindingProblem,
+                  options: elem.options,
                   parentReference: elem.parentReference,
                   dataFormRef: elem.dataFormRef,
                   allowAdd: elem.allowAdd,

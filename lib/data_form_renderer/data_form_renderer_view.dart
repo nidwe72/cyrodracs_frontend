@@ -37,6 +37,7 @@ DataForm _buildDataForm(AppConfigNode formNode) {
           editable: elem.editable,
           editabilityExpressionRef: elem.editabilityExpressionRef,
                   bindingProblem: elem.bindingProblem,
+          options: elem.options,
         ));
       }
     }

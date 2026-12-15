@@ -40,6 +40,9 @@ class AppConfigNode {
   final bool mandatory;                  // field is required on save
   final bool editable;                   // may a form write the field (editability)
   final String? bindingProblem;          // set when the binding names no attribute
+  /// SELECT/RADIO_GROUP bound to an enum: the enum's constants, from the
+  /// server (FC2, `dataForms.md`); empty otherwise.
+  final List<String> options;
   final String? parentReference;         // GRID: the row's reference to the edited record (G9)
   final String? formLabel;               // DataForm: title for people (G9c)
   final String? editabilityExpressionRef;   // Expression deciding editability per record
@@ -101,6 +104,7 @@ class AppConfigNode {
     this.mandatory = false,
     this.editable = false,
     this.bindingProblem,
+    this.options = const [],
     this.parentReference,
     this.formLabel,
     this.editabilityExpressionRef,
@@ -303,6 +307,7 @@ class AppConfigNode {
           mandatory: elem['mandatory'] as bool? ?? false,
           editable: elem['editable'] as bool? ?? false,
           bindingProblem: elem['bindingProblem'] as String?,
+          options: (elem['options'] as List<dynamic>?)?.cast<String>() ?? const [],
           parentReference: elem['parentReference'] as String?,
           // GRID: the form of its rows, and "+" (G9c)
           dataFormRef: elem['dataFormRef'] as String?,

@@ -38,6 +38,19 @@ Map<String, dynamic> _cameraProducerConfig() => {
               'tableColumns': [],
             },
             {
+              // Not in the captured form: a SELECT bound to an enum gets
+              // the enum's constants as options from the server (FC2).
+              'id': 900,
+              'code': 'segment',
+              'type': 'SELECT',
+              'dataBinding': 'segment',
+              'mandatory': false,
+              'options': ['ENTRY_LEVEL', 'PROFESSIONAL'],
+              'reloadOnChangeOf': [],
+              'visibilityRule': null,
+              'tableColumns': [],
+            },
+            {
               'id': 156,
               'code': 'lensMountMappings',
               'type': 'GRID',
@@ -121,7 +134,7 @@ void main() {
       final elements = _child(form, 'elements');
       expect(elements.isCollection, isTrue);
       expect(elements.children.map((e) => e.label),
-          ['name', 'foundationYear', 'lensMountMappings']);
+          ['name', 'foundationYear', 'segment', 'lensMountMappings']);
     });
 
     test('element keeps backend type value and data binding', () {
@@ -130,6 +143,12 @@ void main() {
       expect(foundationYear.typeCode, 'DataFormElement');
       expect(foundationYear.typeValue, 'DATE_PICKER__YEAR_MONTH');
       expect(foundationYear.dataBinding, 'foundationYear');
+    });
+
+    test('enum-bound SELECT keeps the options from the server; others have none', () {
+      final elements = _child(form, 'elements');
+      expect(_child(elements, 'segment').options, ['ENTRY_LEVEL', 'PROFESSIONAL']);
+      expect(_child(elements, 'name').options, isEmpty);
     });
 
     test('GRID element gets its table columns, row form and context bindings', () {
