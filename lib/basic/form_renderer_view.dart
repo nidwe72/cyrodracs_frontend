@@ -13,6 +13,7 @@ import '../models/editor_stack.dart';
 import '../theme/app_theme.dart';
 import '../widgets/filters/column_filter_input.dart';
 import '../widgets/filters/debouncer.dart';
+import '../widgets/filters/filter_focus.dart';
 import '../widgets/filters/entity_ref_filter_input.dart';
 import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
@@ -1767,6 +1768,10 @@ class _GridFieldState extends State<_GridField> {
   // _trinaRows.length directly (embedded GRIDs fetch all rows — no
   // pagination per G1.6.8 — so totalCount and items.length agree).
   int _baselineTotal = 0;
+  // Set by the first successful fetch: only the first load shows the
+  // spinner in the table body; a refetch keeps the previous state
+  // (G1.6.5).
+  bool _firstLoadDone = false;
 
   // Per-column sort state (single column, replaces provider sortFields).
   String? _sortColumnKey;
@@ -1777,6 +1782,8 @@ class _GridFieldState extends State<_GridField> {
   Map<String, ColumnFilterMeta> _columnMeta = const {};
   final Map<String, dynamic> _columnFilters = {};
   final Map<String, TextEditingController> _filterControllers = {};
+  // Focus nodes by the same keys, kept across remounts (G1.6.10).
+  final FilterFieldFocus _filterFocus = FilterFieldFocus();
   // One debouncer per column: typing in a second column within 300 ms
   // must not cancel the first column's pending filter (bug-fix plan B2).
   final Map<String, Debouncer> _filterDebouncers = {};
@@ -1785,10 +1792,19 @@ class _GridFieldState extends State<_GridField> {
   // TrinaGrid integration. Same pattern as `app_view.dart` ENTITY_LIST:
   // rows pushed via `rows` prop, generation key forces remount per fetch
   // (rationale documented in `app_view.dart`). Reactive header (sort glyph,
-  // filter input) refreshes via the GridRebuildTrigger.
+  // filter input) refreshes via the GridRebuildTrigger. Always remount
+  // through [_remountGrid], which carries the filter focus across.
   List<TrinaRow> _trinaRows = const [];
   int _gridGeneration = 0;
   final GridRebuildTrigger _gridRebuildTrigger = GridRebuildTrigger();
+
+  /// Bumps the grid key (remount, see above); the filter being typed in
+  /// keeps its focus and cursor (gridElement.md G1.6.10). Call inside
+  /// `setState`.
+  void _remountGrid() {
+    _filterFocus.beforeRemount(_filterControllers);
+    _gridGeneration++;
+  }
 
   // G7.8 — Pending-row dot-path resolution cache. Keyed by
   // pendingRowIndex → columnKey → leafId / display string. Populated lazily
@@ -1804,6 +1820,7 @@ class _GridFieldState extends State<_GridField> {
     for (final c in _filterControllers.values) {
       c.dispose();
     }
+    _filterFocus.dispose();
     for (final d in _filterDebouncers.values) {
       d.dispose();
     }
@@ -1986,7 +2003,7 @@ class _GridFieldState extends State<_GridField> {
             _pendingDotPathDisplays.putIfAbsent(idx, () => {})[colKey] = display;
           }
         }
-        _gridGeneration++;     // remount TrinaGrid with newly-populated cells
+        _remountGrid();     // remount TrinaGrid with newly-populated cells
       });
     } catch (e, st) {
       debugPrint('[G7.8] resolveDotPathValues error: $e\n$st');
@@ -2206,7 +2223,7 @@ class _GridFieldState extends State<_GridField> {
     final oldLen = oldWidget.pendingRows.length;
     final newLen = widget.pendingRows.length;
     if (oldLen != newLen) {
-      setState(() => _gridGeneration++);
+      setState(_remountGrid);
       _gridRebuildTrigger.bump();
       // G7.8 — handle the cache for added vs removed indices.
       if (newLen > oldLen) {
@@ -2387,7 +2404,7 @@ class _GridFieldState extends State<_GridField> {
     if (widget.entityId != null) {
       _fetchData();
     } else {
-      setState(() => _gridGeneration++);
+      setState(_remountGrid);
     }
   }
 
@@ -2403,6 +2420,7 @@ class _GridFieldState extends State<_GridField> {
       meta: meta,
       currentValue: _columnFilters[col.key],
       acquireController: (subkey) => _ensureController(col.key, subkey),
+      acquireFocusNode: (subkey) => _filterFocus.node('${col.key}:$subkey'),
       debouncer: _filterDebouncers.putIfAbsent(col.key, Debouncer.new),
       onChanged: _onColumnFilterChanged,
       dataFormCode: widget.dataFormCode,
@@ -2536,6 +2554,7 @@ class _GridFieldState extends State<_GridField> {
         enableResize: !(isLastDataColumn && hasTrailing),
         cellRenderer: _dataCellRenderer(col, isFirstDataColumn: isFirstDataColumn),
         testIdScope: '${widget.dataFormCode}.${widget.elementCode}',
+        widthScope: '${widget.dataFormCode}.${widget.elementCode}',
       ));
     }
 
@@ -2689,9 +2708,10 @@ class _GridFieldState extends State<_GridField> {
         _trinaRows = items
             .map((e) => buildTrinaRow(entity: e, fieldKeys: fieldKeys))
             .toList();
-        _gridGeneration++;
+        _remountGrid();
         _baselineTotal = (data['baselineTotal'] as num?)?.toInt() ?? items.length;
         _loading = false;
+        _firstLoadDone = true;
       });
     } catch (e) {
       if (mySeq != _fetchSeq || !mounted) return;
@@ -2833,8 +2853,12 @@ class _GridFieldState extends State<_GridField> {
                 ),
                 // First-load: rows haven't arrived yet, no pending rows
                 // either → centred spinner sized to fit one row.
-                // Steady-state empty: contextual "no entries" message.
-                noRowsWidget: _loading && _effectiveRows().isEmpty
+                // Steady-state empty: contextual "no entries" message, also
+                // while a refetch runs (G1.6.5: the toolbar shows the
+                // spinner). Swapping it for the spinner on every refetch
+                // changed the grid's semantics tree, the browser moved the
+                // focused filter input and took its focus (G1.6.10).
+                noRowsWidget: _loading && !_firstLoadDone && _effectiveRows().isEmpty
                     ? const Center(
                         child: SizedBox(
                           width: 24,

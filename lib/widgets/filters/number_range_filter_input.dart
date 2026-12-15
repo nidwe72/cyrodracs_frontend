@@ -11,12 +11,16 @@ class NumberRangeFilterInput extends StatelessWidget {
     super.key,
     required this.fromController,
     required this.toController,
+    this.fromFocusNode,
+    this.toFocusNode,
     required this.debouncer,
     required this.onChanged,
   });
 
   final TextEditingController fromController;
   final TextEditingController toController;
+  final FocusNode? fromFocusNode;
+  final FocusNode? toFocusNode;
   final Debouncer debouncer;
   final void Function(Map<String, String>? value) onChanged;
 
@@ -29,12 +33,13 @@ class NumberRangeFilterInput extends StatelessWidget {
     onChanged(out.isEmpty ? null : out);
   }
 
-  Widget _field(TextEditingController controller, String hint) {
+  Widget _field(TextEditingController controller, FocusNode? focusNode, String hint) {
     return ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 80),
       child: FilterFieldShell(
         child: TextField(
           controller: controller,
+          focusNode: focusNode,
           keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.\-]'))],
           textAlignVertical: kFilterTextAlignVertical,
@@ -50,9 +55,9 @@ class NumberRangeFilterInput extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: _field(fromController, 'from')),
+        Expanded(child: _field(fromController, fromFocusNode, 'from')),
         const SizedBox(width: 4),
-        Expanded(child: _field(toController, 'to')),
+        Expanded(child: _field(toController, toFocusNode, 'to')),
       ],
     );
   }

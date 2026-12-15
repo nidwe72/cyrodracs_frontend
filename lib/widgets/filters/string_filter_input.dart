@@ -9,11 +9,13 @@ class StringFilterInput extends StatelessWidget {
   const StringFilterInput({
     super.key,
     required this.controller,
+    this.focusNode,
     required this.debouncer,
     required this.onChanged,
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final Debouncer debouncer;
   final void Function(String value) onChanged;
 
@@ -24,6 +26,7 @@ class StringFilterInput extends StatelessWidget {
       child: FilterFieldShell(
         child: TextField(
           controller: controller,
+          focusNode: focusNode,
           textAlignVertical: kFilterTextAlignVertical,
           decoration: filterFieldInputDecoration(),
           style: kFilterFieldTextStyle,

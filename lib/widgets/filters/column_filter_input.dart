@@ -19,6 +19,10 @@ import 'year_month_range_filter_input.dart';
 ///   - `'from'`   — NUMBER lower bound
 ///   - `'to'`     — NUMBER upper bound
 ///
+/// [acquireFocusNode] returns the focus node for the same sub-keys, held
+/// by the host next to the controllers so a text filter keeps the focus
+/// when the host remounts its grid (`FilterFieldFocus`, G1.6.10).
+///
 /// Scope params ([viewNodeCode] / [dataFormCode] / [elementCode]) are
 /// required by the ENTITY_REF picker so it can fetch candidates from the
 /// correct table surface. Other types ignore them.
@@ -45,6 +49,7 @@ Widget? buildColumnFilterInput({
   required ColumnFilterMeta meta,
   required dynamic currentValue,
   required TextEditingController Function(String subkey) acquireController,
+  FocusNode Function(String subkey)? acquireFocusNode,
   required Debouncer debouncer,
   required void Function(String columnKey, dynamic value) onChanged,
   String? viewNodeCode,
@@ -60,6 +65,7 @@ Widget? buildColumnFilterInput({
     case ColumnFilterType.string:
       return StringFilterInput(
         controller: acquireController(''),
+        focusNode: acquireFocusNode?.call(''),
         debouncer: debouncer,
         onChanged: (v) => onChanged(meta.columnKey, v),
       );
@@ -67,6 +73,8 @@ Widget? buildColumnFilterInput({
       return NumberRangeFilterInput(
         fromController: acquireController('from'),
         toController: acquireController('to'),
+        fromFocusNode: acquireFocusNode?.call('from'),
+        toFocusNode: acquireFocusNode?.call('to'),
         debouncer: debouncer,
         onChanged: (v) => onChanged(meta.columnKey, v),
       );

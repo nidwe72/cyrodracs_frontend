@@ -13,6 +13,7 @@ import '../models/editor_stack.dart';
 import '../theme/app_theme.dart';
 import '../widgets/filters/column_filter_input.dart';
 import '../widgets/filters/debouncer.dart';
+import '../widgets/filters/filter_focus.dart';
 import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
@@ -205,6 +206,9 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
   Map<String, ColumnFilterMeta> _columnMeta = const {};
   final Map<String, dynamic> _columnFilters = {};
   final Map<String, TextEditingController> _filterControllers = {};
+  // Focus nodes by the same keys: the filter being typed in keeps the
+  // focus and cursor across the grid remount after each fetch (G1.6.10).
+  final FilterFieldFocus _filterFocus = FilterFieldFocus();
   // One debouncer per column: typing in a second column within 300 ms
   // must not cancel the first column's pending filter (bug-fix plan B5).
   final Map<String, Debouncer> _filterDebouncers = {};
@@ -215,8 +219,10 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
   // key. This bypasses TrinaGrid's didUpdateWidget (which doesn't react to
   // `rows` / `columns` changes) and avoids the imperative
   // removeAllRows/appendRows path, which leaves the body in a stale state
-  // for reasons not fully understood. Trade-off: user-driven column resize
-  // state is lost on each filter/sort/page change. Acceptable for v1.
+  // for reasons not fully understood. What the remount would lose is
+  // carried across it (gridElement.md G1.6.10): the focus and cursor of
+  // the filter being typed in (`_filterFocus.beforeRemount`) and the
+  // column widths the user dragged (`GridColumnWidths`, per list code).
   // `_gridRebuildTrigger` rebuilds the reactive header (sort glyph, filter
   // input) within a single TrinaGrid mount via AnimatedBuilder.
   List<TrinaRow> _trinaRows = const [];
@@ -230,6 +236,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
     for (final c in _filterControllers.values) {
       c.dispose();
     }
+    _filterFocus.dispose();
     for (final d in _filterDebouncers.values) {
       d.dispose();
     }
@@ -452,15 +459,23 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         return v != null;
       });
 
-  Future<void> _fetchEntities(_ViewDef def, {int page = 0}) async {
+  /// Loads a page of the list. While loading, a spinner replaces the
+  /// panel, except with [keepList] (filter, sort, page, Reload of the list
+  /// on screen) once the list has loaded.
+  Future<void> _fetchEntities(_ViewDef def, {int page = 0, bool keepList = false}) async {
     final viewChanged = _selectedDef?.code != def.code;
     setState(() {
+      // `_loading` replaces the whole panel by a spinner
+      // (`_buildDetailPanel`). A refetch of the list on screen keeps it
+      // there, else the filter being typed in would lose the focus
+      // (gridElement.md G1.6.10).
+      _loading = !(keepList && _initialFetchDone);
       _selectedDef = def;
-      _loading = true;
       _error = null;
       _editorStack.clear();
       if (viewChanged) {
         _initialFetchDone = false;
+        _loading = true;
         _trinaRows = const [];
       }
     });
@@ -496,6 +511,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       final body = result.data!['viewData'] as Map<String, dynamic>;
       final items = (body['items'] as List<dynamic>).cast<Map<String, dynamic>>();
       final fieldKeys = def.columns.map((c) => c.key).toList();
+      _filterFocus.beforeRemount(_filterControllers);
       setState(() {
         _entities = items;
         _trinaRows = items
@@ -526,7 +542,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       }
     });
     _gridRebuildTrigger.bump();
-    _fetchEntities(_selectedDef!, page: 0);
+    _fetchEntities(_selectedDef!, page: 0, keepList: true);
   }
 
   void _clearColumnFilters() {
@@ -536,7 +552,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
     }
     setState(() => _columnFilters.clear());
     _gridRebuildTrigger.bump();
-    _fetchEntities(_selectedDef!, page: 0);
+    _fetchEntities(_selectedDef!, page: 0, keepList: true);
   }
 
 
@@ -552,6 +568,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       meta: meta,
       currentValue: _columnFilters[col.key],
       acquireController: (subkey) => _ensureController(col.key, subkey),
+      acquireFocusNode: (subkey) => _filterFocus.node('${col.key}:$subkey'),
       debouncer: _filterDebouncers.putIfAbsent(col.key, Debouncer.new),
       onChanged: _onColumnFilterChanged,
       viewNodeCode: _selectedDef?.code,
@@ -620,6 +637,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         enableResize: !isLastDataColumn,
         cellRenderer: _dataCellRenderer(col),
         testIdScope: def.code,
+        widthScope: def.code,
       ));
     }
 
@@ -664,6 +682,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       c.dispose();
     }
     _filterControllers.clear();
+    _filterFocus.clear();
     _columnMeta = const {};
   }
 
@@ -920,7 +939,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       _sortDirection = next;
     });
     _gridRebuildTrigger.bump();
-    _fetchEntities(_selectedDef!, page: 0);
+    _fetchEntities(_selectedDef!, page: 0, keepList: true);
   }
 
   @override
@@ -1246,7 +1265,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                     tooltip: 'Reload',
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
-                    onPressed: () => _fetchEntities(def, page: _page),
+                    onPressed: () => _fetchEntities(def, page: _page, keepList: true),
                   )),
                 ],
               ),
@@ -1303,14 +1322,14 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                       icon: const Icon(Icons.first_page, size: AppTheme.iconSize),
                       tooltip: 'First page',
                       onPressed: _page > 0
-                          ? () => _fetchEntities(def, page: 0)
+                          ? () => _fetchEntities(def, page: 0, keepList: true)
                           : null,
                     )),
                     testId('grid.${def.code}.page.prev', IconButton(
                       icon: const Icon(Icons.chevron_left, size: AppTheme.iconSize),
                       tooltip: 'Previous page',
                       onPressed: _page > 0
-                          ? () => _fetchEntities(def, page: _page - 1)
+                          ? () => _fetchEntities(def, page: _page - 1, keepList: true)
                           : null,
                     )),
                     Text('Page ${_page + 1} of $_totalPages',
@@ -1319,14 +1338,14 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                       icon: const Icon(Icons.chevron_right, size: AppTheme.iconSize),
                       tooltip: 'Next page',
                       onPressed: _page < _totalPages - 1
-                          ? () => _fetchEntities(def, page: _page + 1)
+                          ? () => _fetchEntities(def, page: _page + 1, keepList: true)
                           : null,
                     )),
                     testId('grid.${def.code}.page.last', IconButton(
                       icon: const Icon(Icons.last_page, size: AppTheme.iconSize),
                       tooltip: 'Last page',
                       onPressed: _page < _totalPages - 1
-                          ? () => _fetchEntities(def, page: _totalPages - 1)
+                          ? () => _fetchEntities(def, page: _totalPages - 1, keepList: true)
                           : null,
                     )),
                   ],

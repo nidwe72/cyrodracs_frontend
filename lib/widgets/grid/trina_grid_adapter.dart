@@ -4,6 +4,7 @@ import '../../theme/app_theme.dart';
 import 'column_sort.dart' show SortDirection;
 import 'trina_grid_header.dart';
 import 'trina_grid_theme.dart' show kTrinaRowHeight;
+import '../test_id.dart';
 
 /// Computes the bounded pixel height for an embedded GRID's TrinaGrid host
 /// per gridElement.md G1.6.8 — sum of header height plus
@@ -38,7 +39,13 @@ double computeGridBodyHeight({
 /// (sort glyph, filter input). Whenever the host signals `rebuildOn`,
 /// the column's title widget rebuilds with fresh state via
 /// [AnimatedBuilder]. The `TrinaColumn` itself stays stable, preserving
-/// stateManager-held UI state (e.g. user resize).
+/// stateManager-held UI state (e.g. user resize) within one mount.
+///
+/// The hosts remount the grid on every fetch (see `_gridGeneration` in
+/// `app_view.dart`), which builds new columns. With [widthScope] set (the
+/// grid's scope, `<view>` or `<form>.<element>`) a column starts at the
+/// width the user last dragged it to in that grid ([GridColumnWidths],
+/// gridElement.md G1.6.10) instead of [initialWidth].
 TrinaColumn buildTrinaColumn({
   required String columnKey,
   required String header,
@@ -52,12 +59,14 @@ TrinaColumn buildTrinaColumn({
   bool enableResize = true,
   TrinaColumnRenderer? cellRenderer,
   String? testIdScope,
+  String? widthScope,
 }) {
   return TrinaColumn(
     title: header,
     field: columnKey,
     type: TrinaColumnType.text(),
-    width: initialWidth,
+    width: (widthScope == null ? null : GridColumnWidths.of(widthScope, columnKey))
+        ?? initialWidth,
     minWidth: minWidth,
     enableEditingMode: false,
     enableFilterMenuItem: false,
@@ -103,9 +112,13 @@ TrinaColumn buildTrinaColumn({
               right: 0,
               top: 0,
               bottom: 0,
-              child: _ColumnResizeHandle(
-                stateManager: ctx.stateManager,
-                column: ctx.column,
+              child: _withTestId(
+                testIdScope == null ? null : 'resize.$testIdScope.$columnKey',
+                _ColumnResizeHandle(
+                  stateManager: ctx.stateManager,
+                  column: ctx.column,
+                  widthScope: widthScope,
+                ),
               ),
             ),
         ],
@@ -114,6 +127,9 @@ TrinaColumn buildTrinaColumn({
     renderer: cellRenderer ?? defaultCellRenderer,
   );
 }
+
+Widget _withTestId(String? id, Widget child) =>
+    id == null ? child : testId(id, child);
 
 /// Builds a narrow fixed-width action-only column (edit, delete, etc.).
 /// Suppressed from auto-size so the surrounding data columns get the
@@ -215,6 +231,33 @@ class GridRebuildTrigger extends ChangeNotifier {
   void bump() => notifyListeners();
 }
 
+/// Column widths the user dragged, per grid, kept until the browser
+/// reloads the app (gridElement.md G1.6.10). The hosts remount their
+/// TrinaGrid on every fetch, so the widths held by its state manager
+/// would be lost with each filter, sort, page or reload; columns built
+/// with a `widthScope` start from the widths stored here.
+///
+/// Key: the grid's scope (`<view>` for an entity list, `<form>.<element>`
+/// for a GRID element, as in the test IDs). Lives outside the widgets, so
+/// it also survives switching to another list or closing a form.
+class GridColumnWidths {
+  GridColumnWidths._();
+
+  static final Map<String, Map<String, double>> _byScope = {};
+
+  /// The stored width of [field] in the grid [scope], or null.
+  static double? of(String scope, String field) => _byScope[scope]?[field];
+
+  /// Stores the widths of **all** columns of the grid: a drag in
+  /// `pushAndPull` mode also changes the neighbour column.
+  static void rememberFrom(String scope, TrinaGridStateManager stateManager) {
+    final widths = _byScope.putIfAbsent(scope, () => {});
+    for (final column in stateManager.refColumns.originalList) {
+      widths[column.field] = column.width;
+    }
+  }
+}
+
 /// Thin, invisible drag area placed at the right edge of every column
 /// header. Mouse cursor flips to `resizeLeftRight` only on hover; drag
 /// forwards/backwards calls `stateManager.resizeColumn`. Replaces the
@@ -225,10 +268,14 @@ class _ColumnResizeHandle extends StatefulWidget {
   const _ColumnResizeHandle({
     required this.stateManager,
     required this.column,
+    this.widthScope,
   });
 
   final TrinaGridStateManager stateManager;
   final TrinaColumn column;
+
+  /// Where the widths are stored when the drag ends ([GridColumnWidths]).
+  final String? widthScope;
 
   @override
   State<_ColumnResizeHandle> createState() => _ColumnResizeHandleState();
@@ -255,6 +302,10 @@ class _ColumnResizeHandleState extends State<_ColumnResizeHandle> {
         onPointerUp: (_) {
           _lastPosition = null;
           widget.stateManager.updateCorrectScrollOffset();
+          final scope = widget.widthScope;
+          if (scope != null) {
+            GridColumnWidths.rememberFrom(scope, widget.stateManager);
+          }
         },
         child: const SizedBox(width: 6),
       ),
