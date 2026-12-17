@@ -7,6 +7,16 @@ import '../../theme/app_theme.dart';
 /// can compute heights without dipping into Trina internals.
 const double kTrinaRowHeight = 44;
 
+/// Line under every row. Trina draws a row [kTrinaRowHeight] + this tall
+/// (its `rowTotalHeight`), so a host that sizes the grid to its rows must
+/// count it (gridElement.md G1.6.8).
+const double kTrinaCellBorderWidth = 1;
+
+/// Thickness of Trina's scrollbars. The body keeps this much room at the
+/// bottom for the horizontal scrollbar, also when it is not shown, so a host
+/// that sizes the grid to its rows must add it once (G1.6.8).
+const double kTrinaScrollbarThickness = 8;
+
 /// Header height when the column has the project's two-row header
 /// (label row + per-column filter input row, per columnFilters.md CF1.1).
 const double kTrinaColumnHeightWithFilter = 88;
@@ -42,11 +52,13 @@ TrinaGridConfiguration trinaGridConfigForApp({
     // column when scrolling instead of pre-claiming a gutter.
     scrollbar: const TrinaGridScrollbarConfig(
       columnShowScrollWidth: false,
+      thickness: kTrinaScrollbarThickness,
     ),
     style: TrinaGridStyleConfig(
       // Heights
       columnHeight: columnHeight,
       rowHeight: rowHeight,
+      cellHorizontalBorderWidth: kTrinaCellBorderWidth,
       // Drop Trina's default 2-px inner padding around the entire grid
       // content; the Card already provides outer spacing.
       gridPadding: 0,

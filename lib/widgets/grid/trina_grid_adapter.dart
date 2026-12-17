@@ -3,12 +3,17 @@ import 'package:trina_grid/trina_grid.dart';
 import '../../theme/app_theme.dart';
 import 'column_sort.dart' show SortDirection;
 import 'trina_grid_header.dart';
-import 'trina_grid_theme.dart' show kTrinaRowHeight;
+import 'trina_grid_theme.dart'
+    show kTrinaCellBorderWidth, kTrinaRowHeight, kTrinaScrollbarThickness;
 import '../test_id.dart';
 
 /// Computes the bounded pixel height for an embedded GRID's TrinaGrid host
-/// per gridElement.md G1.6.8 — sum of header height plus
-/// `rowCount × rowHeight`. When `rowCount == 0` we reserve one row's worth
+/// per gridElement.md G1.6.8 — sum of header height,
+/// `rowCount × (rowHeight + kTrinaCellBorderWidth)` (Trina draws a line
+/// under every row) and [kTrinaScrollbarThickness] (the room Trina keeps
+/// for the horizontal scrollbar). Without the last two the grid scrolled
+/// inside by 8 px + 1 px per row and cut off its last row (four lenses of
+/// lens model 911; lens model update review fixes, 2026-12-17). When `rowCount == 0` we reserve one row's worth
 /// of height for the empty-state widget (TrinaGrid renders its
 /// `noRowsWidget` inside the bounded area).
 ///
@@ -23,7 +28,7 @@ double computeGridBodyHeight({
   double rowHeight = kTrinaRowHeight,
 }) {
   final dataRows = rowCount == 0 ? 1 : rowCount;
-  return headerHeight + dataRows * rowHeight;
+  return headerHeight + dataRows * (rowHeight + kTrinaCellBorderWidth) + kTrinaScrollbarThickness;
 }
 
 /// Builds a [TrinaColumn] for the project's table surfaces.

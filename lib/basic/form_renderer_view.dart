@@ -3238,7 +3238,7 @@ class _GridFieldState extends State<_GridField> {
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: widget.onAddRow,
-                    )),
+                    ), keyed: true),
                   if (widget.onAddRow != null)
                     const SizedBox(width: AppTheme.spacingSm),
                   // Clear-filters is available whenever the GRID has any
@@ -3252,7 +3252,7 @@ class _GridFieldState extends State<_GridField> {
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: _hasActiveFilters ? _clearColumnFilters : null,
-                    )),
+                    ), keyed: true),
                   if (_anyColumnFilterable)
                     const SizedBox(width: AppTheme.spacingSm),
                   // Reload icon swaps for a same-sized spinner during any
@@ -3271,7 +3271,7 @@ class _GridFieldState extends State<_GridField> {
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: _loading ? null : _fetchData,
-                    )),
+                    ), keyed: true),
                 ],
               ),
             ),

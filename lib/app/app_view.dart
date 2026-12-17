@@ -1250,7 +1250,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: _addEntity,
-                    )),
+                    ), keyed: true),
                   const SizedBox(width: AppTheme.spacingSm),
                   testId('grid.${def.code}.clearFilters', IconButton(
                     icon: const Icon(Icons.filter_alt_off, size: AppTheme.iconSize),
@@ -1258,7 +1258,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                     onPressed: _hasActiveFilters ? _clearColumnFilters : null,
-                  )),
+                  ), keyed: true),
                   const SizedBox(width: AppTheme.spacingSm),
                   testId('grid.${def.code}.reload', IconButton(
                     icon: const Icon(Icons.refresh, size: AppTheme.iconSize),
@@ -1266,7 +1266,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                     onPressed: () => _fetchEntities(def, page: _page, keepList: true),
-                  )),
+                  ), keyed: true),
                 ],
               ),
             ),
