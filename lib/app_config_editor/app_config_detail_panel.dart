@@ -46,6 +46,7 @@ const _kEntityValues = [
   'CAMERA_LENS_SHUTTER',
   'CAMERA_LENS_SHUTTER_SIZE',
   'CAMERA_LENS_SHUTTER_OPTION',
+  'SOURCE',
 ];
 
 const _kViewNodeTypes = [
