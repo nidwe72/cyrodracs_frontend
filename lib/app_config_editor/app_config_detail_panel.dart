@@ -40,6 +40,8 @@ const _kEntityValues = [
   'CAMERA_LENS_PRODUCER',
   'CAMERA_LENS_MODEL',
   'CAMERA_LENS',
+  'CAMERA_LENS_VERSION',
+  'CAMERA_LENS_MOUNT_GENERATION',
 ];
 
 const _kViewNodeTypes = [
