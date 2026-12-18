@@ -23,7 +23,7 @@ class MyApp extends StatelessWidget {
       builder: (ctx) {
         final bs = BootstrapTheme.of(ctx);
         return MaterialApp(
-          title: 'Cyrodracs',
+          title: 'cyrodracs',
           theme: bs.toTheme(
             theme: ThemeData(
               appBarTheme: AppBarTheme(
