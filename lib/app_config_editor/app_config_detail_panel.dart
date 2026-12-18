@@ -70,6 +70,11 @@ const _kEntityValues = [
   'PATENT',
   'CAMERA_LENS_CONSTRUCTION_PATENT',
   'CAMERA_LENS_MODEL_CONSTRUCTION',
+  // the lens setup of a construction (lens model update B9)
+  'CAMERA_LENS_SURFACE',
+  'CAMERA_LENS_ASPHERIC_COEFFICIENT',
+  'CAMERA_LENS_ZOOM_POSITION',
+  'CAMERA_LENS_ZOOM_GAP',
 ];
 
 const _kViewNodeTypes = [
