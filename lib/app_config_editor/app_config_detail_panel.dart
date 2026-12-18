@@ -56,6 +56,12 @@ const _kEntityValues = [
   'BRAND',
   'BRAND_OWNERSHIP',
   'CAMERA_LENS_MODEL_BUILDER',
+  'FILTER_SYSTEM',
+  'CAMERA_LENS_VERSION_FILTER_SYSTEM',
+  'LENS_HOOD',
+  'FOCUS_DRIVE',
+  'CAMERA_LENS_NOTE',
+  'CAMERA_LENS_PRICE',
 ];
 
 const _kViewNodeTypes = [
