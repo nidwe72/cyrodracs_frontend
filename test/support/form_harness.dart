@@ -55,6 +55,7 @@ Future<FakeLink> pumpForm(
   FakeHandler handler = emptyBackend,
   void Function(Map<String, dynamic>)? onValuesChanged,
   GridActionCallback? onGridAction,
+  GridDeleteCallback? onGridDelete,
   Map<String, dynamic>? parentLink,
   Future<bool> Function(Map<String, dynamic>, Map<String, dynamic>)? onBeforeSave,
 }) async {
@@ -76,6 +77,7 @@ Future<FakeLink> pumpForm(
           initialValues: initialValues,
           onValuesChanged: onValuesChanged,
           onGridAction: onGridAction,
+          onGridDelete: onGridDelete,
           parentLink: parentLink,
           onBeforeSave: onBeforeSave,
         ),

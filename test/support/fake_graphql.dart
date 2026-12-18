@@ -22,6 +22,9 @@ class FakeCall {
 class FakeLink extends Link {
   final FakeHandler handler;
   final List<FakeCall> calls = [];
+  /// Optional: how long the answer to a request takes (null = at once),
+  /// to let answers arrive out of order.
+  Duration? Function(String operationName, Map<String, dynamic> variables)? delay;
   FakeLink(this.handler);
 
   @override
@@ -29,7 +32,10 @@ class FakeLink extends Link {
     final name = request.operation.operationName ?? _nameOf(request);
     calls.add(FakeCall(name, Map<String, dynamic>.from(request.variables)));
     final data = handler(name, request.variables);
-    return Stream.value(Response(data: data, response: {'data': data}));
+    final response = Response(data: data, response: {'data': data});
+    final wait = delay?.call(name, request.variables);
+    if (wait == null) return Stream.value(response);
+    return Stream.fromFuture(Future.delayed(wait, () => response));
   }
 }
 

@@ -198,6 +198,73 @@ void main() {
     });
   });
 
+  /// LB2: the lens form's chain. A radio changes; a read-only relay that
+  /// reloads on it (company) and a number that reloads on the relay and is
+  /// hidden by the answer (to).
+  /// LB2 (`expressions.md` E3.5): the lens form's chain. A radio changes; a
+  /// read-only relay that reloads on it (company) and a number that
+  /// reloads on the relay and is hidden by the answer (to).
+  group('read-only relay in a chain', () {
+    String companyFor(Object? kind) => kind == 'PRIME' ? 'Old' : 'Sony';
+
+    Map<String, dynamic>? backend(String op, Map<String, dynamic> vars) {
+      if (op == 'Evaluate') {
+        final kind = _stateValue(vars, 'kind');
+        return {
+          'evaluateDataForm': {
+            'elements': [
+              {
+                'key': 'company',
+                'value': {'visible': true, 'options': null, 'value': companyFor(kind), 'hasValue': true}
+              },
+              {
+                'key': 'to',
+                'value': {'visible': kind != 'PRIME', 'options': null, 'value': null, 'hasValue': false}
+              },
+            ]
+          }
+        };
+      }
+      return saving(op, vars);
+    }
+
+    final elements = [
+      element('company', 'inputString', binding: 'version.company.name', reloadOnChangeOf: const ['version', 'kind']),
+      element('kind', 'radioGroup', options: const ['PRIME', 'ZOOM']),
+      element('to', 'inputNumber', reloadOnChangeOf: const ['company']),
+    ];
+
+    testWidgets('keeps showing the relay while the evaluation runs, then its answer', (tester) async {
+      final link = await pumpForm(tester, elements, handler: backend, entityId: 1,
+          initialValues: {'company': 'Sony', 'kind': 'ZOOM', 'to': 70});
+      link.delay = (op, vars) => op == 'Evaluate' ? const Duration(milliseconds: 300) : null;
+      expect(find.text('Sony'), findsOneWidget);
+      await tester.tap(find.text('PRIME'));
+      await tester.pump();
+      expect(find.text('Sony'), findsOneWidget, reason: 'not emptied while the answer is on its way');
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      expect(find.text('Old'), findsOneWidget);
+      expect(find.text('70'), findsNothing, reason: 'the answer hides "to"');
+    });
+
+    testWidgets('an older answer does not overwrite a newer one', (tester) async {
+      final link = await pumpForm(tester, elements, handler: backend, entityId: 1,
+          initialValues: {'company': 'Sony', 'kind': 'ZOOM', 'to': 70});
+      // The answer for PRIME (sent first) arrives after the one for ZOOM
+      link.delay = (op, vars) => op == 'Evaluate' && _stateValue(vars, 'kind') == 'PRIME'
+          ? const Duration(milliseconds: 500)
+          : const Duration(milliseconds: 50);
+      await tester.tap(find.text('PRIME'));
+      await tester.pump();
+      await tester.tap(find.text('ZOOM'));
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 600));
+      expect(find.text('Sony'), findsOneWidget);
+      expect(find.text('Old'), findsNothing);
+      expect(find.text('70'), findsOneWidget, reason: '"to" stays visible: the PRIME answer came too late');
+    });
+  });
+
   testWidgets('entity select waits for the filtered options of the evaluation', (tester) async {
     final link = await pumpForm(
       tester,
@@ -302,3 +369,8 @@ void main() {
     expect(((save.variables['input'] as Map)['values'] as Map).containsKey('serial'), isFalse);
   });
 }
+
+/// The value of [key] in an Evaluate request's form state.
+Object? _stateValue(Map<String, dynamic> vars, String key) => ((vars['input'] as Map)['formState'] as List)
+    .cast<Map>()
+    .firstWhere((s) => s['key'] == key, orElse: () => const {})['value'];

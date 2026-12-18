@@ -114,6 +114,10 @@ class _FormRendererViewState extends State<FormRendererView> {
   Map<String, dynamic> _checkedValues = {};
   /// Number of the latest check call; older answers are dropped.
   int _checkSeq = 0;
+  /// Number of the latest evaluation call, and per element the number of
+  /// the call whose answer it shows (see [_evaluateForm]).
+  int _evaluateSeq = 0;
+  final Map<String, int> _evaluatedSeq = {};
   bool _saving = false;
   /// One focus node per element, around the whole element (its text and
   /// its own buttons): the element is left when this node loses the focus.
@@ -167,11 +171,14 @@ class _FormRendererViewState extends State<FormRendererView> {
     } else if (element != null && element.type != DataFormElementType.slider) {
       _typing.add(key); // typing hides the field's own message
     }
-    // Reset dependent elements that declare reloadOnChangeOf this key
+    // Reset dependent elements that declare reloadOnChangeOf this key.
+    // A read-only dependent (a dotted relay) keeps its value until the
+    // evaluation answers with the new one: emptied, it would show nothing
+    // in between (`expressions.md` E3.5, LB2).
     final hasDependents = widget.form.elements.any((e) => e.reloadOnChangeOf.contains(key));
     if (hasDependents) {
       for (final e in widget.form.elements) {
-        if (e.reloadOnChangeOf.contains(key)) {
+        if (e.reloadOnChangeOf.contains(key) && e.isWritable) {
           _values[e.key] = null;
           _displayLabels.remove(e.key);
         }
@@ -182,9 +189,14 @@ class _FormRendererViewState extends State<FormRendererView> {
     widget.onValuesChanged?.call(_writableValues);
   }
 
+  /// Runs the evaluation (E3.5). Every call is numbered like the check.
+  /// An answer covers only the elements affected by its change, so an
+  /// older answer is still applied, but never to an element a newer
+  /// answer has already set (LB2).
   Future<void> _evaluateForm({String? changedElement}) async {
     final formCode = widget.form.code;
     if (formCode == null) return;
+    final seq = ++_evaluateSeq;
     try {
       final service = AppConfigService();
       final states = await service.fetchFormEvaluation(
@@ -197,8 +209,10 @@ class _FormRendererViewState extends State<FormRendererView> {
       if (!mounted) return;
       setState(() {
         _initialEvaluationDone = true;
-        _elementStates.addAll(states);
         for (final entry in states.entries) {
+          if ((_evaluatedSeq[entry.key] ?? 0) > seq) continue; // a newer answer was here first
+          _evaluatedSeq[entry.key] = seq;
+          _elementStates[entry.key] = entry.value;
           // Bump reload counters for elements whose options or value changed
           if (entry.value.options != null || entry.value.hasValue) {
             _reloadCounters[entry.key] = (_reloadCounters[entry.key] ?? 0) + 1;
@@ -790,7 +804,8 @@ class _FormRendererViewState extends State<FormRendererView> {
             // "+" if the table names its row form and allows adding; edit
             // whenever it names one (G9.6). The parent link comes from the
             // table's parentReference (G9), not from a context binding.
-            onAddRow: widget.onGridAction != null && _rowForm(e) != null
+            // A read-only table (not editable) has neither, nor delete (G9.8.4).
+            onAddRow: widget.onGridAction != null && _rowForm(e) != null && !e.isReadOnlyGrid
                     && (e.dataFormRef == null || e.allowAdd)
                 ? () {
                     final title = _rowFormTitle(e);
@@ -802,7 +817,7 @@ class _FormRendererViewState extends State<FormRendererView> {
                     );
                   }
                 : null,
-            onEditAction: widget.onGridAction != null && _rowForm(e) != null
+            onEditAction: widget.onGridAction != null && _rowForm(e) != null && !e.isReadOnlyGrid
                 ? (int rowEntityId) {
                     widget.onGridAction!(
                       targetDataFormRef: _rowForm(e)!,
@@ -813,13 +828,20 @@ class _FormRendererViewState extends State<FormRendererView> {
                     );
                   }
                 : null,
-            onDeleteAction: widget.onGridDelete != null
+            onDeleteAction: widget.onGridDelete != null && !e.isReadOnlyGrid
                 ? (int rowEntityId) async {
-                    return widget.onGridDelete!(
+                    final error = await widget.onGridDelete!(
                       dataFormCode: widget.form.code ?? '',
                       elementCode: e.key,
                       entityId: rowEntityId,
                     );
+                    // A deleted row may change what the form shows (a table
+                    // visible while it has rows): evaluate again with the
+                    // table as the changed element (gridElement.md G9.8.3).
+                    // An added row needs nothing: the form is built anew
+                    // when the row form closes.
+                    if (error == null && mounted) _evaluateForm(changedElement: e.key);
+                    return error;
                   }
                 : null,
             pendingRows: widget.pendingChildrenByElement[e.key] ?? const [],

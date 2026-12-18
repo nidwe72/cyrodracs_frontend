@@ -832,9 +832,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               dense: true,
               title: const Text('Editable'),
               subtitle: Text(
-                _dataBindingCtrl.text.contains('.')
-                    ? 'The binding reads a related record: an edit changes that record.'
-                    : 'New fields start as not editable.',
+                _selectedType == 'GRID'
+                    ? _gridEditableText
+                    : _dataBindingCtrl.text.contains('.')
+                        ? 'The binding reads a related record: an edit changes that record.'
+                        : 'New fields start as not editable.',
                 style: const TextStyle(fontSize: 11)),
               value: _editable,
               onChanged: (v) => setState(() => _editable = v ?? false),
@@ -2106,6 +2108,10 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     );
   }
 
+  /// The Editable checkbox's text on a table (GRID, `gridElement.md` G9.8.4).
+  static const _gridEditableText =
+      'Users may add, edit and delete rows here. Off: a read-only table that only shows its rows.';
+
   /// Editability of a form element: the checkbox, the optional rule, and a
   /// warning when a dotted binding is made editable (it then writes to the
   /// related record). Shown in the element's detail and in "Add".
@@ -2118,8 +2124,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         controlAffinity: ListTileControlAffinity.leading,
         dense: true,
         title: const Text('Editable'),
-        subtitle: const Text('Users may change this field. Off: shown with a lock, never saved.',
-            style: TextStyle(fontSize: 11)),
+        subtitle: Text(
+            _selectedType == 'GRID'
+                ? _gridEditableText
+                : 'Users may change this field. Off: shown with a lock, never saved.',
+            style: const TextStyle(fontSize: 11)),
         value: _editable,
         onChanged: _selectedEditabilityExpressionRef != null
             ? null

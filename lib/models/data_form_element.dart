@@ -112,6 +112,11 @@ class DataFormElement {
       bindingProblem == null &&
       (editabilityExpressionRef != null || editable);
 
+  /// A read-only table: a GRID whose [editable] is false offers no "+", no
+  /// edit and no delete; it only shows its rows (`gridElement.md` G9.8.4).
+  /// The backend has the same rule (`DataFormElement.isReadOnlyGrid`).
+  bool get isReadOnlyGrid => type == DataFormElementType.grid && !editable;
+
   const DataFormElement({
     required this.key,
     required this.label,
