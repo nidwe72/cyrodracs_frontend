@@ -48,6 +48,8 @@ const _kEntityValues = [
   'CAMERA_LENS_SHUTTER_OPTION',
   'SOURCE',
   'CAMERA_LENS_MARKET_PRICE',
+  'IMAGE_FORMAT',
+  'CAMERA_LENS_ADAPTER',
 ];
 
 const _kViewNodeTypes = [
