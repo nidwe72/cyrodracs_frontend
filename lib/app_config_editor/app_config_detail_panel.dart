@@ -75,6 +75,9 @@ const _kEntityValues = [
   'CAMERA_LENS_ASPHERIC_COEFFICIENT',
   'CAMERA_LENS_ZOOM_POSITION',
   'CAMERA_LENS_ZOOM_GAP',
+  // lens lines (lens model update B10)
+  'CAMERA_LENS_LINE',
+  'CAMERA_LENS_LINE_MEMBER',
 ];
 
 const _kViewNodeTypes = [
