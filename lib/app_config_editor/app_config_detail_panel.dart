@@ -50,6 +50,8 @@ const _kEntityValues = [
   'CAMERA_LENS_MARKET_PRICE',
   'IMAGE_FORMAT',
   'CAMERA_LENS_ADAPTER',
+  'CAMERA_LENS_MODEL_NAME',
+  'CAMERA_LENS_MODEL_RELATION',
 ];
 
 const _kViewNodeTypes = [
