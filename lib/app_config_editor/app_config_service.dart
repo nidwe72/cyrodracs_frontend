@@ -207,10 +207,22 @@ class AppConfigService {
     cache: GraphQLCache(),
   );
 
-  /// Set by widget tests to a client on a fake link; null in the app.
-  static GraphQLClient? clientOverride;
+  static GraphQLClient? _clientOverride;
 
-  static GraphQLClient get _client => clientOverride ?? _defaultClient;
+  /// Set by widget tests to a client on a fake link; null in the app.
+  /// Setting it also forgets the cached entity type names, so one test's
+  /// answer does not leak into the next.
+  static GraphQLClient? get clientOverride => _clientOverride;
+  static set clientOverride(GraphQLClient? client) {
+    _clientOverride = client;
+    _entityTypeNames = null;
+  }
+
+  static GraphQLClient get _client => _clientOverride ?? _defaultClient;
+
+  /// The pending or finished request of [fetchEntityTypeNames]; null after
+  /// a failure, so the next call asks again.
+  static Future<List<String>>? _entityTypeNames;
 
   // ---------------------------------------------------------------------------
   // Read
@@ -301,6 +313,33 @@ class AppConfigService {
   }
 
   /// Problems and warnings of the live configuration (Admin tab).
+  /// The application's entity type names, alphabetical (backend
+  /// `EntityTypeRegistry`), for the editor's entity drop-downs. Asked once
+  /// per app run and shared by all panels; a failed request is not kept.
+  Future<List<String>> fetchEntityTypeNames() {
+    final pending = _entityTypeNames ??= _loadEntityTypeNames();
+    pending.catchError((Object _) {
+      if (identical(_entityTypeNames, pending)) _entityTypeNames = null;
+      return const <String>[];
+    });
+    return pending;
+  }
+
+  static Future<List<String>> _loadEntityTypeNames() async {
+    final result = await _client.query(QueryOptions(
+      document: gql('query EntityTypeNames { entityTypeNames }'),
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) {
+      throw Exception(_errorText(result.exception!));
+    }
+    final names = result.data?['entityTypeNames'] as List<dynamic>?;
+    if (names == null) {
+      throw Exception('No entity type names in the answer');
+    }
+    return names.cast<String>();
+  }
+
   Future<List<ConfigIssueInfo>> fetchConfigIssues() async {
     final result = await _client.query(QueryOptions(
       document: gql(r'''

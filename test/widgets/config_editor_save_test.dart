@@ -45,8 +45,12 @@ void main() {
   }
 
   Future<FakeLink> pump(WidgetTester tester, AppConfigNode node, AppConfigNode root) async {
-    final link = installFakeGraphQl((name, vars) =>
-        name == 'SetChildValues' ? {'setAppConfigChildValues': tree} : null);
+    final link = installFakeGraphQl((name, vars) => switch (name) {
+          'SetChildValues' => {'setAppConfigChildValues': tree},
+          // The editor's Entity drop-downs (separation S2b)
+          'EntityTypeNames' => {'entityTypeNames': ['CAMERA', 'CAMERA_PRODUCER']},
+          _ => null,
+        });
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: AppConfigDetailPanel(

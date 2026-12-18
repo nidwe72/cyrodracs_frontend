@@ -30,56 +30,6 @@ const _kTypeValues = [
   'GRID',
 ];
 
-const _kEntityValues = [
-  'CAMERA_PRODUCER',
-  'CAMERA_LENS_MOUNT',
-  'CAMERA_LENS_MOUNT_2_CAMERA_PRODUCER',
-  'CAMERA',
-  'PHOTO_EQUIPMENT_COMPANY',
-  'COMPANY_NAME',
-  'CAMERA_LENS_PRODUCER',
-  'CAMERA_LENS_MODEL',
-  'CAMERA_LENS',
-  'CAMERA_LENS_VERSION',
-  'CAMERA_LENS_MOUNT_GENERATION',
-  'CAMERA_LENS_SHUTTER_PRODUCER',
-  'CAMERA_LENS_SHUTTER',
-  'CAMERA_LENS_SHUTTER_SIZE',
-  'CAMERA_LENS_SHUTTER_OPTION',
-  'SOURCE',
-  'CAMERA_LENS_MARKET_PRICE',
-  'IMAGE_FORMAT',
-  'CAMERA_LENS_ADAPTER',
-  'CAMERA_LENS_MODEL_NAME',
-  'CAMERA_LENS_MODEL_RELATION',
-  'COMPANY_RELATION',
-  'BRAND',
-  'BRAND_OWNERSHIP',
-  'CAMERA_LENS_MODEL_BUILDER',
-  'FILTER_SYSTEM',
-  'CAMERA_LENS_VERSION_FILTER_SYSTEM',
-  'LENS_HOOD',
-  'FOCUS_DRIVE',
-  'CAMERA_LENS_NOTE',
-  'CAMERA_LENS_PRICE',
-  // constructions, types, features, patents (lens model update B8)
-  'CAMERA_LENS_CONSTRUCTION',
-  'CAMERA_LENS_CONSTRUCTION_TYPE',
-  'CAMERA_LENS_FEATURE',
-  'CAMERA_LENS_CONSTRUCTION_FEATURE',
-  'PATENT',
-  'CAMERA_LENS_CONSTRUCTION_PATENT',
-  'CAMERA_LENS_MODEL_CONSTRUCTION',
-  // the lens setup of a construction (lens model update B9)
-  'CAMERA_LENS_SURFACE',
-  'CAMERA_LENS_ASPHERIC_COEFFICIENT',
-  'CAMERA_LENS_ZOOM_POSITION',
-  'CAMERA_LENS_ZOOM_GAP',
-  // lens lines (lens model update B10)
-  'CAMERA_LENS_LINE',
-  'CAMERA_LENS_LINE_MEMBER',
-];
-
 const _kViewNodeTypes = [
   'ENTITY_LIST',
   'GROUP',
@@ -164,6 +114,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   late TextEditingController _tableColHeaderCtrl;
   String _selectedType = _kTypeValues.first;
   String? _selectedEntity;
+  // Entity type names for the Entity drop-down, loaded from the backend
+  // (AppConfigService.fetchEntityTypeNames); null while loading.
+  List<String>? _entityTypeNames;
+  String? _entityTypeNamesError;
+  bool _entityTypeNamesRequested = false;
   String? _selectedEntityProviderRef;
   String? _selectedEntityRendererRef;
   String? _selectedFilterInjectableRef;
@@ -1701,22 +1656,56 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         ),
       );
 
+  void _loadEntityTypeNames() {
+    if (_entityTypeNamesRequested) return;
+    _entityTypeNamesRequested = true;
+    widget.service.fetchEntityTypeNames().then((names) {
+      if (mounted) setState(() => _entityTypeNames = names);
+    }, onError: (Object e) {
+      if (mounted) {
+        setState(() => _entityTypeNamesError =
+            'Entity types not loaded: ${e.toString().replaceFirst('Exception: ', '')}');
+      }
+    });
+  }
+
+  /// The Entity drop-down. Its names come from the backend; until they
+  /// arrive it is disabled and says "loading…" (or shows the error). A
+  /// stored name the backend does not list stays visible as an option.
   Widget _entityDropdown() {
+    _loadEntityTypeNames();
+    final names = _entityTypeNames;
+    if (names == null) {
+      final error = _entityTypeNamesError;
+      return testId('configEditor.entity', DropdownButtonFormField<String>(
+        value: null,
+        decoration: InputDecoration(
+          labelText: 'Entity',
+          isDense: true,
+          errorText: error,
+        ),
+        disabledHint: Text(error == null ? 'loading…' : (_selectedEntity ?? '(none)')),
+        items: const [],
+        onChanged: null,
+      ));
+    }
+    final values = [
+      ...names,
+      if (_selectedEntity != null && !names.contains(_selectedEntity)) _selectedEntity!,
+    ];
     final items = [
       const DropdownMenuItem<String>(value: null, child: Text('(none)')),
-      ..._kEntityValues
-          .map((v) => DropdownMenuItem(value: v, child: Text(v))),
+      ...values.map((v) => DropdownMenuItem(value: v, child: Text(v))),
     ];
-    return DropdownButtonFormField<String>(
-      value: _kEntityValues.contains(_selectedEntity) ? _selectedEntity : null,
+    return testId('configEditor.entity', DropdownButtonFormField<String>(
+      value: _selectedEntity,
       decoration: const InputDecoration(
         labelText: 'Entity',
-
         isDense: true,
       ),
       items: items,
       onChanged: (v) => setState(() => _selectedEntity = v),
-    );
+    ));
   }
 
   Widget _typeDropdown() {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/app_config_node.dart';
+import '../widgets/test_id.dart';
 
 /// Tree row for the AppConfigEditorView.
 ///
@@ -42,7 +43,9 @@ class AppConfigTreeRow extends StatelessWidget {
 
     final bool isCol = node.isCollection;
 
-    return InkWell(
+    // Test ID from the node's code (collections: their name, e.g.
+    // dataForms); codes repeat across forms, so it is not unique (T4.2).
+    return testId('configTree.node.${node.label}', InkWell(
       onTap: onTap,
       onDoubleTap: onDoubleTap,
       child: Container(
@@ -84,6 +87,6 @@ class AppConfigTreeRow extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
