@@ -62,6 +62,14 @@ const _kEntityValues = [
   'FOCUS_DRIVE',
   'CAMERA_LENS_NOTE',
   'CAMERA_LENS_PRICE',
+  // constructions, types, features, patents (lens model update B8)
+  'CAMERA_LENS_CONSTRUCTION',
+  'CAMERA_LENS_CONSTRUCTION_TYPE',
+  'CAMERA_LENS_FEATURE',
+  'CAMERA_LENS_CONSTRUCTION_FEATURE',
+  'PATENT',
+  'CAMERA_LENS_CONSTRUCTION_PATENT',
+  'CAMERA_LENS_MODEL_CONSTRUCTION',
 ];
 
 const _kViewNodeTypes = [
