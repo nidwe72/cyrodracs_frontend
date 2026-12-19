@@ -16,9 +16,9 @@ import 'package:flutter/widgets.dart';
 /// reload): without a key Flutter reuses the element of one button for
 /// another when a sibling appears, and the reused semantics node keeps its
 /// old ID in the browser, because Flutter (3.41) does not count a changed
-/// `identifier` as a semantics change and sends no update for it. The
-/// form's versions table showed "add" twice and no "clearFilters" (lens
-/// model update review fixes, 2026-12-17).
+/// `identifier` as a semantics change and sends no update for it. A
+/// form's child table showed "add" twice and no "clearFilters"
+/// (2026-12-17).
 Widget testId(String id, Widget child, {bool keyed = false}) => Semantics(
       key: keyed ? ValueKey('testId:$id') : null,
       identifier: id,

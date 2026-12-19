@@ -728,7 +728,7 @@ class _InjectablePromptsBuilder implements CodeAutocompletePromptsBuilder {
     // Check if it's a variable name → look up in typeContext
     final tc = typeContext;
     if (tc != null) {
-      // Direct variable lookup (e.g., "p" → "CameraProducer")
+      // Direct variable lookup (e.g., "p" → "Producer")
       final varType = tc.variables[segment];
       if (varType != null) return varType;
 
@@ -738,7 +738,7 @@ class _InjectablePromptsBuilder implements CodeAutocompletePromptsBuilder {
       if (callType != null) return callType;
     }
 
-    // Check if it's a class name directly (e.g., "CameraProducer")
+    // Check if it's a class name directly (e.g., "Producer")
     if (tc != null && tc.methods.containsKey(segment)) {
       return segment;
     }

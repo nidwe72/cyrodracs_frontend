@@ -12,8 +12,8 @@ import '../test_id.dart';
 /// `rowCount × (rowHeight + kTrinaCellBorderWidth)` (Trina draws a line
 /// under every row) and [kTrinaScrollbarThickness] (the room Trina keeps
 /// for the horizontal scrollbar). Without the last two the grid scrolled
-/// inside by 8 px + 1 px per row and cut off its last row (four lenses of
-/// lens model 911; lens model update review fixes, 2026-12-17). When `rowCount == 0` we reserve one row's worth
+/// inside by 8 px + 1 px per row and cut off its last row (a four-row
+/// table, 2026-12-17). When `rowCount == 0` we reserve one row's worth
 /// of height for the empty-state widget (TrinaGrid renders its
 /// `noRowsWidget` inside the bounded area).
 ///

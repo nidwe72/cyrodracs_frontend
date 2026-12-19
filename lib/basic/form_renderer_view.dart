@@ -2326,7 +2326,7 @@ class _GridFieldState extends State<_GridField> {
   /// Pending rows are subject to the same column-filter predicates as
   /// committed rows, evaluated client-side per columnFilters.md CF1.5.1,
   /// and reordered by the active sort per CF2.5. Dot-path column values
-  /// (e.g. `cameraLensMount.producer`) come from the G7.8 resolution
+  /// (e.g. `author.publisher`) come from the G7.8 resolution
   /// cache populated lazily on pending-row addition. The original index
   /// is preserved on each surviving row so the "remove pending" action
   /// keeps targeting the right entry — `MapEntry.key` carries it
