@@ -216,6 +216,7 @@ class AppConfigService {
   static set clientOverride(GraphQLClient? client) {
     _clientOverride = client;
     _entityTypeNames = null;
+    _expressionImports = null;
   }
 
   static GraphQLClient get _client => _clientOverride ?? _defaultClient;
@@ -223,6 +224,10 @@ class AppConfigService {
   /// The pending or finished request of [fetchEntityTypeNames]; null after
   /// a failure, so the next call asks again.
   static Future<List<String>>? _entityTypeNames;
+
+  /// The pending or finished request of [fetchExpressionImports]; null after
+  /// a failure, so the next call asks again.
+  static Future<String>? _expressionImports;
 
   // ---------------------------------------------------------------------------
   // Read
@@ -338,6 +343,34 @@ class AppConfigService {
       throw Exception('No entity type names in the answer');
     }
     return names.cast<String>();
+  }
+
+  /// The import lines every expression is compiled with (backend
+  /// `InjectableSourceBuilder`, incl. the application's model package); the
+  /// expression editor shows them above the code. Asked once per app run; a
+  /// failed request is not kept.
+  Future<String> fetchExpressionImports() {
+    final pending = _expressionImports ??= _loadExpressionImports();
+    pending.catchError((Object _) {
+      if (identical(_expressionImports, pending)) _expressionImports = null;
+      return '';
+    });
+    return pending;
+  }
+
+  static Future<String> _loadExpressionImports() async {
+    final result = await _client.query(QueryOptions(
+      document: gql('query ExpressionImports { expressionImports }'),
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) {
+      throw Exception(_errorText(result.exception!));
+    }
+    final imports = result.data?['expressionImports'] as String?;
+    if (imports == null) {
+      throw Exception('No expression imports in the answer');
+    }
+    return imports;
   }
 
   Future<List<ConfigIssueInfo>> fetchConfigIssues() async {

@@ -6,15 +6,8 @@ import 'package:re_editor/re_editor.dart';
 import 'package:re_highlight/languages/java.dart';
 import 'package:re_highlight/styles/atom-one-light.dart';
 import '../theme/app_theme.dart';
+import '../widgets/test_id.dart';
 import 'app_config_service.dart';
-
-/// The import statements that InjectableExecutor adds at compile time.
-const _kImports = '''
-import sciens.cyrodracs.expression.*;
-import sciens.cyrodracs.appconfig.*;
-import sciens.cyrodracs.camera.*;
-import java.util.*;
-import java.time.*;''';
 
 /// Maps InjectableBaseClass enum values to simple class names for the title.
 const _kBaseClassNames = {
@@ -115,9 +108,14 @@ class _ExpressionEditorDialogState extends State<ExpressionEditorDialog> {
   Timer? _debounceTimer;
   late _InjectablePromptsBuilder _promptsBuilder;
 
+  /// The import lines the backend compiles every expression with (query
+  /// `expressionImports`); shown above the code, display only.
+  late final Future<String> _imports;
+
   @override
   void initState() {
     super.initState();
+    _imports = _service.fetchExpressionImports();
     _codeController = CodeLineEditingController.fromText(widget.initialSource);
     _codeController.addListener(_onCodeChanged);
     _promptsBuilder = _InjectablePromptsBuilder(
@@ -357,14 +355,27 @@ class _ExpressionEditorDialogState extends State<ExpressionEditorDialog> {
               ),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(AppTheme.spacingSm),
-                child: Text(
-                  _kImports,
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 11,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
+                child: testId('expressionEditor.imports', FutureBuilder<String>(
+                  future: _imports,
+                  builder: (context, snapshot) {
+                    final String text;
+                    if (snapshot.hasError) {
+                      text = 'Imports not loaded: ${snapshot.error}';
+                    } else if (!snapshot.hasData) {
+                      text = 'loading imports…';
+                    } else {
+                      text = snapshot.data!;
+                    }
+                    return Text(
+                      text,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        color: Colors.grey.shade600,
+                      ),
+                    );
+                  },
+                )),
               ),
             ),
             // Footer
