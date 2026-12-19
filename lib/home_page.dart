@@ -8,15 +8,17 @@ import 'graphql_client.dart';
 /// (query `appInfo`, setting `cyrodracs.app.name` in the backend) and the
 /// tabs App and Admin.
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, required this.fallbackName});
+
+  /// Shown until the backend answers, and when it cannot be reached; the
+  /// application passes it to `runCyrodracsApp`.
+  final String fallbackName;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  /// Shown until the backend answers, and when it cannot be reached.
-  static const _fallbackName = 'cyrodracs';
   String? _appName;
 
   @override
@@ -26,7 +28,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadAppName() async {
-    String name = _fallbackName;
+    String name = widget.fallbackName;
     try {
       final result = await graphqlClient.query(QueryOptions(
         document: gql('query AppInfo { appInfo { name } }'),
@@ -44,7 +46,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final name = _appName;
     return Title(
-      title: name ?? _fallbackName,
+      title: name ?? widget.fallbackName,
       color: Theme.of(context).primaryColor,
       child: DefaultTabController(
         length: 2,

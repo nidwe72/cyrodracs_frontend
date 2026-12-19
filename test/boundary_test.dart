@@ -46,4 +46,19 @@ void main() {
             '(take names from the backend, e.g. entityTypeNames, appInfo):\n'
             '${hits.join('\n')}');
   });
+
+  test('lib/ has no main(): the library is started by an application',
+      () {
+    // repo split E5a: main.dart, web/ and start-frontend.sh live in the
+    // application (photracs_frontend), which calls runCyrodracsApp.
+    final mains = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .where((f) => RegExp(r'^\s*(Future<void>|void)\s+main\s*\(', multiLine: true)
+            .hasMatch(f.readAsStringSync()))
+        .map((f) => f.path)
+        .toList();
+    expect(mains, isEmpty, reason: 'a main() in the library: ${mains.join(', ')}');
+  });
 }

@@ -5,17 +5,26 @@ import 'home_page.dart';
 import 'theme/app_theme.dart';
 
 /// UI-test build (`--dart-define=E2E=true`): build the semantics tree from
-/// the start, so test IDs are in the page (`testing.md` T4.1).
+/// the start, so test IDs are in the page (`testing.md` T4.1). A define is
+/// read when the application is built, so it reaches this library too.
 const _e2e = bool.fromEnvironment('E2E');
 
-void main() {
+/// Starts a cyrodracs web app. An application's `main()` calls this with its
+/// own name; [fallbackName] is shown until the backend answers with the
+/// configured name (query `appInfo`), and when it cannot be reached.
+/// The backend address is the build define `BACKEND_URL` (`backend_url.dart`).
+void runCyrodracsApp({required String fallbackName}) {
   WidgetsFlutterBinding.ensureInitialized();
   if (_e2e) SemanticsBinding.instance.ensureSemantics();
-  runApp(const MyApp());
+  runApp(CyrodracsApp(fallbackName: fallbackName));
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+/// The root widget of a cyrodracs web app: theme and [HomePage].
+class CyrodracsApp extends StatelessWidget {
+  const CyrodracsApp({super.key, required this.fallbackName});
+
+  /// The application's name until the backend's name is loaded.
+  final String fallbackName;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +32,7 @@ class MyApp extends StatelessWidget {
       builder: (ctx) {
         final bs = BootstrapTheme.of(ctx);
         return MaterialApp(
-          title: 'cyrodracs',
+          title: fallbackName,
           theme: bs.toTheme(
             theme: ThemeData(
               appBarTheme: AppBarTheme(
@@ -86,7 +95,7 @@ class MyApp extends StatelessWidget {
               ),
             ),
           ),
-          home: const HomePage(),
+          home: HomePage(fallbackName: fallbackName),
         );
       },
     );

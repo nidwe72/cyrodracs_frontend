@@ -60,7 +60,7 @@ class FilterFieldShell extends StatelessWidget {
 }
 
 /// `InputDecoration` for `TextField`-based filter widgets. Defeats the
-/// global `inputDecorationTheme` (in `main.dart`) which otherwise leaks
+/// global `inputDecorationTheme` (in `cyrodracs_app.dart`) which otherwise leaks
 /// `floatingLabelBehavior: always`, vertical content padding, and
 /// outline borders into our compact filter inputs.
 InputDecoration filterFieldInputDecoration({String? hintText}) {

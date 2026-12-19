@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Centralized styling constants for Cyrodracs.
 ///
-/// Material widget styling is handled by ThemeData in main.dart.
+/// Material widget styling is handled by ThemeData in cyrodracs_app.dart.
 /// This class covers custom styling that ThemeData cannot express.
 abstract final class AppTheme {
   // -- Spacing scale --
