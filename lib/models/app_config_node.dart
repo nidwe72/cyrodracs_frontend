@@ -1,3 +1,5 @@
+import 'flat_tree.dart';
+
 enum AppConfigNodeKind { instance, collection }
 
 /// A node in the client-side AppConfig tree.
@@ -354,9 +356,12 @@ class AppConfigNode {
 
       // Parse filter — wrap in a collection-like node so the admin can add/manage it
       final filterChildren = <AppConfigNode>[];
-      if (prov['filter'] != null) {
-        final filterNode = _parseFilterNode(prov['filter'] as Map<String, dynamic>);
-        filterChildren.add(filterNode);
+      // The flat list (B3) when the backend sends it, else the nested filter
+      final filterRoots = prov['filterNodes'] != null
+          ? nestByParent(prov['filterNodes'] as List<dynamic>)
+          : [if (prov['filter'] != null) prov['filter'] as Map<String, dynamic>];
+      for (final root in filterRoots) {
+        filterChildren.add(_parseFilterNode(root));
       }
       provChildren.add(AppConfigNode(
         label: 'filter',
@@ -425,8 +430,11 @@ class AppConfigNode {
     }
 
     // --- ViewTree ---
-    final viewTreeRaw =
-        (json['viewTree'] as List<dynamic>?) ?? [];
+    // The flat list of every depth (B3) when the backend sends it, else the
+    // nested tree
+    final List<dynamic> viewTreeRaw = json['viewNodes'] != null
+        ? nestByParent(json['viewNodes'] as List<dynamic>)
+        : (json['viewTree'] as List<dynamic>?) ?? [];
     final viewNodeNodes = <AppConfigNode>[];
 
     for (final vnItem in viewTreeRaw) {

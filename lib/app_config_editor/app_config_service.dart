@@ -182,23 +182,18 @@ const _appConfigFields = r'''
     entityProviders {
       id code entityType
       filterInjectableRef
-      filter { ...FilterFields }
+      filterNodes { id parentId code type field operator value values expressionRef }
       sortFields { id code field direction }
     }
     entityRenderers { id code entityType template }
-    viewTree { ...ViewNodeFields }
+    viewNodes { id parentId code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } }
     expressions { id code type baseClass expression description }
   }
 
-  # Views and filter groups are read 5 levels deep (bug-fix plan B3):
-  # GraphQL has no recursive fragments, so the levels are written out.
-  fragment FilterFields on FilterNode {
-    id code type field operator value values expressionRef children { id code type field operator value values expressionRef children { id code type field operator value values expressionRef children { id code type field operator value values expressionRef children { id code type field operator value values expressionRef } } } }
-  }
-
-  fragment ViewNodeFields on ViewNode {
-    id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } children { id code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } } } } }
-  }
+  # Views and filter nodes come as flat lists with their parent's id
+  # (library gap B3, appConfig.md AC1): GraphQL has no recursive queries,
+  # so a nested query would stop at the levels written out. AppConfigNode
+  # builds the trees of any depth (models/flat_tree.dart).
 ''';
 
 class AppConfigService {
