@@ -58,6 +58,9 @@ Future<FakeLink> pumpForm(
   GridDeleteCallback? onGridDelete,
   Map<String, dynamic>? parentLink,
   Future<bool> Function(Map<String, dynamic>, Map<String, dynamic>)? onBeforeSave,
+  void Function(Map<String, dynamic>)? onBaselineReady,
+  Map<String, dynamic> contextBindings = const {},
+  Set<String>? touched,
 }) async {
   final link = installFakeGraphQl(handler);
   tester.view.physicalSize = const Size(1400, 2400);
@@ -80,6 +83,9 @@ Future<FakeLink> pumpForm(
           onGridDelete: onGridDelete,
           parentLink: parentLink,
           onBeforeSave: onBeforeSave,
+          onBaselineReady: onBaselineReady,
+          contextBindings: contextBindings,
+          touched: touched,
         ),
       ),
     ),

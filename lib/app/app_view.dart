@@ -774,6 +774,26 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         }
         final data = result.data!['dataFormData'] as Map<String, dynamic>;
         values = (data['values'] as Map<String, dynamic>?) ?? {};
+      } else if (form.hasEntity) {
+        // A new record starts with the entity's own defaults (FB2,
+        // `dataForms.md` DF1.1); context bindings still win in the form.
+        final result = await graphqlClient.query(QueryOptions(
+          document: gql(r'''
+            query LoadFormDefaults($dataFormCode: String!) {
+              dataFormDefaults(dataFormCode: $dataFormCode) {
+                values
+              }
+            }
+          '''),
+          variables: {'dataFormCode': form.code},
+          fetchPolicy: FetchPolicy.noCache,
+        ));
+        if (result.hasException) {
+          setState(() { _error = 'Load failed: ${result.exception}'; _loading = false; });
+          return;
+        }
+        final data = result.data!['dataFormDefaults'] as Map<String, dynamic>;
+        values = (data['values'] as Map<String, dynamic>?) ?? {};
       }
 
       // Opened from a table with a parentReference (G9): the element bound
@@ -832,6 +852,9 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
               displayValues: childDisplayValues ?? {},
               // Its own unsaved rows go with it
               children: List.of(poppedFrame.pendingChildren),
+              // A new row sends only what the user changed and its
+              // bindings (FB2, `dataForms.md` DF1.2)
+              sentKeys: {...poppedFrame.touched, ...poppedFrame.contextBindings.keys},
             ));
           }
         }
@@ -1132,6 +1155,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       onBaselineReady: (values) {
         frame.baseline ??= values;
       },
+      touched: frame.touched,
       pendingChildrenByElement: pendingByElement,
       parentLink: frame.parentLink,
       onBeforeSave: isChildOfUnsavedParent

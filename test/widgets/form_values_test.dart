@@ -318,7 +318,7 @@ void main() {
     testWidgets('a field that is not editable is locked and never sent', (tester) async {
       final link = await pumpForm(tester,
           [element('name', 'inputString'), element('serial', 'inputString', editable: false)],
-          handler: saving, initialValues: {'name': 'A', 'serial': 'S1'});
+          handler: saving, entityId: 4, initialValues: {'name': 'A', 'serial': 'S1'});
       expect(byTestId('field.testForm.serial.locked'), findsOneWidget);
       await tester.tap(find.text('Submit'));
       await tester.pumpAndSettle();

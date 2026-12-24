@@ -37,3 +37,16 @@ bool formValuesEqual(Map<String, dynamic>? a, Map<String, dynamic>? b) {
 
 /// Whether two single form values are the same (see [normalizeFormValue]).
 bool formValueEqual(Object? a, Object? b) => _equal(a, b);
+
+/// The values a form sends (FB2, `dataForms.md` DF1.2): of a stored
+/// record all of [values]; of a new record only those in [sentKeys] (the
+/// elements the user changed and the bound ones), so an untouched field
+/// keeps the entity's default on the server.
+Map<String, dynamic> valuesToSend(Map<String, dynamic> values,
+        {required bool isNew, required Set<String> sentKeys}) =>
+    isNew
+        ? {
+            for (final e in values.entries)
+              if (sentKeys.contains(e.key)) e.key: e.value,
+          }
+        : values;

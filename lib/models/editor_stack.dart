@@ -13,6 +13,10 @@ class PendingChild {
   /// Unsaved rows added in this row's own grids (bug-fix plan B6): they are
   /// saved with it, after it, with its new id as their bound value.
   final List<PendingChild> children;
+  /// The keys of [values] the save sends (FB2, `dataForms.md` DF1.2: the
+  /// fields the user changed and the bound ones); null = all. [values]
+  /// keeps every field, for the row in the table.
+  final Set<String>? sentKeys;
 
   PendingChild({
     required this.dataFormCode,
@@ -20,12 +24,15 @@ class PendingChild {
     required this.sourceElementCode,
     this.displayValues = const {},
     this.children = const [],
+    this.sentKeys,
   });
 
   Map<String, dynamic> toJson() => {
     'dataFormCode': dataFormCode,
     'sourceElementCode': sourceElementCode,
-    'values': values,
+    'values': sentKeys == null
+        ? values
+        : valuesToSend(values, isNew: true, sentKeys: sentKeys!),
     'pendingChildren': children.map((c) => c.toJson()).toList(),
   };
 }
@@ -48,6 +55,10 @@ class EditorFrame {
   /// The values the form started with (set once by the form, after
   /// defaults are filled in); "unsaved changes" compares against these.
   Map<String, dynamic>? baseline;
+  /// The elements the user changed in this frame's form (FB2): a new
+  /// record sends only these and its bindings. Kept here because the form
+  /// is rebuilt when the user comes back from a row's form.
+  final Set<String> touched = {};
   double scrollOffset = 0;
   final List<PendingChild> pendingChildren = [];
 

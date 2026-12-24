@@ -67,6 +67,12 @@ class FormRendererView extends StatefulWidget {
   /// Called once with the values the form starts with (after defaults are
   /// filled in); "unsaved changes" compares the current values with these.
   final void Function(Map<String, dynamic> values)? onBaselineReady;
+  /// The elements the user changed (FB2, `dataForms.md` DF1.2): a new
+  /// record sends only these and its context bindings, so an untouched
+  /// field keeps the entity's default. Owned by the caller (the editor
+  /// frame) so it outlives this widget when the form is rebuilt; null =
+  /// the form keeps its own.
+  final Set<String>? touched;
 
   const FormRendererView({
     super.key,
@@ -83,6 +89,7 @@ class FormRendererView extends StatefulWidget {
     this.parentLink,
     this.onRemovePending,
     this.onBaselineReady,
+    this.touched,
   });
 
   @override
@@ -148,6 +155,19 @@ class _FormRendererViewState extends State<FormRendererView> {
           if (e.isWritable) e.key: _values[e.key],
       };
 
+  /// The elements the user changed (see [FormRendererView.touched]).
+  late final Set<String> _touched = widget.touched ?? <String>{};
+
+  /// The values the check and the save send: of a stored record every
+  /// writable value; of a new record only the touched and the bound ones
+  /// (FB2, `dataForms.md` DF1.2): an untouched field keeps the entity's
+  /// default on the server.
+  Map<String, dynamic> get _valuesToSend => valuesToSend(
+        _writableValues,
+        isNew: widget.entityId == null,
+        sentKeys: {..._touched, ...widget.contextBindings.keys},
+      );
+
   /// [how]: a value changed by a button of the field itself (the year
   /// picker's grid or ▲▼) rather than by typing; null = by the element's
   /// type (picked values at once, typed ones on leaving).
@@ -155,6 +175,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     // Empty text is no value (bug-fix plan B2).
     if (value is String && value.trim().isEmpty) value = null;
     _values[key] = value;
+    _touched.add(key);
     _shown.add(key);
     final element = widget.form.elements.where((e) => e.key == key).firstOrNull;
     if (how == _ChangedBy.pick) {
@@ -180,6 +201,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       for (final e in widget.form.elements) {
         if (e.reloadOnChangeOf.contains(key) && e.isWritable) {
           _values[e.key] = null;
+          _touched.add(e.key); // emptied on screen, so saved empty too
           _displayLabels.remove(e.key);
         }
       }
@@ -241,7 +263,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     final sendParent = parent != null && (!forCheck || parent['entityId'] != null);
     return {
       'dataFormCode': widget.form.code,
-      'values': _writableValues,
+      'values': _valuesToSend,
       if (widget.entityId != null) 'entityId': widget.entityId,
       if (allPending.isNotEmpty) 'pendingChildren': allPending,
       if (sendParent) 'parent': parent,
@@ -356,10 +378,11 @@ class _FormRendererViewState extends State<FormRendererView> {
       } else if (initial != null && initial.containsKey(e.key)) {
         _values[e.key] = initial[e.key];
       } else {
+        // A new record's values come from the entity's defaults
+        // (initialValues, FB2 `dataForms.md` DF1.1); a field without one is
+        // empty: a checkbox or toggle shows unticked, a slider its minimum,
+        // a rating no star, and they stay empty until touched (DF1.2).
         _values[e.key] = switch (e.type) {
-          DataFormElementType.checkbox || DataFormElementType.toggle => false,
-          DataFormElementType.slider => e.min ?? 0.0,
-          DataFormElementType.rating => 0,
           DataFormElementType.checkboxGroup ||
           DataFormElementType.multiSelect =>
             <String>[],
@@ -1984,11 +2007,13 @@ class _SliderFieldState extends State<_SliderField> {
   }
 }
 
+/// Star rating: a tap on a star sets 1..max; a tap on the current star
+/// clears the rating (null, FB2 `dataForms.md` DF1.3).
 class _RatingField extends StatefulWidget {
   final String label;
   final int max;
   final int initialValue;
-  final void Function(int) onChanged;
+  final void Function(int?) onChanged;
 
   const _RatingField({
     required this.label,
@@ -2017,8 +2042,9 @@ class _RatingFieldState extends State<_RatingField> {
           widget.max,
           (i) => GestureDetector(
             onTap: () {
-              setState(() => _rating = i + 1);
-              widget.onChanged(i + 1);
+              final cleared = _rating == i + 1;
+              setState(() => _rating = cleared ? 0 : i + 1);
+              widget.onChanged(cleared ? null : i + 1);
             },
             child: Icon(
               i < _rating ? Icons.star : Icons.star_border,
