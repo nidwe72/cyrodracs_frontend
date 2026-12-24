@@ -41,6 +41,11 @@ void main() {
       expect(find.text('secret'), findsOneWidget);
     });
 
+    testWidgets('a decimal sent as text keeps its scale (FB7)', (tester) async {
+      await pumpForm(tester, [element('n', 'inputNumber')], initialValues: {'n': '12.50'});
+      expect(find.text('12.50'), findsOneWidget);
+    });
+
     testWidgets('select shows a value that is not an option as disabled extra entry',
         (tester) async {
       await pumpForm(tester, [element('s', 'select', options: const ['A', 'B'])],
@@ -302,6 +307,12 @@ void main() {
       expect(formValuesEqual({'a': '', 'b': 12.0, 'c': ['x']}, {'a': null, 'b': 12, 'c': ['x']}), isTrue);
       expect(formValuesEqual({'a': 'x'}, {'a': 'y'}), isFalse);
       expect(formValuesEqual({'a': <String>[]}, {}), isTrue);
+      // a decimal comes as text with its scale (FB7, dataForms.md DF2); typed, it is a number
+      expect(formValueEqual('12.50', 12.5), isTrue);
+      expect(formValueEqual(12.5, '12.50'), isTrue);
+      expect(formValueEqual('9.00', 9), isTrue);
+      expect(formValueEqual('12.50', 12.51), isFalse);
+      expect(formValueEqual('abc', 1), isFalse);
     });
 
     test('a new frame with only defaults has no unsaved changes', () {

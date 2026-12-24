@@ -1,7 +1,8 @@
 // Comparing form values (bug-fix plan B2: a reliable "unsaved changes").
 
 /// A value as the form compares it: empty text and empty lists are "no
-/// value", whole doubles equal ints (12.0 == 12).
+/// value", whole doubles equal ints (12.0 == 12); a number and a text
+/// that parses to it are equal ("12.50" == 12.5, see [formValueEqual]).
 Object? normalizeFormValue(Object? v) {
   if (v is String) return v.isEmpty ? null : v;
   if (v is List) return v.isEmpty ? null : v.map(normalizeFormValue).toList();
@@ -19,6 +20,10 @@ bool _equal(Object? a, Object? b) {
     return true;
   }
   if (na is num && nb is num) return na == nb;
+  // A decimal arrives as text with its scale ("12.50", FB7, `dataForms.md`
+  // DF2); typed into a number field it becomes a number (12.5): the same value
+  if (na is num && nb is String) return num.tryParse(nb) == na;
+  if (na is String && nb is num) return num.tryParse(na) == nb;
   if (na != null && nb != null && na.runtimeType != nb.runtimeType) {
     return na.toString() == nb.toString();
   }
