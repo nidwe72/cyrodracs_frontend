@@ -102,13 +102,14 @@ Map<int, Map<String, dynamic>> seedEvents() => {
       1: {'series': 1, 'description': 'Summer party', 'venue': 11},
     };
 
-/// The options of the plain selects (EntityOptions), by provider.
+/// The options of the plain selects, by provider (the harness puts them
+/// into the first evaluation, as the server does).
 const seedOptions = <String, List<Map<String, dynamic>>>{
   'allSeries': [
     {'id': 1, 'label': 'Summer party'},
     {'id': 2, 'label': 'Winter ball'},
   ],
-  // Only asked for when the evaluation sends no options for venue
+  // Not used while the evaluation sends venue's filtered options
   'venuesOfOrganiser': [
     {'id': 11, 'label': 'Town hall'},
     {'id': 12, 'label': 'Harbour'},

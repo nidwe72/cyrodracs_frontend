@@ -2,8 +2,10 @@
 // calls of the form renderer and the editor stack, operation names,
 // documents and variables byte for byte (WG7: the test kit waits on
 // them): LoadFormData, LoadFormDefaults, Evaluate, CheckDataForm,
-// SaveFormData, EntityOptions, EntitySelectCandidates, GridData, and since
-// WB3b the form grid's ColumnFilterMetadata and ResolveDotPathValues.
+// SaveFormData, EntitySelectCandidates, GridData, and since WB3b the form
+// grid's ColumnFilterMetadata and ResolveDotPathValues. A plain select's
+// options come with the evaluation; the old by-name EntityOptions call
+// went with WB2 (widgetLibrary.md WG5.4: no quiet fallback).
 //
 // What a call needs besides the values comes from getters, read at call
 // time: the form (it changes on "Reload form"), the context bindings, the
@@ -296,13 +298,6 @@ class EntityFormDataSource implements FormDataSource {
           detail: e.value,
         ),
     };
-  }
-
-  /// The plain list of a select (EntityOptions: its provider and renderer,
-  /// no form context).
-  Future<List<EntityOption>> options(String elementKey) {
-    final e = form.elements.firstWhere((e) => e.key == elementKey);
-    return AppConfigService().fetchEntityOptions(e.entityProviderRef ?? '', e.entityRendererRef ?? '');
   }
 
   /// The matches of a searchable select (EntitySelectCandidates, F9) for

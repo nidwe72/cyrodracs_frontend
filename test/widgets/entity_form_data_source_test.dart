@@ -32,11 +32,6 @@ void main() {
               'values': {'description': 'new'}
             }
           },
-        'EntityOptions' => {
-            'entitySelectOptions': [
-              {'id': 1, 'label': 'One'}
-            ]
-          },
         'EntitySelectCandidates' => {
             'entitySelectCandidates': {
               'totalCount': 40,
@@ -101,10 +96,9 @@ void main() {
     await expectLater(data.save({'description': 'refused'}), throwsA(isA<FormSaveRefused>()));
   });
 
-  test('options, candidates and rows', () async {
+  test('candidates and rows', () async {
     final link = installFakeGraphQl(backend);
     final data = EntityFormDataSource(form: () => form);
-    expect((await data.options('series')).single.label, 'One');
     final page = await data.candidates('series', {'description': 'd', 'seriesName': 'ro'}, search: 'Tw');
     expect(page.items, [
       {'id': 2, 'label': 'Two'}
@@ -112,8 +106,8 @@ void main() {
     expect(page.total, 40);
     final rows = await data.rows('regs', entityId: 1);
     expect(rows.items.single['id'], 7);
-    expect(link.calls.map((c) => c.operationName), ['EntityOptions', 'EntitySelectCandidates', 'GridData']);
-    expect(link.calls[1].variables['input'], {
+    expect(link.calls.map((c) => c.operationName), ['EntitySelectCandidates', 'GridData']);
+    expect(link.calls[0].variables['input'], {
       'dataFormCode': 'eventForm',
       'elementCode': 'series',
       'formState': [

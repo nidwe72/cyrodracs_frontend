@@ -127,7 +127,7 @@ void main() {
       expect(backend.saves, isEmpty);
       expect(fieldText(tester, 'eventForm', 'description'), 'Summer party');
       // The event's form is built anew: its own requests once more
-      expect(opsSince(link, before), ['ColumnFilterMetadata', 'GridData', 'Evaluate', 'CheckDataForm', 'EntityOptions']);
+      expect(opsSince(link, before), ['ColumnFilterMetadata', 'GridData', 'Evaluate', 'CheckDataForm']);
     });
 
     testWidgets('a clean row form over a changed event still asks; Discard keeps the event\'s text',
@@ -173,7 +173,7 @@ void main() {
 
       // The check runs (without the parent: it has no id), then the form
       // closes; no SaveFormData. The parent's form is built anew.
-      expect(opsSince(link, before), ['CheckDataForm', 'ColumnFilterMetadata', 'Evaluate', 'EntityOptions']);
+      expect(opsSince(link, before), ['CheckDataForm', 'ColumnFilterMetadata', 'Evaluate']);
       final check = link.calls[before].variables['input'] as Map;
       expect(check, {
         'dataFormCode': 'registrationForm',

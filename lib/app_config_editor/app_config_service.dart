@@ -571,29 +571,51 @@ class AppConfigService {
   }
 
   // ---------------------------------------------------------------------------
-  // Entity Select Options
+  // The generic list query (widgetLibrary.md WG5.2)
   // ---------------------------------------------------------------------------
 
-  Future<List<EntityOption>> fetchEntityOptions(
-      String providerCode, String rendererCode) async {
+  /// Page [page] of the list [provider] drawn by renderer code [renderer],
+  /// narrowed by [search]; the server caps [size]. A refused list (unknown
+  /// name, a renderer that does not fit) throws with the server's message.
+  Future<({List<Map<String, dynamic>> items, int totalCount, bool formFiltered})> fetchProviderList({
+    required String provider,
+    required String renderer,
+    String? search,
+    int? page,
+    int? size,
+  }) async {
     final result = await _client.query(QueryOptions(
       document: gql(r'''
-        query EntityOptions($provider: String!, $renderer: String!) {
-          entitySelectOptions(provider: $provider, renderer: $renderer) {
-            id label
-          }
+        query ProviderList($input: ProviderListInput!) {
+          providerList(input: $input) { totalCount formFiltered items { id code label } }
         }
       '''),
-      variables: {'provider': providerCode, 'renderer': rendererCode},
+      variables: {
+        'input': {
+          'provider': provider,
+          'renderer': renderer,
+          if (search != null && search.isNotEmpty) 'search': search,
+          if (page != null) 'page': page,
+          if (size != null) 'size': size,
+        },
+      },
       fetchPolicy: FetchPolicy.noCache,
     ));
-    if (result.hasException) {
-      throw Exception('Failed to fetch entity options: ${result.exception}');
-    }
-    final list = result.data!['entitySelectOptions'] as List<dynamic>;
-    return list
-        .map((e) => EntityOption.fromJson(e as Map<String, dynamic>))
-        .toList();
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    final body = result.data?['providerList'] as Map<String, dynamic>?;
+    if (body == null) throw Exception('No answer for the list $provider');
+    return (
+      items: [
+        for (final e in body['items'] as List<dynamic>)
+          {
+            if ((e as Map)['id'] != null) 'id': (e['id'] as num).toInt(),
+            if (e['code'] != null) 'code': e['code'] as String,
+            'label': e['label'] as String,
+          },
+      ],
+      totalCount: (body['totalCount'] as num).toInt(),
+      formFiltered: body['formFiltered'] as bool? ?? false,
+    );
   }
 
   /// The first matches of a searchable select (F9) and how many match in

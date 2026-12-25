@@ -28,11 +28,16 @@ class AppBackend {
   /// The entity's defaults of a new record (LoadFormDefaults), by form.
   final Map<String, Map<String, dynamic>> defaults;
 
-  /// Options of plain selects (EntityOptions), by provider.
+  /// Options of plain selects, by provider: like the server, the first
+  /// evaluation of a form gives every editable entity select its options
+  /// (since WB2 there is no by-name EntityOptions call, widgetLibrary.md
+  /// WG5.4); [evaluate]'s own options win.
   final Map<String, List<Map<String, dynamic>>> options;
 
   /// Element states of an evaluation, from its input; by default the
   /// venue options of the series in the form state (the filtered select).
+  /// The plain selects' options are added to the first evaluation
+  /// ([options]).
   Map<String, Map<String, dynamic>> Function(Map<String, dynamic> input) evaluate;
 
   /// Messages of a check, by element code; by default none.
@@ -70,6 +75,27 @@ class AppBackend {
     };
   }
 
+  /// The server's rule for the first evaluation (changedElement null):
+  /// every editable entity select of the form that is not locked gets
+  /// its options, unless [states] already has them.
+  Map<String, Map<String, dynamic>> _withPlainOptions(
+      Map<String, dynamic> input, Map<String, Map<String, dynamic>> states) {
+    if (input['changedElement'] != null) return states;
+    final result = {...states};
+    final locked = [...?(input['lockedElements'] as List?)];
+    final form = (appConfig['dataForms'] as List)
+        .cast<Map<String, dynamic>>()
+        .where((f) => f['code'] == input['dataFormCode'])
+        .firstOrNull;
+    for (final e in (form?['elements'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+      final provider = e['entityProviderRef'] as String?;
+      if (e['type'] != 'ENTITY_SELECT' || provider == null || e['editable'] != true) continue;
+      if (locked.contains(e['code']) || (result[e['code']]?.containsKey('options') ?? false)) continue;
+      result[e['code'] as String] = {'visible': true, ...?result[e['code']], 'options': options[provider] ?? const []};
+    }
+    return result;
+  }
+
   Map<String, dynamic>? call(String op, Map<String, dynamic> vars) {
     switch (op) {
       // AppConfigService.fetchTree sends an unnamed query; the fake link
@@ -101,7 +127,7 @@ class AppBackend {
         return {
           'evaluateDataForm': {
             'elements': [
-              for (final e in evaluate(input).entries) {'key': e.key, 'value': e.value},
+              for (final e in _withPlainOptions(input, evaluate(input)).entries) {'key': e.key, 'value': e.value},
             ]
           }
         };
@@ -112,8 +138,6 @@ class AppBackend {
             for (final m in check(input).entries) {'element': m.key, 'message': m.value},
           ]
         };
-      case 'EntityOptions':
-        return {'entitySelectOptions': options[vars['provider']] ?? const []};
       case 'GridData':
         final input = vars['input'] as Map;
         final rows = gridRows['${input['dataFormCode']}.${input['elementCode']}'] ?? const [];

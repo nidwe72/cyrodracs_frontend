@@ -870,9 +870,9 @@ class _FormRendererViewState extends State<FormRendererView> {
             onSaved: (_) {},
             onLabelChanged: (label) => _displayLabels[e.key] = label,
             dataFormCode: widget.form.code,
-            // Its lists through the data source (WG5.1): EntityOptions and
-            // EntitySelectCandidates as before
-            fetchOptions: () => _data.options(e.key),
+            // Its list asked by element (WG5.3): the options from the
+            // evaluation, the matches of a search through the data source
+            // (EntitySelectCandidates)
             fetchCandidates: (term) =>
                 _data.candidates(e.key, _values, search: term, entityId: widget.entityId),
             preloadedOptions: _elementState(e.key)?.options,
@@ -1041,15 +1041,14 @@ class _EntitySelectField extends StatefulWidget {
   final void Function(int?) onSaved;
   final void Function(String label)? onLabelChanged;
   final String? dataFormCode;
-  /// The plain list (the data source's EntityOptions).
-  final Future<List<EntityOption>> Function() fetchOptions;
   /// The matches of a search (the data source's EntitySelectCandidates,
   /// with the form's current values).
   final Future<ListPage> Function(String term) fetchCandidates;
   final List<EntityOption>? preloadedOptions;
   /// True while the form's first evaluation is still running: the field
-  /// waits for the (possibly filtered) options instead of loading the
-  /// unfiltered list.
+  /// waits for the (possibly filtered) options. When the evaluation brings
+  /// none (it failed), the field shows "Options could not be loaded, try again" and no options;
+  /// there is no unfiltered fallback (widgetLibrary.md WG5.4).
   final bool waitForOptions;
   /// Too many candidates to list (F9): the field searches as the user
   /// types; [currentLabel] is the text of the current value.
@@ -1067,7 +1066,6 @@ class _EntitySelectField extends StatefulWidget {
     required this.onSaved,
     this.onLabelChanged,
     this.dataFormCode,
-    required this.fetchOptions,
     required this.fetchCandidates,
     this.preloadedOptions,
     this.waitForOptions = false,
@@ -1079,6 +1077,9 @@ class _EntitySelectField extends StatefulWidget {
   @override
   State<_EntitySelectField> createState() => _EntitySelectFieldState();
 }
+
+/// The message of a select whose options did not come (WG5.4).
+const _optionsNotLoaded = 'Options could not be loaded, try again';
 
 class _EntitySelectFieldState extends State<_EntitySelectField> {
   List<EntityOption> _options = [];
@@ -1098,32 +1099,17 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
       _options = widget.preloadedOptions!;
       _loading = false;
     } else if (!widget.waitForOptions) {
-      _fetchOptions();
+      _noOptions();
     }
   }
 
-  Future<void> _fetchOptions() async {
-    if (widget.providerCode.isEmpty || widget.rendererCode.isEmpty) {
-      setState(() {
-        _loading = false;
-        _error = 'Missing provider or renderer configuration';
-      });
-      return;
-    }
-    try {
-      final options = await widget.fetchOptions();
-      if (!mounted) return;
-      setState(() {
-        _options = options;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
-    }
+  /// The evaluation is done and brought no options for this select (it
+  /// failed): an error message, no options, no unfiltered list (WG5.4).
+  void _noOptions() {
+    _loading = false;
+    _error = widget.providerCode.isEmpty || widget.rendererCode.isEmpty
+        ? 'Missing provider or renderer configuration'
+        : _optionsNotLoaded;
   }
 
   @override

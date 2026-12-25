@@ -57,7 +57,13 @@ class ListPage {
   /// `gridElement.md` G1.6.9); null when the source does not say.
   final int? unfilteredTotal;
 
-  ListPage(this.items, {int? total, this.unfilteredTotal}) : total = total ?? items.length;
+  /// The provider of a list asked by name filters by expression, which
+  /// needs a form: without one that part was left out (widgetLibrary.md
+  /// WG5.2), so the list may hold more than a form's select shows.
+  final bool formFiltered;
+
+  ListPage(this.items, {int? total, this.unfilteredTotal, this.formFiltered = false})
+      : total = total ?? items.length;
 }
 
 /// The sort of a list by one field (`columnFilters.md` CF2): what a grid

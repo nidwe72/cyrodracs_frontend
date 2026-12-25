@@ -46,11 +46,6 @@
       "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
     },
     {
-      "op": "EntityOptions",
-      "variables": "{\"provider\":\"allSeries\",\"renderer\":\"seriesCaption\"}",
-      "document": "query EntityOptions($provider: String!, $renderer: String!) {\n  __typename\n  entitySelectOptions(provider: $provider, renderer: $renderer) {\n    __typename\n    id\n    label\n  }\n}"
-    },
-    {
       "op": "CheckDataForm",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":2,\"description\":\"Summer party\",\"venue\":11},\"entityId\":1}}",
       "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
@@ -116,11 +111,6 @@
       "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
     },
     {
-      "op": "EntityOptions",
-      "variables": "{\"provider\":\"allSeries\",\"renderer\":\"seriesCaption\"}",
-      "document": "query EntityOptions($provider: String!, $renderer: String!) {\n  __typename\n  entitySelectOptions(provider: $provider, renderer: $renderer) {\n    __typename\n    id\n    label\n  }\n}"
-    },
-    {
       "op": "DeleteGridEntity",
       "variables": "{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\",\"entityId\":8}",
       "document": "mutation DeleteGridEntity($dataFormCode: String!, $elementCode: String!, $entityId: Int!) {\n  __typename\n  deleteGridEntity(dataFormCode: $dataFormCode, elementCode: $elementCode, entityId: $entityId)\n}"
@@ -171,11 +161,6 @@
       "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
     },
     {
-      "op": "EntityOptions",
-      "variables": "{\"provider\":\"allSeries\",\"renderer\":\"seriesCaption\"}",
-      "document": "query EntityOptions($provider: String!, $renderer: String!) {\n  __typename\n  entitySelectOptions(provider: $provider, renderer: $renderer) {\n    __typename\n    id\n    label\n  }\n}"
-    },
-    {
       "op": "CheckDataForm",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":1}}}",
       "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
@@ -214,11 +199,6 @@
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":null,\"changedElement\":null,\"formState\":[{\"key\":\"series\",\"value\":\"1\"}],\"lockedElements\":[]}}",
       "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
-    },
-    {
-      "op": "EntityOptions",
-      "variables": "{\"provider\":\"allSeries\",\"renderer\":\"seriesCaption\"}",
-      "document": "query EntityOptions($provider: String!, $renderer: String!) {\n  __typename\n  entitySelectOptions(provider: $provider, renderer: $renderer) {\n    __typename\n    id\n    label\n  }\n}"
     },
     {
       "op": "CheckDataForm",

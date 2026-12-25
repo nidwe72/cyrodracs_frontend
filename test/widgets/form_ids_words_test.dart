@@ -96,6 +96,19 @@ void main() {
         'Evaluate' => {
             'evaluateDataForm': {
               'elements': [
+                // the plain select's options come with the evaluation, as
+                // from the server (no by-name EntityOptions since WB2)
+                {
+                  'key': 'entitySelect',
+                  'value': {
+                    'visible': true,
+                    'options': [
+                      {'id': 3, 'label': 'Nikon'},
+                      {'id': 4, 'label': 'Canon'},
+                    ],
+                    'hasValue': false
+                  }
+                },
                 {
                   'key': 'lockedSelect',
                   'value': {'visible': true, 'label': 'Nikon', 'hasValue': false}
@@ -106,12 +119,6 @@ void main() {
         'CheckDataForm' => {
             'checkDataForm': [
               {'element': 'inputString', 'message': 'Not like this'},
-            ]
-          },
-        'EntityOptions' => {
-            'entitySelectOptions': [
-              {'id': 3, 'label': 'Nikon'},
-              {'id': 4, 'label': 'Canon'},
             ]
           },
         'GridData' => {

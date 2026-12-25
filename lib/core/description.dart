@@ -9,6 +9,7 @@
 // (WG4.2); configured elements keep theirs in entityRendererRef, so it is
 // null for them in v1.
 
+import 'list_source.dart';
 import 'models/data_form.dart';
 import 'models/data_form_element.dart';
 
@@ -80,6 +81,19 @@ class ElementDescription {
   /// else its key (the rule of [DataFormElement.bindingPath]).
   String get bindingPath =>
       (dataBinding != null && dataBinding!.isNotEmpty) ? dataBinding! : key;
+
+  /// Where the element's list comes from (widgetLibrary.md WG5.3): none
+  /// without a provider; a configured element (no [renderer] in v1, its
+  /// renderer is [entityRendererRef]) asks by element
+  /// ([ElementCandidates] of [formCode]); a coded element that names a
+  /// [renderer] asks its provider by name ([ProviderList]).
+  ListSource? listSource(String formCode) {
+    final provider = entityProviderRef;
+    if (provider == null || provider.isEmpty) return null;
+    final r = renderer;
+    if (r != null && r.isNotEmpty) return ProviderList(provider, r);
+    return ElementCandidates(formCode, key);
+  }
 
   /// May the form write this element? The rule of
   /// [DataFormElement.isWritable] (and the backend's `canWrite`).

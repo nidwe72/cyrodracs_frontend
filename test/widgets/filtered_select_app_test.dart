@@ -71,11 +71,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(venueWaits(), isFalse);
     expect(selectItems(tester, 'eventForm', 'venue'), filtered);
-    // Only the plain select loads its own options, after the evaluation;
-    // the filtered one never asks EntityOptions
+    // Both selects take their options from the evaluation (no by-name
+    // list since WB2, widgetLibrary.md WG5.4)
     expect(opsSince(link, before),
-        ['AppConfigFields', 'LoadFormData', 'ColumnFilterMetadata', 'GridData', 'Evaluate', 'CheckDataForm', 'EntityOptions']);
-    expect(link.calls.last.variables, {'provider': 'allSeries', 'renderer': 'seriesCaption'});
+        ['AppConfigFields', 'LoadFormData', 'ColumnFilterMetadata', 'GridData', 'Evaluate', 'CheckDataForm']);
+    expect(selectItems(tester, 'eventForm', 'series'), ['(none)', 'Summer party', 'Winter ball']);
     expect(evaluationsOf(link, 'eventForm', before).single.variables['input'], event1Evaluation);
   });
 
@@ -96,7 +96,7 @@ void main() {
     // The row is saved with its parent link (the event has an id), then the
     // event's form is built anew: its requests once, one evaluation
     expect(opsSince(link, before),
-        ['CheckDataForm', 'SaveFormData', 'ColumnFilterMetadata', 'GridData', 'Evaluate', 'CheckDataForm', 'EntityOptions']);
+        ['CheckDataForm', 'SaveFormData', 'ColumnFilterMetadata', 'GridData', 'Evaluate', 'CheckDataForm']);
     expect(backend.saves.single['parent'],
         {'dataFormCode': 'eventForm', 'elementCode': 'registrations', 'entityId': 1});
     expect(evaluationsOf(link, 'eventForm', before).single.variables['input'], event1Evaluation);
@@ -112,7 +112,7 @@ void main() {
     await tapId(tester, 'path.1');
 
     expect(unsavedDialogShown(), isFalse);
-    expect(opsSince(link, before), ['ColumnFilterMetadata', 'GridData', 'Evaluate', 'CheckDataForm', 'EntityOptions']);
+    expect(opsSince(link, before), ['ColumnFilterMetadata', 'GridData', 'Evaluate', 'CheckDataForm']);
     expect(evaluationsOf(link, 'eventForm', before).single.variables['input'], event1Evaluation);
     expect(selectItems(tester, 'eventForm', 'venue'), filtered);
   });

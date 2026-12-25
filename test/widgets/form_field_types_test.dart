@@ -42,15 +42,25 @@ void main() {
     await pumpForm(
       tester,
       [element('producer', 'entitySelect', provider: 'cameraProducers', renderer: 'cameraProducerName')],
+      // the options come with the evaluation (no by-name list since WB2)
       handler: (op, vars) => switch (op) {
         'Evaluate' => {
-            'evaluateDataForm': {'elements': <dynamic>[]}
+            'evaluateDataForm': {
+              'elements': [
+                {
+                  'key': 'producer',
+                  'value': {
+                    'visible': true,
+                    'options': [
+                      {'id': 3, 'label': 'Nikon'},
+                    ],
+                    'hasValue': false
+                  }
+                },
+              ]
+            }
           },
-        _ => {
-            'entitySelectOptions': [
-              {'id': '3', 'label': 'Nikon'},
-            ]
-          },
+        _ => null,
       },
     );
     expect(tester.takeException(), isNull);
