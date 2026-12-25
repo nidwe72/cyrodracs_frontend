@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 
-/// The one place the field widgets (`lib/widgets/fields/`) take their
-/// colours from (widgetLibrary.md WG9.3): from the theme, until the design
+/// The one place the field widgets (`lib/widgets/fields/`) and the action
+/// buttons (`lib/widgets/action_button.dart`) take their colours from (widgetLibrary.md WG9.3): from the theme, until the design
 /// tokens of 0.6.0 replace this helper. The files in `lib/widgets/fields/`
 /// never name a colour themselves (checked by
 /// `test/widgets/fields/field_colors_check_test.dart`).
@@ -32,6 +32,9 @@ class FieldColors {
 
   /// Text on a surface (the year grid's buttons).
   Color get onSurface => _theme.colorScheme.onSurface;
+
+  /// The confirming button of a destructive action (Delete, Discard).
+  Color get destructive => Colors.red;
 
   /// A floating surface (the year grid).
   Color get surface => _theme.colorScheme.surface;

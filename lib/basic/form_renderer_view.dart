@@ -43,6 +43,7 @@ import '../widgets/fields/time_field.dart';
 import '../widgets/fields/toggle_field.dart';
 import '../widgets/fields/year_month_field.dart';
 import '../widgets/fields/year_picker_field.dart';
+import '../widgets/action_button.dart';
 import '../widgets/test_id.dart';
 
 /// Callback for GRID add/edit actions: pushes a child editor.
@@ -164,6 +165,8 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// The values the last check was sent with ("changed since last check").
   Map<String, dynamic> _checkedValues = {};
   bool _saving = false;
+  /// The form's Save button (widgetLibrary.md WG11.1).
+  late final _saveAction = literalAction('Submit', _onSubmit, icon: 'save');
   /// One focus node per element, around the whole element (its text and
   /// its own buttons): the element is left when this node loses the focus.
   final Map<String, FocusNode> _elementFocus = {};
@@ -834,7 +837,7 @@ class _FormRendererViewState extends State<FormRendererView> {
               children: [
                 ..._buildRows(),
                 const SizedBox(height: 8),
-                testId('form.${widget.form.code}.save', ElevatedButton(onPressed: _onSubmit, child: const Text('Submit'))),
+                testId('form.${widget.form.code}.save', ActionButton(action: _saveAction)),
                 if (_submitResult != null) ...[
                   const SizedBox(height: 16),
                   const Divider(),
@@ -1884,10 +1887,9 @@ class _GridFieldState extends State<_GridField> {
             if (!hasRemove) return const SizedBox.shrink();
             final pendingIndex = ctx.row.metadata!['pendingIndex'] as int;
             return testId('grid.${widget.dataFormCode}.${widget.elementCode}.pending.$pendingIndex.remove', Center(
-              child: AppTheme.actionIcon(
-                icon: Icons.close,
-                tooltip: 'Remove',
-                onTap: () => widget.onRemovePending!(pendingIndex),
+              child: ActionButton(
+                action: literalAction('Remove', () async => widget.onRemovePending!(pendingIndex), icon: 'remove'),
+                kind: ActionButtonKind.cellIcon,
               ),
             ));
           }
@@ -2067,12 +2069,9 @@ class _GridFieldState extends State<_GridField> {
                   ],
                   const Spacer(),
                   if (widget.onAddRow != null)
-                    testId('grid.${widget.dataFormCode}.${widget.elementCode}.add', IconButton(
-                      icon: const Icon(Icons.add, size: AppTheme.iconSize),
-                      tooltip: widget.addTooltip,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: widget.onAddRow,
+                    testId('grid.${widget.dataFormCode}.${widget.elementCode}.add', ActionButton(
+                      action: literalAction(widget.addTooltip, () async => widget.onAddRow!(), icon: 'add'),
+                      kind: ActionButtonKind.icon,
                     ), keyed: true),
                   if (widget.onAddRow != null)
                     const SizedBox(width: AppTheme.spacingSm),

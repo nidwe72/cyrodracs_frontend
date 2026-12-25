@@ -19,6 +19,7 @@ import '../widgets/filters/filter_focus.dart';
 import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
+import '../widgets/action_button.dart';
 import '../widgets/test_id.dart';
 
 
@@ -884,14 +885,15 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         title: const Text('Unsaved changes'),
         content: const Text('You have unsaved changes. Discard and go back?'),
         actions: [
-          testId('dialog.cancel', TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+          // Back to the form, or back to the level chosen (WG11.1)
+          testId('dialog.cancel', ActionButton(
+            action: literalAction('Cancel', () async => Navigator.pop(ctx, false)),
+            kind: ActionButtonKind.text,
           )),
-          testId('dialog.confirm', TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Discard'),
+          testId('dialog.confirm', ActionButton(
+            action: literalAction('Discard', () async => Navigator.pop(ctx, true), icon: 'back'),
+            kind: ActionButtonKind.text,
+            destructive: true,
           )),
         ],
       ),
