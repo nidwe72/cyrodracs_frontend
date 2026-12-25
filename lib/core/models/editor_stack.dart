@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import '../description.dart';
 import '../form_controller.dart';
 import '../list_model.dart';
 import '../record_model.dart';
@@ -60,7 +61,9 @@ class EditorFrame {
   /// frame opened from a list. The server sets the parent reference.
   final Map<String, dynamic>? parentLink;
 
-  DataForm? form;
+  /// The frame's form as its description (widgetLibrary.md WG2): what
+  /// the renderer draws; replaced on "Reload form".
+  FormDescription? description;
   Map<String, dynamic>? initialValues;
   double scrollOffset = 0;
 
@@ -116,9 +119,11 @@ class EditorFrame {
     this.breadcrumbLabel,
     this.sourceElementCode,
     this.parentLink,
-    this.form,
+    FormDescription? description,
+    // Today's model instead of [description], read as one
+    DataForm? form,
     this.initialValues,
-  });
+  }) : description = description ?? (form == null ? null : FormDescription.fromDataForm(form));
 
   /// Changed values compared with [baseline], or pending children.
   bool get hasUnsavedChanges {

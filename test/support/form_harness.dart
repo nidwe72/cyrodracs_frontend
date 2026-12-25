@@ -1,4 +1,5 @@
 import 'package:cyrodracs_frontend/basic/form_renderer_view.dart';
+import 'package:cyrodracs_frontend/core/description.dart';
 import 'package:cyrodracs_frontend/models/data_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +46,9 @@ Map<String, dynamic>? emptyBackend(String op, Map<String, dynamic> vars) {
   }
 }
 
-/// Pumps a [FormRendererView] for [elements] on a fake backend.
+/// Pumps a [FormRendererView] for [elements] on a fake backend. The
+/// elements are read as today's DataForm and given to the renderer as its
+/// description (widgetLibrary.md WG12.3; phase WB4b1).
 Future<FakeLink> pumpForm(
   WidgetTester tester,
   List<Map<String, dynamic>> elements, {
@@ -75,7 +78,7 @@ Future<FakeLink> pumpForm(
     home: Scaffold(
       body: SingleChildScrollView(
         child: FormRendererView(
-          form: form,
+          form: FormDescription.fromDataForm(form),
           entityId: entityId,
           initialValues: initialValues,
           onValuesChanged: onValuesChanged,

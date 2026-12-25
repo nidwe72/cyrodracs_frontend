@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
-import '../app_config_editor/app_config_service.dart';
+import '../app_config_editor/app_config_service.dart' show ElementState, EntityOption;
+import '../core/description.dart';
 import '../core/form_controller.dart';
+import '../core/form_data_source.dart';
 import '../core/list_model.dart';
 import '../core/record_model.dart';
 import 'entity_form_data_source.dart';
-import '../models/data_form.dart';
 import '../models/data_form_element.dart';
 import '../models/editor_stack.dart';
 import '../models/form_values.dart';
@@ -56,8 +57,12 @@ typedef GridDeleteCallback = Future<String?> Function({
   required int entityId,
 });
 
+/// The form renderer (widgetLibrary.md WG2): it turns a form description
+/// (layer 2) into the library's widgets (layer 1); the data comes from
+/// the controller's data source (WG5.1), never from the server directly.
 class FormRendererView extends StatefulWidget {
-  final DataForm form;
+  /// The form's description (loading a DataForm gives it, WG12.3).
+  final FormDescription form;
   final int? entityId;
   final Map<String, dynamic>? initialValues;
   final VoidCallback? onSaved;
@@ -182,7 +187,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   };
 
   /// Values of the elements the form may write (see
-  /// [DataFormElement.isWritable]); only these are saved and reported.
+  /// [ElementDescription.isWritable]); only these are saved and reported.
   Map<String, dynamic> get _writableValues => _controller.writableValues;
 
   /// The elements the user changed (see [FormRendererView.touched]).
@@ -286,7 +291,7 @@ class _FormRendererViewState extends State<FormRendererView> {
 
   /// The focus left element [e]: check it if its value changed since the
   /// last check; show its message again (typing had hidden it).
-  void _onElementFocusChange(DataFormElement e, bool hasFocus) {
+  void _onElementFocusChange(ElementDescription e, bool hasFocus) {
     if (hasFocus) return;
     final wasTyping = _typing.remove(e.key);
     if (!formValueEqual(_values[e.key], _checkedValues[e.key])) {
@@ -297,21 +302,21 @@ class _FormRendererViewState extends State<FormRendererView> {
   }
 
   /// The message shown under [e], or null.
-  String? _messageFor(DataFormElement e) {
+  String? _messageFor(ElementDescription e) {
     if (_typing.contains(e.key)) return null;
     return _controller.shownMessage(e.key);
   }
 
   /// The form a GRID's rows open in (its dataFormRef, G9.6).
-  String? _rowForm(DataFormElement e) => e.dataFormRef;
+  String? _rowForm(ElementDescription e) => e.dataFormRef;
 
   /// The title of that form for "+" and breadcrumbs.
-  String? _rowFormTitle(DataFormElement e) => e.rowFormLabel;
+  String? _rowFormTitle(ElementDescription e) => e.rowFormLabel;
 
   /// A locked select as text (F8): the record's text from the evaluation,
   /// no option list. Empty while the evaluation runs and when there is no
   /// value; marked when the record does not exist.
-  Widget _lockedSelectText(DataFormElement e) {
+  Widget _lockedSelectText(ElementDescription e) {
     final state = _elementState(e.key);
     final missing = state?.missing ?? false;
     final text = missing ? '(record ${_values[e.key]} not found)' : (state?.label ?? '');
@@ -325,10 +330,6 @@ class _FormRendererViewState extends State<FormRendererView> {
     );
   }
 
-  /// The values for the backend (by data binding path, see
-  /// [entityFormState]).
-  Map<String, String> _buildFormState() => entityFormState(widget.form, _values);
-
   @override
   void initState() {
     super.initState();
@@ -340,7 +341,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       // A form outside the editor stack (widgetLibrary.md WG4.5): its own
       // controller on today's calls, reading this widget's parameters.
       _data = EntityFormDataSource(
-        form: () => widget.form,
+        description: () => widget.form,
         contextBindings: () => widget.contextBindings,
         parentLink: () => widget.parentLink,
         pendingRows: () => [for (final l in widget.pendingChildrenByElement.values) ...l],
@@ -507,16 +508,16 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
   }
 
-  /// May the user edit [e] now? [DataFormElement.isWritable], and for an
+  /// May the user edit [e] now? [ElementDescription.isWritable], and for an
   /// element with an editability rule the rule's result for this record
   /// (locked until the evaluation answers).
-  bool _canEdit(DataFormElement e) {
+  bool _canEdit(ElementDescription e) {
     if (!e.isWritable) return false;
     if (e.editabilityExpressionRef == null) return true;
     return _elementState(e.key)?.editable ?? false;
   }
 
-  bool _isElementVisible(DataFormElement e) {
+  bool _isElementVisible(ElementDescription e) {
     final state = _elementState(e.key);
     if (state == null) return true; // no state = visible by default
     return state.visible;
@@ -526,7 +527,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// and columns are keyed by element, so an element that appears or
   /// disappears never rebuilds the others (they keep focus and cursor).
   List<Widget> _buildRows() {
-    final groups = <List<DataFormElement>>[];
+    final groups = <List<ElementDescription>>[];
     for (final e in widget.form.elements) {
       if (groups.isEmpty || e.breakBefore) groups.add([]);
       groups.last.add(e);
@@ -537,7 +538,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     ];
   }
 
-  Widget _buildRow(String rowKey, List<DataFormElement> elements) {
+  Widget _buildRow(String rowKey, List<ElementDescription> elements) {
     return KeyedSubtree(key: ValueKey('row.$rowKey'), child: FB5Row(
       classNames: 'g-3',
       children: elements
@@ -550,19 +551,19 @@ class _FormRendererViewState extends State<FormRendererView> {
   }
 
   /// The field label; mandatory fields are marked with " *".
-  String _label(DataFormElement e) => e.mandatory ? '${e.label} *' : e.label;
+  String _label(ElementDescription e) => e.mandatory ? '${e.label} *' : e.label;
 
   /// A value model on field [e] of the record (widgetLibrary.md WG4.1):
   /// [read] turns the record's value into the widget's type; the widget's
   /// changes go to [_updateValue] (or [write]).
-  ValueModel<T> _model<T>(DataFormElement e, T Function(dynamic v) read,
+  ValueModel<T> _model<T>(ElementDescription e, T Function(dynamic v) read,
           {void Function(T v, ChangedBy? how)? write}) =>
       BoundValueModel<T>(
           read: () => read(_values[e.key]),
           write: write ?? (v, how) => _updateValue(e.key, v, how: how));
 
   /// The label of [e] as the widgets take it (with " *" when mandatory).
-  core.Text _labelText(DataFormElement e) => core.Text.literal(_label(e));
+  core.Text _labelText(ElementDescription e) => core.Text.literal(_label(e));
 
   static String? _asString(dynamic v) => v?.toString();
 
@@ -573,7 +574,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// check, VR7.1), the mandatory check of Save, and the message place
   /// under the field, which is always there (VR7.2). The structure is the
   /// same whatever the state, so a message never rebuilds the field.
-  Widget _buildField(DataFormElement e) {
+  Widget _buildField(ElementDescription e) {
     final node = _elementFocus.putIfAbsent(
         e.key, () => FocusNode(debugLabel: 'element ${e.key}', canRequestFocus: false, skipTraversal: true));
     return Focus(
@@ -598,7 +599,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     );
   }
 
-  Widget _buildFieldWidget(BuildContext context, DataFormElement e) {
+  Widget _buildFieldWidget(BuildContext context, ElementDescription e) {
     // Unknown or missing type: a visible placeholder, not a guessed field
     if (e.unknownType != null) {
       return Padding(
@@ -751,8 +752,11 @@ class _FormRendererViewState extends State<FormRendererView> {
             onSaved: (_) {},
             onLabelChanged: (label) => _displayLabels[e.key] = label,
             dataFormCode: widget.form.code,
-            entityId: widget.entityId,
-            formState: _buildFormState(),
+            // Its lists through the data source (WG5.1): EntityOptions and
+            // EntitySelectCandidates as before
+            fetchOptions: () => _data.options(e.key),
+            fetchCandidates: (term) =>
+                _data.candidates(e.key, _values, search: term, entityId: widget.entityId),
             preloadedOptions: _elementState(e.key)?.options,
             waitForOptions: !_initialEvaluationDone,
             searchable: _elementState(e.key)?.searchable ?? false,
@@ -879,8 +883,11 @@ class _EntitySelectField extends StatefulWidget {
   final void Function(int?) onSaved;
   final void Function(String label)? onLabelChanged;
   final String? dataFormCode;
-  final int? entityId;
-  final Map<String, String>? formState;
+  /// The plain list (the data source's EntityOptions).
+  final Future<List<EntityOption>> Function() fetchOptions;
+  /// The matches of a search (the data source's EntitySelectCandidates,
+  /// with the form's current values).
+  final Future<ListPage> Function(String term) fetchCandidates;
   final List<EntityOption>? preloadedOptions;
   /// True while the form's first evaluation is still running: the field
   /// waits for the (possibly filtered) options instead of loading the
@@ -902,8 +909,8 @@ class _EntitySelectField extends StatefulWidget {
     required this.onSaved,
     this.onLabelChanged,
     this.dataFormCode,
-    this.entityId,
-    this.formState,
+    required this.fetchOptions,
+    required this.fetchCandidates,
     this.preloadedOptions,
     this.waitForOptions = false,
     this.searchable = false,
@@ -916,7 +923,6 @@ class _EntitySelectField extends StatefulWidget {
 }
 
 class _EntitySelectFieldState extends State<_EntitySelectField> {
-  final _service = AppConfigService();
   List<EntityOption> _options = [];
   int? _selectedId;
   String? _selectedLabel;
@@ -947,8 +953,7 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
       return;
     }
     try {
-      final options = await _service.fetchEntityOptions(
-          widget.providerCode, widget.rendererCode);
+      final options = await widget.fetchOptions();
       if (!mounted) return;
       setState(() {
         _options = options;
@@ -1007,17 +1012,8 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
         elementCode: widget.elementCode ?? '',
         testIdBase: 'field.${widget.dataFormCode}.${widget.elementCode}',
         fetchPage: (term) async {
-          final page = await _service.fetchEntitySelectCandidates(
-            dataFormCode: widget.dataFormCode ?? '',
-            elementCode: widget.elementCode ?? '',
-            entityId: widget.entityId,
-            formState: widget.formState,
-            term: term,
-          );
-          return (
-            items: [for (final o in page.items) {'id': o.id, 'label': o.label}],
-            totalCount: page.totalCount,
-          );
+          final page = await widget.fetchCandidates(term);
+          return (items: page.items, totalCount: page.total);
         },
       );
     }

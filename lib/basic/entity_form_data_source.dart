@@ -18,6 +18,7 @@ import 'package:graphql/client.dart';
 
 import '../app_config_editor/app_config_service.dart';
 import '../core/configured_forms.dart';
+import '../core/description.dart';
 import '../core/form_data_source.dart';
 import '../graphql_client.dart';
 import '../models/data_form.dart';
@@ -45,7 +46,7 @@ class FormSaveRefused implements Exception {
 /// The form values for the backend (Evaluate, EntitySelectCandidates):
 /// by data binding path (JPA field names), as text; read-only elements
 /// and empty values are left out.
-Map<String, String> entityFormState(DataForm form, Map<String, Object?> values) {
+Map<String, String> entityFormState(FormDescription form, Map<String, Object?> values) {
   final result = <String, String>{};
   for (final e in form.elements) {
     if (!e.isWritable) continue;
@@ -129,22 +130,42 @@ class EntityFormDataSource implements FormDataSource {
     }
   }
 
+  /// The form comes as its description ([description], the renderer's
+  /// and the editor stack's way) or as today's model ([form], read as a
+  /// description); exactly one of them.
   EntityFormDataSource({
-    required DataForm Function() form,
+    FormDescription Function()? description,
+    DataForm Function()? form,
     Map<String, dynamic> Function()? contextBindings,
     Map<String, dynamic>? Function()? parentLink,
     Iterable<PendingChild> Function()? pendingRows,
-  })  : _form = form,
+  })  : assert((description == null) != (form == null), 'a description or a form'),
+        _description = description,
+        _dataForm = form,
         _contextBindings = contextBindings ?? (() => const {}),
         _parentLink = parentLink ?? (() => null),
         _pendingRows = pendingRows ?? (() => const []);
 
-  final DataForm Function() _form;
+  final FormDescription Function()? _description;
+  final DataForm Function()? _dataForm;
   final Map<String, dynamic> Function() _contextBindings;
   final Map<String, dynamic>? Function() _parentLink;
   final Iterable<PendingChild> Function() _pendingRows;
 
-  DataForm get form => _form();
+  DataForm? _lastDataForm;
+  FormDescription? _lastDescribed;
+
+  /// The form the calls are made for, read at call time.
+  FormDescription get form {
+    final described = _description;
+    if (described != null) return described();
+    final dataForm = _dataForm!();
+    if (!identical(dataForm, _lastDataForm)) {
+      _lastDataForm = dataForm;
+      _lastDescribed = FormDescription.fromDataForm(dataForm);
+    }
+    return _lastDescribed!;
+  }
 
   /// Selects shown locked for a reason only the form knows: bound to the
   /// parent row. The backend adds selects that are not editable by

@@ -8,8 +8,6 @@ import '../basic/entity_form_data_source.dart';
 import '../basic/form_renderer_view.dart';
 import '../core/form_controller.dart';
 import '../models/app_config_node.dart';
-import '../models/data_form.dart';
-import '../models/data_form_element.dart';
 import '../models/column_filter_meta.dart';
 import '../models/editor_stack.dart';
 import '../theme/app_theme.dart';
@@ -22,68 +20,6 @@ import '../widgets/grid/trina_grid_theme.dart';
 import '../widgets/action_button.dart';
 import '../widgets/test_id.dart';
 
-
-DataForm? _buildDataFormByCode(AppConfigNode root, String dataFormCode) {
-  for (final child in root.children) {
-    if (child.isCollection && child.label == 'dataForms') {
-      for (final formNode in child.children) {
-        if (formNode.label == dataFormCode) {
-          final elements = <DataFormElement>[];
-          for (final c in formNode.children) {
-            if (c.isCollection && c.label == 'elements') {
-              for (final elem in c.children) {
-                final raw = elem.typeValue;
-                final resolved = DataFormElement.resolveType(raw);
-                // Parse GridTableColumns from children
-                final tableColumns = <GridTableColumn>[];
-                for (final elemChild in elem.children) {
-                  if (elemChild.isCollection && elemChild.label == 'tableColumns') {
-                    for (final colNode in elemChild.children) {
-                      tableColumns.add(GridTableColumn(
-                        key: colNode.dataBinding ?? colNode.label,
-                        header: colNode.viewNodeLabel ?? colNode.label,
-                        entityRendererRef: colNode.entityRendererRef,
-                      ));
-                    }
-                  }
-                }
-                elements.add(DataFormElement(
-                  key: elem.label,
-                  label: elem.label,
-                  type: resolved.type,
-                  unknownType: resolved.unknownType,
-                  dataBinding: elem.dataBinding,
-                  dataBindingNodeId: elem.dataBindingNodeId,
-                  entityProviderRef: elem.entityProviderRef,
-                  entityRendererRef: elem.entityRendererRef,
-                  tableColumns: tableColumns,
-                  reloadOnChangeOf: elem.reloadOnChangeOf,
-                  mandatory: elem.mandatory,
-                  editable: elem.editable,
-                  editabilityExpressionRef: elem.editabilityExpressionRef,
-                  bindingProblem: elem.bindingProblem,
-                  options: elem.options,
-                  parentReference: elem.parentReference,
-                  dataFormRef: elem.dataFormRef,
-                  allowAdd: elem.allowAdd,
-                  rowFormLabel: elem.dataFormRef == null ? null
-                      : (child.children.where((f) => f.label == elem.dataFormRef)
-                              .map((f) => f.formLabel).firstOrNull ?? elem.dataFormRef),
-                ));
-              }
-            }
-          }
-          return DataForm(
-            code: formNode.label,
-            entityValue: formNode.entityValue,
-            elements: elements,
-          );
-        }
-      }
-    }
-  }
-  return null;
-}
 
 /// A resolved ViewNode from the AppConfig tree used for navigation.
 class _ViewDef {
@@ -328,14 +264,15 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
   /// typed so far are kept.
   Future<void> _reloadForms() async {
     try {
-      final root = await _service.fetchTree();
-      if (!mounted || root == null) return;
+      // The forms as descriptions, loaded by the data source (WG2, WG5.1)
+      final forms = await EntityFormDataSource.loadForms();
+      if (!mounted || forms == null) return;
       setState(() {
         for (final frame in _editorStack.frames) {
-          frame.form = _buildDataFormByCode(root, frame.dataFormCode) ?? frame.form;
+          frame.description = forms.form(frame.dataFormCode) ?? frame.description;
         }
-        _configVersion = root.configVersion;
-        _formsVersion = root.configVersion;
+        _configVersion = forms.configVersion;
+        _formsVersion = forms.configVersion;
         _formGeneration++;
       });
     } catch (e) {
@@ -747,25 +684,27 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       _error = null;
     });
     try {
-      final root = await _service.fetchTree();
-      if (root == null) {
+      // The form as its description, loaded by the data source
+      // (widgetLibrary.md WG2, WG5.1)
+      final forms = await EntityFormDataSource.loadForms();
+      if (forms == null) {
         setState(() { _error = 'AppConfig not loaded'; _loading = false; });
         return;
       }
-      final form = _buildDataFormByCode(root, dataFormCode);
+      final form = forms.form(dataFormCode);
       if (form == null) {
         setState(() { _error = 'DataForm "$dataFormCode" not found'; _loading = false; });
         return;
       }
-      if (_editorStack.isEmpty) _formsVersion = root.configVersion;
-      _configVersion = root.configVersion;
+      if (_editorStack.isEmpty) _formsVersion = forms.configVersion;
+      _configVersion = forms.configVersion;
 
       // The frame's data source (widgetLibrary.md WG5.1) reads the frame
       // when it calls: its form changes on "Reload form". It loads before
       // the frame exists.
       EditorFrame? opened;
       final data = EntityFormDataSource(
-        form: () => opened?.form ?? form,
+        description: () => opened?.description ?? form,
         contextBindings: () => opened?.contextBindings ?? const {},
         parentLink: () => opened?.parentLink,
         pendingRows: () => opened?.pendingChildren ?? const [],
@@ -806,7 +745,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         breadcrumbLabel: label,
         sourceElementCode: sourceElementCode,
         parentLink: parentLink,
-        form: form,
+        description: form,
         initialValues: values,
       );
       // The frame owns the form's controller (WG4.5): the form's state
@@ -1122,7 +1061,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
 
   Widget _buildEditorView() {
     final frame = _editorStack.current!;
-    if (frame.form == null) {
+    if (frame.description == null) {
       return const Center(child: Text('Form not loaded'));
     }
 
@@ -1140,7 +1079,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
 
     return FormRendererView(
       key: ValueKey('edit-${frame.dataFormCode}-${frame.entityId ?? 'new'}-${_editorStack.depth}-$_formGeneration'),
-      form: frame.form!,
+      form: frame.description!,
       entityId: frame.entityId,
       initialValues: frame.formState ?? frame.initialValues,
       contextBindings: frame.contextBindings,
@@ -1180,25 +1119,10 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         required String dataFormCode,
         required String elementCode,
         required int entityId,
-      }) async {
-        try {
-          final result = await graphqlClient.mutate(MutationOptions(
-            document: gql(r'''
-              mutation DeleteGridEntity($dataFormCode: String!, $elementCode: String!, $entityId: Int!) {
-                deleteGridEntity(dataFormCode: $dataFormCode, elementCode: $elementCode, entityId: $entityId)
-              }
-            '''),
-            variables: {'dataFormCode': dataFormCode, 'elementCode': elementCode, 'entityId': entityId},
-          ));
-          if (!result.hasException) return null;
-          final errors = result.exception!.graphqlErrors;
-          return errors.isNotEmpty
-              ? errors.map((e) => e.message).join('\n')
-              : result.exception.toString();
-        } catch (e) {
-          return e.toString();
-        }
-      },
+      }) =>
+          // Sent by the data source (WG5.1)
+          EntityFormDataSource.deleteGridRow(
+              dataFormCode: dataFormCode, elementCode: elementCode, entityId: entityId),
       onRemovePending: (String elementCode, int index) {
         setState(() {
           final matching = frame.pendingChildren
