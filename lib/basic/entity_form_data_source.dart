@@ -2,7 +2,8 @@
 // calls of the form renderer and the editor stack, operation names,
 // documents and variables byte for byte (WG7: the test kit waits on
 // them): LoadFormData, LoadFormDefaults, Evaluate, CheckDataForm,
-// SaveFormData, EntityOptions, EntitySelectCandidates, GridData.
+// SaveFormData, EntityOptions, EntitySelectCandidates, GridData, and since
+// WB3b the form grid's ColumnFilterMetadata and ResolveDotPathValues.
 //
 // What a call needs besides the values comes from getters, read at call
 // time: the form (it changes on "Reload form"), the context bindings, the
@@ -14,6 +15,7 @@ import '../app_config_editor/app_config_service.dart';
 import '../core/form_data_source.dart';
 import '../graphql_client.dart';
 import '../models/data_form.dart';
+import '../models/column_filter_meta.dart';
 import '../models/data_form_element.dart';
 import '../models/editor_stack.dart';
 
@@ -48,8 +50,8 @@ Map<String, String> entityFormState(DataForm form, Map<String, Object?> values) 
   return result;
 }
 
-/// The GridData query of a form table (`gridElement.md` G1.6.4: no
-/// `size`, all rows); shared by the table widget and [EntityFormDataSource.rows].
+/// The GridData query of a form table (`gridElement.md` G1.6.4: without
+/// [size] all rows); sent by [EntityFormDataSource.rows].
 Future<QueryResult> fetchGridData({
   required String dataFormCode,
   required String elementCode,
@@ -57,6 +59,8 @@ Future<QueryResult> fetchGridData({
   required List<Map<String, String>> formStateEntries,
   List<Map<String, String>>? userSort,
   Map<String, dynamic>? userFilter,
+  int page = 0,
+  int? size,
 }) =>
     graphqlClient.query(QueryOptions(
       document: gql(r'''
@@ -74,6 +78,8 @@ Future<QueryResult> fetchGridData({
           'formState': formStateEntries,
           if (userSort != null) 'userSort': userSort,
           if (userFilter != null) 'userFilter': userFilter,
+          if (size != null) 'page': page,
+          if (size != null) 'size': size,
         },
       },
       fetchPolicy: FetchPolicy.noCache,
@@ -251,19 +257,99 @@ class EntityFormDataSource implements FormDataSource {
         total: result.totalCount);
   }
 
-  /// The rows of table [elementKey] (GridData) without form values, sort
-  /// or filter; the table widget sends those through [fetchGridData].
+  /// The rows of table [elementKey] (GridData; widgetLibrary.md WG4.1,
+  /// WG5.1). The form state is [values] by element key as text, empty
+  /// values left out (not by binding path as for [evaluate]); the sort and
+  /// the filter tree go as `userSort` and `userFilter`; without
+  /// [pageSize] all rows (`gridElement.md` G1.6.4). The answer's
+  /// `baselineTotal` is [ListPage.unfilteredTotal] (G1.6.9).
   @override
-  Future<ListPage> rows(String elementKey, {Object? entityId}) async {
+  Future<ListPage> rows(String elementKey,
+      {Object? entityId,
+      Map<String, Object?> values = const {},
+      ListSort? sort,
+      Map<String, Object?>? filter,
+      int page = 0,
+      int? pageSize}) async {
+    final formStateEntries = <Map<String, String>>[
+      for (final e in values.entries)
+        if (e.value != null) {'key': e.key, 'value': e.value.toString()},
+    ];
     final result = await fetchGridData(
       dataFormCode: form.code ?? '',
       elementCode: elementKey,
       entityId: entityId as int?,
-      formStateEntries: const [],
+      formStateEntries: formStateEntries,
+      userSort: sort == null
+          ? null
+          : [
+              {'field': sort.field, 'direction': sort.ascending ? 'ASC' : 'DESC'}
+            ],
+      userFilter: filter == null ? null : Map<String, dynamic>.of(filter),
+      page: page,
+      size: pageSize,
     );
     if (result.hasException) throw result.exception!;
     final data = result.data!['gridData'] as Map<String, dynamic>;
     final items = (data['items'] as List<dynamic>).cast<Map<String, dynamic>>();
-    return ListPage(items, total: (data['totalCount'] as num?)?.toInt());
+    return ListPage(items,
+        total: (data['totalCount'] as num?)?.toInt(),
+        unfilteredTotal: (data['baselineTotal'] as num?)?.toInt());
+  }
+
+  /// The column filters of table [elementKey] (ColumnFilterMetadata,
+  /// `columnFilters.md` CF1). Throws when the call fails.
+  @override
+  Future<List<ColumnFilterMeta>> columnFilters(String elementKey) async {
+    final result = await graphqlClient.query(QueryOptions(
+      document: gql(r'''
+          query ColumnFilterMetadata($scope: ColumnFilterScopeInput!) {
+            columnFilterMetadata(scope: $scope) {
+              columnKey filterType entityRendererRef enumValues restrictByVisibleRows
+            }
+          }
+        '''),
+      variables: {
+        'scope': {
+          'dataFormCode': form.code ?? '',
+          'elementCode': elementKey,
+        },
+      },
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw result.exception!;
+    final list = (result.data!['columnFilterMetadata'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    return [for (final m in list) ColumnFilterMeta.fromJson(m)];
+  }
+
+  /// The dotted columns of pending rows of table [elementKey]
+  /// (ResolveDotPathValues, `gridElement.md` G7.8). Throws when the call
+  /// fails.
+  @override
+  Future<List<Map<String, Object?>>> resolvePendingPaths(String elementKey,
+      {required List<Map<String, Object?>> directValues,
+      required List<Map<String, Object?>> pathColumns}) async {
+    final result = await graphqlClient.query(QueryOptions(
+      document: gql(r'''
+          query ResolveDotPathValues($input: ResolveDotPathValuesInput!) {
+            resolveDotPathValues(input: $input) {
+              pendingRowIndex columnKey leafId displayValue
+            }
+          }
+        '''),
+      variables: {
+        'input': {
+          'dataFormCode': form.code ?? '',
+          'elementCode': elementKey,
+          'directValues': directValues,
+          'dotPathColumns': pathColumns,
+        },
+      },
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw result.exception!;
+    return (result.data!['resolveDotPathValues'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
   }
 }

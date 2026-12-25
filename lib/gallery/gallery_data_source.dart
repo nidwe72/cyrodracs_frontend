@@ -1,4 +1,5 @@
 import '../core/form_data_source.dart';
+import '../core/models/column_filter_meta.dart';
 
 /// The gallery's data source (widgetLibrary.md WG10.3): sample records in
 /// memory, no backend. The candidates are searched by their label; a check
@@ -47,5 +48,21 @@ class GalleryDataSource implements FormDataSource {
   }
 
   @override
-  Future<ListPage> rows(String elementKey, {Object? entityId}) async => ListPage(const []);
+  Future<ListPage> rows(String elementKey,
+          {Object? entityId,
+          Map<String, Object?> values = const {},
+          ListSort? sort,
+          Map<String, Object?>? filter,
+          int page = 0,
+          int? pageSize}) async =>
+      ListPage(const []);
+
+  @override
+  Future<List<ColumnFilterMeta>> columnFilters(String elementKey) async => const [];
+
+  @override
+  Future<List<Map<String, Object?>>> resolvePendingPaths(String elementKey,
+          {required List<Map<String, Object?>> directValues,
+          required List<Map<String, Object?>> pathColumns}) async =>
+      const [];
 }

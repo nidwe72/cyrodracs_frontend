@@ -4,6 +4,11 @@
 // Implementations: EntityFormDataSource in the binding
 // (lib/basic/entity_form_data_source.dart: app forms, today's GraphQL calls
 // byte for byte, phase WB4a); ConfigNodeDataSource (config forms) later.
+// Since WB3b the form grid (lib/widgets/grid/form_grid.dart) fills its
+// stored rows through [FormDataSource.rows] (values, sort, filter, page)
+// and reads its column filters and the paths of pending rows here too.
+
+import 'models/column_filter_meta.dart';
 
 /// The evaluation answer for one element (`expressions.md` E3.5): what
 /// today's ElementState carries; [json] keeps the whole answer (options,
@@ -48,7 +53,19 @@ class ListPage {
   /// All matches over all pages.
   final int total;
 
-  ListPage(this.items, {int? total}) : total = total ?? items.length;
+  /// All rows without the user's filter (a grid's "(N of M)" badge,
+  /// `gridElement.md` G1.6.9); null when the source does not say.
+  final int? unfilteredTotal;
+
+  ListPage(this.items, {int? total, this.unfilteredTotal}) : total = total ?? items.length;
+}
+
+/// The sort of a list by one field (`columnFilters.md` CF2): what a grid
+/// header's sort glyph says.
+class ListSort {
+  final String field;
+  final bool ascending;
+  const ListSort(this.field, {this.ascending = true});
 }
 
 abstract interface class FormDataSource {
@@ -71,6 +88,30 @@ abstract interface class FormDataSource {
   Future<ListPage> candidates(String elementKey, Map<String, Object?> values,
       {String search = '', int page = 0});
 
-  /// Rows of grid [elementKey] of record [entityId].
-  Future<ListPage> rows(String elementKey, {Object? entityId});
+  /// Rows of grid [elementKey] of record [entityId] (widgetLibrary.md
+  /// WG4.1: they fill the grid's list model). [values] are the form's
+  /// values (context bindings and the parent's fields the grid's filter
+  /// may name), [sort] the user's sort, [filter] the user's column
+  /// filters as a filter tree (`columnFilters.md` CF1: `AND_GROUP` of
+  /// `COMPARISON`s), [page] and [pageSize] a page; no [pageSize] = all
+  /// rows (`gridElement.md` G1.6.4).
+  Future<ListPage> rows(String elementKey,
+      {Object? entityId,
+      Map<String, Object?> values = const {},
+      ListSort? sort,
+      Map<String, Object?>? filter,
+      int page = 0,
+      int? pageSize});
+
+  /// The column filters of grid [elementKey] (`columnFilters.md` CF1):
+  /// which columns can be filtered and how.
+  Future<List<ColumnFilterMeta>> columnFilters(String elementKey);
+
+  /// The values of the dotted columns of pending rows (`gridElement.md`
+  /// G7.8): for each [directValues] entry (`pendingRowIndex`, `fieldName`,
+  /// `id`) and each of [pathColumns] (`columnKey`, `rendererRef`) the
+  /// answer `pendingRowIndex`, `columnKey`, `leafId`, `displayValue`.
+  Future<List<Map<String, Object?>>> resolvePendingPaths(String elementKey,
+      {required List<Map<String, Object?>> directValues,
+      required List<Map<String, Object?>> pathColumns});
 }
