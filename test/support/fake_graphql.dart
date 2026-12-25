@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:cyrodracs_frontend/app_config_editor/app_config_service.dart';
 import 'package:cyrodracs_frontend/graphql_client.dart' as gc;
 import 'package:graphql/client.dart';
+// The printer of the client's own GraphQL parser (a dependency of graphql)
+// ignore: depend_on_referenced_packages
+import 'package:gql/language.dart' show printNode;
 
 /// Answers a GraphQL operation in a widget test: returns the `data` map
 /// for the operation, or null for "no data".
@@ -13,7 +16,9 @@ typedef FakeHandler = Map<String, dynamic>? Function(
 class FakeCall {
   final String operationName;
   final Map<String, dynamic> variables;
-  FakeCall(this.operationName, this.variables);
+  /// The document as the client sends it (printed from its parsed form).
+  final String? document;
+  FakeCall(this.operationName, this.variables, {this.document});
   @override
   String toString() => '$operationName $variables';
 }
@@ -30,7 +35,8 @@ class FakeLink extends Link {
   @override
   Stream<Response> request(Request request, [NextLink? forward]) {
     final name = request.operation.operationName ?? _nameOf(request);
-    calls.add(FakeCall(name, Map<String, dynamic>.from(request.variables)));
+    calls.add(FakeCall(name, Map<String, dynamic>.from(request.variables),
+        document: printNode(request.operation.document)));
     final data = handler(name, request.variables);
     final response = Response(data: data, response: {'data': data});
     final wait = delay?.call(name, request.variables);

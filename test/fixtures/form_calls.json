@@ -1,0 +1,281 @@
+{
+  "app": [
+    {
+      "op": "AppConfigFields",
+      "variables": "{}",
+      "document": "query {\n  __typename\n  appConfig {\n    __typename\n    ...AppConfigFields\n  }\n}\n\nfragment AppConfigFields on AppConfig {\n  __typename\n  id\n  code\n  version\n  dataForms {\n    __typename\n    id\n    code\n    entity\n    label\n    elements {\n      __typename\n      id\n      code\n      type\n      dataBinding\n      entityProviderRef\n      entityRendererRef\n      mandatory\n      editable\n      bindingProblem\n      options\n      parentReference\n      dataFormRef\n      allowAdd\n      reloadOnChangeOf\n      visibilityRule {\n        __typename\n        expressionRef\n      }\n      editabilityRule {\n        __typename\n        expressionRef\n      }\n      validityRule {\n        __typename\n        expressionRef\n      }\n      tableColumns {\n        __typename\n        id\n        code\n        key\n        header\n        entityRendererRef\n        restrictByVisibleRows\n      }\n      contextBindings {\n        __typename\n        id\n        code\n        target\n        source\n      }\n    }\n  }\n  entityProviders {\n    __typename\n    id\n    code\n    entityType\n    filterInjectableRef\n    filterNodes {\n      __typename\n      id\n      parentId\n      code\n      type\n      field\n      operator\n      value\n      values\n      expressionRef\n    }\n    sortFields {\n      __typename\n      id\n      code\n      field\n      direction\n    }\n  }\n  entityRenderers {\n    __typename\n    id\n    code\n    entityType\n    template\n  }\n  viewNodes {\n    __typename\n    id\n    parentId\n    code\n    type\n    label\n    entityProviderRef\n    dataFormRef\n    allowAdd\n    content\n    tableColumns {\n      __typename\n      id\n      code\n      key\n      header\n      entityRendererRef\n      restrictByVisibleRows\n    }\n  }\n  expressions {\n    __typename\n    id\n    code\n    type\n    baseClass\n    expression\n    description\n  }\n}"
+    },
+    {
+      "op": "ColumnFilterMetadata",
+      "variables": "{\"scope\":{\"viewNodeCode\":\"events\"}}",
+      "document": "query ColumnFilterMetadata($scope: ColumnFilterScopeInput!) {\n  __typename\n  columnFilterMetadata(scope: $scope) {\n    __typename\n    columnKey\n    filterType\n    entityRendererRef\n    enumValues\n    restrictByVisibleRows\n  }\n}"
+    },
+    {
+      "op": "ViewData",
+      "variables": "{\"viewNodeCode\":\"events\",\"page\":0,\"size\":10,\"userFilter\":null,\"userSort\":null}",
+      "document": "query ViewData($viewNodeCode: String!, $page: Int, $size: Int, $userFilter: FilterNodeInput, $userSort: [SortFieldInput!]) {\n  __typename\n  viewData(viewNodeCode: $viewNodeCode, page: $page, size: $size, userFilter: $userFilter, userSort: $userSort) {\n    __typename\n    items\n    totalCount\n    page\n    pageSize\n    totalPages\n  }\n}"
+    },
+    {
+      "op": "AppConfigFields",
+      "variables": "{}",
+      "document": "query {\n  __typename\n  appConfig {\n    __typename\n    ...AppConfigFields\n  }\n}\n\nfragment AppConfigFields on AppConfig {\n  __typename\n  id\n  code\n  version\n  dataForms {\n    __typename\n    id\n    code\n    entity\n    label\n    elements {\n      __typename\n      id\n      code\n      type\n      dataBinding\n      entityProviderRef\n      entityRendererRef\n      mandatory\n      editable\n      bindingProblem\n      options\n      parentReference\n      dataFormRef\n      allowAdd\n      reloadOnChangeOf\n      visibilityRule {\n        __typename\n        expressionRef\n      }\n      editabilityRule {\n        __typename\n        expressionRef\n      }\n      validityRule {\n        __typename\n        expressionRef\n      }\n      tableColumns {\n        __typename\n        id\n        code\n        key\n        header\n        entityRendererRef\n        restrictByVisibleRows\n      }\n      contextBindings {\n        __typename\n        id\n        code\n        target\n        source\n      }\n    }\n  }\n  entityProviders {\n    __typename\n    id\n    code\n    entityType\n    filterInjectableRef\n    filterNodes {\n      __typename\n      id\n      parentId\n      code\n      type\n      field\n      operator\n      value\n      values\n      expressionRef\n    }\n    sortFields {\n      __typename\n      id\n      code\n      field\n      direction\n    }\n  }\n  entityRenderers {\n    __typename\n    id\n    code\n    entityType\n    template\n  }\n  viewNodes {\n    __typename\n    id\n    parentId\n    code\n    type\n    label\n    entityProviderRef\n    dataFormRef\n    allowAdd\n    content\n    tableColumns {\n      __typename\n      id\n      code\n      key\n      header\n      entityRendererRef\n      restrictByVisibleRows\n    }\n  }\n  expressions {\n    __typename\n    id\n    code\n    type\n    baseClass\n    expression\n    description\n  }\n}"
+    },
+    {
+      "op": "LoadFormData",
+      "variables": "{\"dataFormCode\":\"eventForm\",\"entityId\":1}",
+      "document": "query LoadFormData($dataFormCode: String!, $entityId: Int!) {\n  __typename\n  dataFormData(dataFormCode: $dataFormCode, entityId: $entityId) {\n    __typename\n    values\n  }\n}"
+    },
+    {
+      "op": "ColumnFilterMetadata",
+      "variables": "{\"scope\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\"}}",
+      "document": "query ColumnFilterMetadata($scope: ColumnFilterScopeInput!) {\n  __typename\n  columnFilterMetadata(scope: $scope) {\n    __typename\n    columnKey\n    filterType\n    entityRendererRef\n    enumValues\n    restrictByVisibleRows\n  }\n}"
+    },
+    {
+      "op": "GridData",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\",\"entityId\":1,\"formState\":[{\"key\":\"series\",\"value\":\"1\"},{\"key\":\"description\",\"value\":\"Summer party\"},{\"key\":\"venue\",\"value\":\"11\"}]}}",
+      "document": "query GridData($input: GridDataInput!) {\n  __typename\n  gridData(input: $input) {\n    __typename\n    items\n    totalCount\n    baselineTotal\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":1,\"changedElement\":null,\"formState\":[{\"key\":\"series\",\"value\":\"1\"},{\"key\":\"description\",\"value\":\"Summer party\"},{\"key\":\"venue\",\"value\":\"11\"}],\"lockedElements\":[]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":1,\"description\":\"Summer party\",\"venue\":11},\"entityId\":1}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "EntityOptions",
+      "variables": "{\"provider\":\"allSeries\",\"renderer\":\"seriesCaption\"}",
+      "document": "query EntityOptions($provider: String!, $renderer: String!) {\n  __typename\n  entitySelectOptions(provider: $provider, renderer: $renderer) {\n    __typename\n    id\n    label\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":2,\"description\":\"Summer party\",\"venue\":11},\"entityId\":1}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":1,\"changedElement\":\"series\",\"formState\":[{\"key\":\"series\",\"value\":\"2\"},{\"key\":\"description\",\"value\":\"Summer party\"}],\"lockedElements\":[]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":2,\"description\":\"bad\",\"venue\":null},\"entityId\":1}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "AppConfigFields",
+      "variables": "{}",
+      "document": "query {\n  __typename\n  appConfig {\n    __typename\n    ...AppConfigFields\n  }\n}\n\nfragment AppConfigFields on AppConfig {\n  __typename\n  id\n  code\n  version\n  dataForms {\n    __typename\n    id\n    code\n    entity\n    label\n    elements {\n      __typename\n      id\n      code\n      type\n      dataBinding\n      entityProviderRef\n      entityRendererRef\n      mandatory\n      editable\n      bindingProblem\n      options\n      parentReference\n      dataFormRef\n      allowAdd\n      reloadOnChangeOf\n      visibilityRule {\n        __typename\n        expressionRef\n      }\n      editabilityRule {\n        __typename\n        expressionRef\n      }\n      validityRule {\n        __typename\n        expressionRef\n      }\n      tableColumns {\n        __typename\n        id\n        code\n        key\n        header\n        entityRendererRef\n        restrictByVisibleRows\n      }\n      contextBindings {\n        __typename\n        id\n        code\n        target\n        source\n      }\n    }\n  }\n  entityProviders {\n    __typename\n    id\n    code\n    entityType\n    filterInjectableRef\n    filterNodes {\n      __typename\n      id\n      parentId\n      code\n      type\n      field\n      operator\n      value\n      values\n      expressionRef\n    }\n    sortFields {\n      __typename\n      id\n      code\n      field\n      direction\n    }\n  }\n  entityRenderers {\n    __typename\n    id\n    code\n    entityType\n    template\n  }\n  viewNodes {\n    __typename\n    id\n    parentId\n    code\n    type\n    label\n    entityProviderRef\n    dataFormRef\n    allowAdd\n    content\n    tableColumns {\n      __typename\n      id\n      code\n      key\n      header\n      entityRendererRef\n      restrictByVisibleRows\n    }\n  }\n  expressions {\n    __typename\n    id\n    code\n    type\n    baseClass\n    expression\n    description\n  }\n}"
+    },
+    {
+      "op": "LoadFormData",
+      "variables": "{\"dataFormCode\":\"registrationForm\",\"entityId\":7}",
+      "document": "query LoadFormData($dataFormCode: String!, $entityId: Int!) {\n  __typename\n  dataFormData(dataFormCode: $dataFormCode, entityId: $entityId) {\n    __typename\n    values\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"registrationForm\",\"entityId\":7,\"changedElement\":null,\"formState\":[{\"key\":\"event\",\"value\":\"1\"},{\"key\":\"comment\",\"value\":\"early\"},{\"key\":\"paid\",\"value\":\"true\"}],\"lockedElements\":[\"event\"]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"registrationForm\",\"values\":{\"event\":1,\"comment\":\"early\",\"paid\":true},\"entityId\":7,\"parent\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\",\"entityId\":1}}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"registrationForm\",\"values\":{\"event\":1,\"comment\":\"later\",\"paid\":true},\"entityId\":7,\"parent\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\",\"entityId\":1}}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "SaveFormData",
+      "variables": "{\"input\":{\"dataFormCode\":\"registrationForm\",\"values\":{\"event\":1,\"comment\":\"later\",\"paid\":true},\"entityId\":7,\"parent\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\",\"entityId\":1}}}",
+      "document": "mutation SaveFormData($input: DataFormDataInput!) {\n  __typename\n  saveDataFormData(input: $input) {\n    __typename\n    success\n    error\n    data {\n      __typename\n      entityId\n    }\n  }\n}"
+    },
+    {
+      "op": "ColumnFilterMetadata",
+      "variables": "{\"scope\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\"}}",
+      "document": "query ColumnFilterMetadata($scope: ColumnFilterScopeInput!) {\n  __typename\n  columnFilterMetadata(scope: $scope) {\n    __typename\n    columnKey\n    filterType\n    entityRendererRef\n    enumValues\n    restrictByVisibleRows\n  }\n}"
+    },
+    {
+      "op": "GridData",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\",\"entityId\":1,\"formState\":[{\"key\":\"series\",\"value\":\"2\"},{\"key\":\"description\",\"value\":\"bad\"}]}}",
+      "document": "query GridData($input: GridDataInput!) {\n  __typename\n  gridData(input: $input) {\n    __typename\n    items\n    totalCount\n    baselineTotal\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":1,\"changedElement\":null,\"formState\":[{\"key\":\"series\",\"value\":\"2\"},{\"key\":\"description\",\"value\":\"bad\"}],\"lockedElements\":[]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":2,\"description\":\"bad\",\"venue\":null},\"entityId\":1}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "EntityOptions",
+      "variables": "{\"provider\":\"allSeries\",\"renderer\":\"seriesCaption\"}",
+      "document": "query EntityOptions($provider: String!, $renderer: String!) {\n  __typename\n  entitySelectOptions(provider: $provider, renderer: $renderer) {\n    __typename\n    id\n    label\n  }\n}"
+    },
+    {
+      "op": "DeleteGridEntity",
+      "variables": "{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\",\"entityId\":8}",
+      "document": "mutation DeleteGridEntity($dataFormCode: String!, $elementCode: String!, $entityId: Int!) {\n  __typename\n  deleteGridEntity(dataFormCode: $dataFormCode, elementCode: $elementCode, entityId: $entityId)\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":1,\"changedElement\":\"registrations\",\"formState\":[{\"key\":\"series\",\"value\":\"2\"},{\"key\":\"description\",\"value\":\"bad\"}],\"lockedElements\":[]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "GridData",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\",\"entityId\":1,\"formState\":[{\"key\":\"series\",\"value\":\"2\"},{\"key\":\"description\",\"value\":\"bad\"}]}}",
+      "document": "query GridData($input: GridDataInput!) {\n  __typename\n  gridData(input: $input) {\n    __typename\n    items\n    totalCount\n    baselineTotal\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":2,\"description\":\"Winter\",\"venue\":null},\"entityId\":1}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "SaveFormData",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":2,\"description\":\"Winter\",\"venue\":null},\"entityId\":1}}",
+      "document": "mutation SaveFormData($input: DataFormDataInput!) {\n  __typename\n  saveDataFormData(input: $input) {\n    __typename\n    success\n    error\n    data {\n      __typename\n      entityId\n    }\n  }\n}"
+    },
+    {
+      "op": "ViewData",
+      "variables": "{\"viewNodeCode\":\"events\",\"page\":0,\"size\":10,\"userFilter\":null,\"userSort\":null}",
+      "document": "query ViewData($viewNodeCode: String!, $page: Int, $size: Int, $userFilter: FilterNodeInput, $userSort: [SortFieldInput!]) {\n  __typename\n  viewData(viewNodeCode: $viewNodeCode, page: $page, size: $size, userFilter: $userFilter, userSort: $userSort) {\n    __typename\n    items\n    totalCount\n    page\n    pageSize\n    totalPages\n  }\n}"
+    },
+    {
+      "op": "AppConfigFields",
+      "variables": "{}",
+      "document": "query {\n  __typename\n  appConfig {\n    __typename\n    ...AppConfigFields\n  }\n}\n\nfragment AppConfigFields on AppConfig {\n  __typename\n  id\n  code\n  version\n  dataForms {\n    __typename\n    id\n    code\n    entity\n    label\n    elements {\n      __typename\n      id\n      code\n      type\n      dataBinding\n      entityProviderRef\n      entityRendererRef\n      mandatory\n      editable\n      bindingProblem\n      options\n      parentReference\n      dataFormRef\n      allowAdd\n      reloadOnChangeOf\n      visibilityRule {\n        __typename\n        expressionRef\n      }\n      editabilityRule {\n        __typename\n        expressionRef\n      }\n      validityRule {\n        __typename\n        expressionRef\n      }\n      tableColumns {\n        __typename\n        id\n        code\n        key\n        header\n        entityRendererRef\n        restrictByVisibleRows\n      }\n      contextBindings {\n        __typename\n        id\n        code\n        target\n        source\n      }\n    }\n  }\n  entityProviders {\n    __typename\n    id\n    code\n    entityType\n    filterInjectableRef\n    filterNodes {\n      __typename\n      id\n      parentId\n      code\n      type\n      field\n      operator\n      value\n      values\n      expressionRef\n    }\n    sortFields {\n      __typename\n      id\n      code\n      field\n      direction\n    }\n  }\n  entityRenderers {\n    __typename\n    id\n    code\n    entityType\n    template\n  }\n  viewNodes {\n    __typename\n    id\n    parentId\n    code\n    type\n    label\n    entityProviderRef\n    dataFormRef\n    allowAdd\n    content\n    tableColumns {\n      __typename\n      id\n      code\n      key\n      header\n      entityRendererRef\n      restrictByVisibleRows\n    }\n  }\n  expressions {\n    __typename\n    id\n    code\n    type\n    baseClass\n    expression\n    description\n  }\n}"
+    },
+    {
+      "op": "LoadFormDefaults",
+      "variables": "{\"dataFormCode\":\"eventForm\"}",
+      "document": "query LoadFormDefaults($dataFormCode: String!) {\n  __typename\n  dataFormDefaults(dataFormCode: $dataFormCode) {\n    __typename\n    values\n  }\n}"
+    },
+    {
+      "op": "ColumnFilterMetadata",
+      "variables": "{\"scope\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\"}}",
+      "document": "query ColumnFilterMetadata($scope: ColumnFilterScopeInput!) {\n  __typename\n  columnFilterMetadata(scope: $scope) {\n    __typename\n    columnKey\n    filterType\n    entityRendererRef\n    enumValues\n    restrictByVisibleRows\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":null,\"changedElement\":null,\"formState\":[],\"lockedElements\":[]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "EntityOptions",
+      "variables": "{\"provider\":\"allSeries\",\"renderer\":\"seriesCaption\"}",
+      "document": "query EntityOptions($provider: String!, $renderer: String!) {\n  __typename\n  entitySelectOptions(provider: $provider, renderer: $renderer) {\n    __typename\n    id\n    label\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":1}}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":null,\"changedElement\":\"series\",\"formState\":[{\"key\":\"series\",\"value\":\"1\"}],\"lockedElements\":[]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "AppConfigFields",
+      "variables": "{}",
+      "document": "query {\n  __typename\n  appConfig {\n    __typename\n    ...AppConfigFields\n  }\n}\n\nfragment AppConfigFields on AppConfig {\n  __typename\n  id\n  code\n  version\n  dataForms {\n    __typename\n    id\n    code\n    entity\n    label\n    elements {\n      __typename\n      id\n      code\n      type\n      dataBinding\n      entityProviderRef\n      entityRendererRef\n      mandatory\n      editable\n      bindingProblem\n      options\n      parentReference\n      dataFormRef\n      allowAdd\n      reloadOnChangeOf\n      visibilityRule {\n        __typename\n        expressionRef\n      }\n      editabilityRule {\n        __typename\n        expressionRef\n      }\n      validityRule {\n        __typename\n        expressionRef\n      }\n      tableColumns {\n        __typename\n        id\n        code\n        key\n        header\n        entityRendererRef\n        restrictByVisibleRows\n      }\n      contextBindings {\n        __typename\n        id\n        code\n        target\n        source\n      }\n    }\n  }\n  entityProviders {\n    __typename\n    id\n    code\n    entityType\n    filterInjectableRef\n    filterNodes {\n      __typename\n      id\n      parentId\n      code\n      type\n      field\n      operator\n      value\n      values\n      expressionRef\n    }\n    sortFields {\n      __typename\n      id\n      code\n      field\n      direction\n    }\n  }\n  entityRenderers {\n    __typename\n    id\n    code\n    entityType\n    template\n  }\n  viewNodes {\n    __typename\n    id\n    parentId\n    code\n    type\n    label\n    entityProviderRef\n    dataFormRef\n    allowAdd\n    content\n    tableColumns {\n      __typename\n      id\n      code\n      key\n      header\n      entityRendererRef\n      restrictByVisibleRows\n    }\n  }\n  expressions {\n    __typename\n    id\n    code\n    type\n    baseClass\n    expression\n    description\n  }\n}"
+    },
+    {
+      "op": "LoadFormDefaults",
+      "variables": "{\"dataFormCode\":\"registrationForm\"}",
+      "document": "query LoadFormDefaults($dataFormCode: String!) {\n  __typename\n  dataFormDefaults(dataFormCode: $dataFormCode) {\n    __typename\n    values\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"registrationForm\",\"entityId\":null,\"changedElement\":null,\"formState\":[],\"lockedElements\":[\"event\"]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"registrationForm\",\"values\":{\"event\":null,\"comment\":\"first\"}}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "ColumnFilterMetadata",
+      "variables": "{\"scope\":{\"dataFormCode\":\"eventForm\",\"elementCode\":\"registrations\"}}",
+      "document": "query ColumnFilterMetadata($scope: ColumnFilterScopeInput!) {\n  __typename\n  columnFilterMetadata(scope: $scope) {\n    __typename\n    columnKey\n    filterType\n    entityRendererRef\n    enumValues\n    restrictByVisibleRows\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":null,\"changedElement\":null,\"formState\":[{\"key\":\"series\",\"value\":\"1\"}],\"lockedElements\":[]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "EntityOptions",
+      "variables": "{\"provider\":\"allSeries\",\"renderer\":\"seriesCaption\"}",
+      "document": "query EntityOptions($provider: String!, $renderer: String!) {\n  __typename\n  entitySelectOptions(provider: $provider, renderer: $renderer) {\n    __typename\n    id\n    label\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":1,\"venue\":null},\"pendingChildren\":[{\"dataFormCode\":\"registrationForm\",\"sourceElementCode\":\"registrations\",\"values\":{\"event\":null,\"comment\":\"first\"},\"pendingChildren\":[]}]}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "SaveFormData",
+      "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"values\":{\"series\":1,\"venue\":null},\"pendingChildren\":[{\"dataFormCode\":\"registrationForm\",\"sourceElementCode\":\"registrations\",\"values\":{\"event\":null,\"comment\":\"first\"},\"pendingChildren\":[]}]}}",
+      "document": "mutation SaveFormData($input: DataFormDataInput!) {\n  __typename\n  saveDataFormData(input: $input) {\n    __typename\n    success\n    error\n    data {\n      __typename\n      entityId\n    }\n  }\n}"
+    },
+    {
+      "op": "ViewData",
+      "variables": "{\"viewNodeCode\":\"events\",\"page\":0,\"size\":10,\"userFilter\":null,\"userSort\":null}",
+      "document": "query ViewData($viewNodeCode: String!, $page: Int, $size: Int, $userFilter: FilterNodeInput, $userSort: [SortFieldInput!]) {\n  __typename\n  viewData(viewNodeCode: $viewNodeCode, page: $page, size: $size, userFilter: $userFilter, userSort: $userSort) {\n    __typename\n    items\n    totalCount\n    page\n    pageSize\n    totalPages\n  }\n}"
+    }
+  ],
+  "form": [
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"entityId\":3,\"changedElement\":null,\"formState\":[{\"key\":\"camera\",\"value\":\"2\"},{\"key\":\"mount\",\"value\":\"1\"},{\"key\":\"name\",\"value\":\"N\"}],\"lockedElements\":[\"mount\"]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"values\":{\"camera\":2,\"mount\":1,\"name\":\"N\",\"grade\":null},\"entityId\":3}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "EntitySelectCandidates",
+      "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"elementCode\":\"camera\",\"entityId\":3,\"formState\":[{\"key\":\"camera\",\"value\":\"2\"},{\"key\":\"mount\",\"value\":\"1\"},{\"key\":\"name\",\"value\":\"N\"}]}}",
+      "document": "query EntitySelectCandidates($input: EntitySelectCandidatesInput!) {\n  __typename\n  entitySelectCandidates(input: $input) {\n    __typename\n    totalCount\n    items {\n      __typename\n      id\n      label\n    }\n  }\n}"
+    },
+    {
+      "op": "EntitySelectCandidates",
+      "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"elementCode\":\"camera\",\"entityId\":3,\"formState\":[{\"key\":\"camera\",\"value\":\"2\"},{\"key\":\"mount\",\"value\":\"1\"},{\"key\":\"name\",\"value\":\"N\"}],\"term\":\"cam\"}}",
+      "document": "query EntitySelectCandidates($input: EntitySelectCandidatesInput!) {\n  __typename\n  entitySelectCandidates(input: $input) {\n    __typename\n    totalCount\n    items {\n      __typename\n      id\n      label\n    }\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"values\":{\"camera\":5,\"mount\":1,\"name\":\"N\",\"grade\":null},\"entityId\":3}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "Evaluate",
+      "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"entityId\":3,\"changedElement\":\"name\",\"formState\":[{\"key\":\"camera\",\"value\":\"5\"},{\"key\":\"name\",\"value\":\"M\"}],\"lockedElements\":[\"mount\"]}}",
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n      }\n    }\n  }\n}"
+    },
+    {
+      "op": "CheckDataForm",
+      "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"values\":{\"camera\":5,\"mount\":null,\"name\":\"M\",\"grade\":null},\"entityId\":3}}",
+      "document": "query CheckDataForm($input: DataFormDataInput!) {\n  __typename\n  checkDataForm(input: $input) {\n    __typename\n    element\n    message\n  }\n}"
+    },
+    {
+      "op": "SaveFormData",
+      "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"values\":{\"camera\":5,\"mount\":null,\"name\":\"M\",\"grade\":null},\"entityId\":3}}",
+      "document": "mutation SaveFormData($input: DataFormDataInput!) {\n  __typename\n  saveDataFormData(input: $input) {\n    __typename\n    success\n    error\n    data {\n      __typename\n      entityId\n    }\n  }\n}"
+    }
+  ]
+}
