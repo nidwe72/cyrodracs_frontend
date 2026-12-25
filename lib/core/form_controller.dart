@@ -156,15 +156,33 @@ class FormController extends CoreNode with CoreNotifier {
     notifyListeners();
   }
 
+  final Map<String, CoreNode> _elements = {};
+
+  /// The node of element [key] in the event tree (WG11.2): its parent is
+  /// this controller. A value change starts there; a configured reaction
+  /// sends its commands there ("reload" from `reloadOnChangeOf`).
+  CoreNode element(String key) =>
+      _elements[key] ??= CoreNode(parent: this, name: 'element $key');
+
+  /// The element nodes made so far, by key.
+  Map<String, CoreNode> get elements => Map.unmodifiable(_elements);
+
   /// The user changed field [key]: the record model settles, its message
-  /// may show, then [ValueChanged] is emitted (WG11.3).
-  void setValue(String key, Object? value) {
+  /// may show, then [ValueChanged] is emitted on the element's node and
+  /// climbs (WG11.3). With [emit] false the caller emits it later with
+  /// [valueChanged], after its own steps (the renderer starts the check of
+  /// a picked value first, as it always did).
+  void setValue(String key, Object? value, {bool emit = true}) {
     final old = record[key];
     record.setValue(key, value);
     _shown.add(key);
     _edited = true;
-    emit(ValueChanged(key, oldValue: old, newValue: value));
+    if (emit) valueChanged(key, oldValue: old, newValue: value);
   }
+
+  /// Emits [ValueChanged] for field [key] on its element node.
+  void valueChanged(String key, {Object? oldValue, Object? newValue}) =>
+      element(key).emit(ValueChanged(key, oldValue: oldValue, newValue: newValue));
 
   /// Runs the check with the current values, or with [values] (the ones
   /// the form sends: of a new record only the touched and bound ones).

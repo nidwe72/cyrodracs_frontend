@@ -6,6 +6,7 @@ import '../app_config_editor/app_config_service.dart';
 import '../graphql_client.dart';
 import '../basic/entity_form_data_source.dart';
 import '../basic/form_renderer_view.dart';
+import '../core/events.dart' show CoreNode;
 import '../core/form_controller.dart';
 import '../models/app_config_node.dart';
 import '../models/column_filter_meta.dart';
@@ -18,6 +19,7 @@ import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
 import '../widgets/action_button.dart';
+import '../widgets/core_node_scope.dart';
 import '../widgets/test_id.dart';
 
 
@@ -128,8 +130,12 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
   bool _loading = true;
   String? _error;
 
+  /// The app's node, the root of the event tree (widgetLibrary.md WG11.2):
+  /// the editor frames hang under it, and app code listens here.
+  final CoreNode _app = CoreNode(name: 'app');
+
   // Editor stack replaces the flat _mode/_editEntityId/_editForm/_editValues
-  final EditorStack _editorStack = EditorStack();
+  late final EditorStack _editorStack = EditorStack(app: _app);
 
   // Pagination state
   int _page = 0;
@@ -754,7 +760,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         data: data,
         entityId: entityId,
         pending: frame.pendingRows,
-        name: 'frame $dataFormCode',
+        name: 'form $dataFormCode',
       );
 
       setState(() {
@@ -914,7 +920,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
     final hidden = _tabController != null && _tabController!.index != widget.tabIndex;
     return ExcludeSemantics(
       excluding: hidden,
-      child: _buildMain(),
+      child: CoreNodeScope(node: _app, child: _buildMain()),
     );
   }
 

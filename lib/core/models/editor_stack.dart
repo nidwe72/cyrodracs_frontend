@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import '../description.dart';
+import '../events.dart';
 import '../form_controller.dart';
 import '../list_model.dart';
 import '../record_model.dart';
@@ -74,6 +75,12 @@ class EditorFrame {
   /// [pendingRows] as a list.
   late final List<PendingChild> pendingChildren = _PendingList(pendingRows);
 
+  /// The frame's node in the event tree (widgetLibrary.md WG11.2): the
+  /// parent of its controller; its own parent is the frame below it on
+  /// the stack (a child row's frame hangs under its parent frame) or the
+  /// stack's app node, set by [EditorStack.push].
+  late final CoreNode node = CoreNode(name: 'frame $dataFormCode');
+
   FormController? _controller;
 
   /// The frame's form controller (widgetLibrary.md WG4.5): the frame owns
@@ -86,6 +93,7 @@ class EditorFrame {
     assert(_controller == null, 'a frame owns one controller');
     assert(c == null || identical(c.pending, pendingRows), 'the controller holds the frame\'s pending rows');
     _controller = c;
+    c?.parent = node;
   }
 
   Map<String, dynamic>? _formState;
@@ -146,6 +154,13 @@ class EditorFrame {
 
 /// Manages a stack of editor frames for nested entity editing.
 class EditorStack {
+  /// [app]: the root of the event tree (WG11.2) the frames hang under;
+  /// the stack makes its own when none is given.
+  EditorStack({CoreNode? app}) : app = app ?? CoreNode(name: 'app');
+
+  /// The app's node: the parent of the first frame.
+  final CoreNode app;
+
   final List<EditorFrame> _frames = [];
 
   /// The current stack depth (0 = no editor open).
@@ -164,7 +179,9 @@ class EditorStack {
   List<EditorFrame> get frames => List.unmodifiable(_frames);
 
   /// Push a new frame onto the stack.
+  /// Its node hangs under the frame below it, or under [app].
   void push(EditorFrame frame) {
+    frame.node.parent = _frames.isEmpty ? app : _frames.last.node;
     _frames.add(frame);
   }
 

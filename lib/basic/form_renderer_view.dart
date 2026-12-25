@@ -1,10 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import '../app_config_editor/app_config_service.dart' show ElementState, EntityOption;
 import '../core/description.dart';
+import '../core/events.dart' show Subscription;
 import '../core/form_controller.dart';
 import '../core/form_data_source.dart';
 import '../core/list_model.dart';
+import '../core/reactions.dart';
 import '../core/record_model.dart';
 import 'entity_form_data_source.dart';
 import '../models/data_form_element.dart';
@@ -36,6 +42,7 @@ import '../widgets/fields/toggle_field.dart';
 import '../widgets/fields/year_month_field.dart';
 import '../widgets/fields/year_picker_field.dart';
 import '../widgets/action_button.dart';
+import '../widgets/core_node_scope.dart';
 import '../widgets/grid/form_grid.dart';
 import '../widgets/test_id.dart';
 
@@ -151,6 +158,19 @@ class _FormRendererViewState extends State<FormRendererView> {
   bool get _initialEvaluationDone => _controller.firstEvaluationDone;
 
   final Map<String, String> _displayLabels = {}; // entity select labels for display
+  /// Redraws one element (budget WG9.4): a keystroke redraws only the
+  /// changed field, not the form.
+  final Map<String, _Redraw> _redraws = {};
+  /// Each element's own form around its widget: a field's change
+  /// rebuilds only that element's form, not every field of the page
+  /// (Flutter rebuilds all fields of a form on each change). Save
+  /// validates and saves them with the page's form.
+  final Map<String, GlobalKey<FormState>> _elementForms = {};
+  /// The element's own field of the page's form (mandatory, VR7.3).
+  final Map<String, GlobalKey<FormFieldState<Object?>>> _elementFields = {};
+  /// Event subscriptions and command handlers of this view (WG11.2):
+  /// cancelled in dispose.
+  final List<Subscription> _subscriptions = [];
   final Map<String, int> _reloadCounters = {}; // per-element reload counter for forcing rebuilds
   String? _submitResult;
 
@@ -206,11 +226,19 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// [how]: a value changed by a button of the field itself (the year
   /// picker's grid or ▲▼) rather than by typing; null = by the element's
   /// type (picked values at once, typed ones on leaving).
+  ///
+  /// The steps keep their order: the record model takes the value, the
+  /// check of a picked value starts (with the values before any reload),
+  /// then `ValueChanged` climbs the event tree (WG11.2), where the
+  /// configured reaction `reloadOnChangeOf` ([ReloadOnChangeOf], attached
+  /// in initState) empties the writable dependents and evaluates; then the
+  /// field redraws (only it, budget WG9.4) and the values are reported.
   void _updateValue(String key, dynamic value, {ChangedBy? how}) {
     // Empty text is no value (bug-fix plan B2).
     if (value is String && value.trim().isEmpty) value = null;
     // The record model takes it, marks it touched, lets its message show
-    _controller.setValue(key, value);
+    final old = _values[key];
+    _controller.setValue(key, value, emit: false);
     final element = widget.form.elements.where((e) => e.key == key).firstOrNull;
     if (how == ChangedBy.pick) {
       _typing.remove(key); // a picked year counts like a picked value
@@ -226,24 +254,15 @@ class _FormRendererViewState extends State<FormRendererView> {
     } else if (element != null && element.type != DataFormElementType.slider) {
       _typing.add(key); // typing hides the field's own message
     }
-    // Reset dependent elements that declare reloadOnChangeOf this key.
-    // A read-only dependent (a dotted relay) keeps its value until the
-    // evaluation answers with the new one: emptied, it would show nothing
-    // in between (`expressions.md` E3.5, LB2).
-    final hasDependents = widget.form.elements.any((e) => e.reloadOnChangeOf.contains(key));
-    if (hasDependents) {
-      for (final e in widget.form.elements) {
-        if (e.reloadOnChangeOf.contains(key) && e.isWritable) {
-          // emptied on screen, so touched: saved empty too
-          _controller.record.setValue(e.key, null);
-          _displayLabels.remove(e.key);
-        }
-      }
-      _evaluateForm(changedElement: key);
-    }
-    setState(() {});
+    // The event climbs element → form → frame → app; reloadOnChangeOf
+    // reacts on the form's node.
+    _controller.valueChanged(key, oldValue: old, newValue: value);
+    _redraw(key);
     widget.onValuesChanged?.call(_writableValues);
   }
+
+  /// Redraws element [key] only.
+  void _redraw(String key) => _redraws[key]?.redraw();
 
   /// Runs the evaluation (E3.5) through the controller, which numbers
   /// every call like the check: an answer covers only the elements
@@ -355,7 +374,11 @@ class _FormRendererViewState extends State<FormRendererView> {
           pending: ListModel<RecordModel>(items: _pendingGiven()));
     }
     _controller.entityId = widget.entityId;
+    // A form outside the stack hangs its controller under the nearest
+    // core node (the app's); a frame's controller hangs under its frame.
+    _ownController?.parent = CoreNodeScope.maybeOf(context);
     _controller.writableKeys = [for (final e in widget.form.elements) if (e.isWritable) e.key];
+    _attachReactions();
     // Messages, evaluations and "first evaluation done" start anew with
     // each form shown; values, start values and touched stay (WG4.5).
     _view = _controller.beginView();
@@ -413,6 +436,21 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
   }
 
+  /// The configured reactions of this form (WG11.4) on the event tree:
+  /// `reloadOnChangeOf`; an element it reloads drops its shown label and
+  /// redraws on the command "reload".
+  void _attachReactions() {
+    _subscriptions.add(ReloadOnChangeOf.attach(_controller, widget.form.elements,
+        evaluate: (changed) => _evaluateForm(changedElement: changed)));
+    for (final e in widget.form.elements) {
+      if (e.reloadOnChangeOf.isEmpty) continue;
+      _subscriptions.add(_controller.element(e.key).onCommand('reload', (_) {
+        _displayLabels.remove(e.key);
+        _redraw(e.key);
+      }));
+    }
+  }
+
   /// The pending rows passed in, table by table.
   List<RecordModel> _pendingGiven() =>
       [for (final l in widget.pendingChildrenByElement.values) ...l];
@@ -423,6 +461,12 @@ class _FormRendererViewState extends State<FormRendererView> {
       n.dispose();
     }
     _stepCheck.dispose();
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
+    for (final r in _redraws.values) {
+      r.dispose();
+    }
     // Answers of calls this form started are dropped from now on (WG4.5)
     _controller.removeListener(_onControllerChanged);
     _controller.endView(_view);
@@ -435,13 +479,16 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// failed check call does not (the server checks again).
   Future<void> _onSubmit() async {
     if (_saving) return;
-    final valid = _formKey.currentState!.validate();
+    final valid = _validate();
     setState(() {
       _typing.clear();
       _controller.showMessages();
     });
     if (!valid) return;
     _formKey.currentState!.save();
+    for (final k in _elementForms.values) {
+      k.currentState?.save();
+    }
     if (!widget.form.hasEntity) {
       _showValues();
       return;
@@ -464,6 +511,63 @@ class _FormRendererViewState extends State<FormRendererView> {
     } finally {
       _saving = false;
     }
+  }
+
+  /// Validates the page's form and each element's own form, as one form
+  /// did: every field is validated; the first message in form order is
+  /// announced to screen readers (the forms themselves announce nothing,
+  /// see [_NoAnnounce]).
+  bool _validate() {
+    var valid = _formKey.currentState!.validate();
+    for (final e in widget.form.elements) {
+      final form = _elementForms[e.key]?.currentState;
+      if (form != null && !form.validate()) valid = false;
+    }
+    if (!valid) _announceFirstMessage();
+    return valid;
+  }
+
+  void _announceFirstMessage() {
+    String? first;
+    for (final e in widget.form.elements) {
+      final own = _elementFields[e.key]?.currentState?.errorText;
+      if (own != null && own.isNotEmpty) {
+        first = own;
+        break;
+      }
+      final inner = _elementForms[e.key]?.currentContext;
+      if (inner != null) first = _firstFieldMessage(inner);
+      if (first != null) break;
+    }
+    if (first == null || !(MediaQuery.maybeSupportsAnnounceOf(context) ?? false)) return;
+    final view = View.of(context);
+    final direction = Directionality.of(context);
+    void announce() => SemanticsService.sendAnnouncement(view, first!, direction,
+        assertiveness: Assertiveness.assertive);
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      // as Flutter's form does: VoiceOver needs a moment
+      unawaited(Future<void>.delayed(const Duration(seconds: 1), announce));
+    } else {
+      announce();
+    }
+  }
+
+  /// The first message of a form field below [context], or null.
+  static String? _firstFieldMessage(BuildContext context) {
+    String? found;
+    void visit(Element el) {
+      if (found != null) return;
+      if (el is StatefulElement && el.state is FormFieldState) {
+        final text = (el.state as FormFieldState).errorText;
+        if (text != null && text.isNotEmpty) {
+          found = text;
+          return;
+        }
+      }
+      el.visitChildElements(visit);
+    }
+    context.visitChildElements(visit);
+    return found;
   }
 
   void _showValues() {
@@ -577,26 +681,40 @@ class _FormRendererViewState extends State<FormRendererView> {
   Widget _buildField(ElementDescription e) {
     final node = _elementFocus.putIfAbsent(
         e.key, () => FocusNode(debugLabel: 'element ${e.key}', canRequestFocus: false, skipTraversal: true));
-    return Focus(
+    final redraw = _redraws.putIfAbsent(e.key, _Redraw.new);
+    final elementForm = _elementForms.putIfAbsent(e.key, GlobalKey<FormState>.new);
+    // The element's node is the nearest core node of its widgets
+    // (context.emit, WG11.4)
+    return CoreNodeScope(
+      node: _controller.element(e.key),
+      child: Focus(
       focusNode: node,
       onFocusChange: (hasFocus) => _onElementFocusChange(e, hasFocus),
       child: FormField<Object?>(
+        key: _elementFields.putIfAbsent(e.key, GlobalKey<FormFieldState<Object?>>.new),
         // Mandatory: checked in the form before saving (the server checks too).
         validator: (_) {
           if (!e.mandatory || !_canEdit(e) || widget.contextBindings.containsKey(e.key)) return null;
           return _isEmptyValue(_values[e.key]) ? '${e.label} is mandatory' : null;
         },
-        builder: (state) {
-          // A mandatory message goes once the field has a value
-          final mandatory = state.hasError && _isEmptyValue(_values[e.key]) ? state.errorText : null;
-          return FieldMessage(
-            testIdBase: 'field.${widget.form.code}.${e.key}',
-            message: mandatory ?? _messageFor(e),
-            child: Builder(builder: (context) => _buildFieldWidget(context, e)),
-          );
-        },
+        // Redrawn on its own when its value changes (budget WG9.4)
+        builder: (state) => ListenableBuilder(
+          listenable: redraw,
+          builder: (context, _) {
+            // A mandatory message goes once the field has a value
+            final mandatory = state.hasError && _isEmptyValue(_values[e.key]) ? state.errorText : null;
+            return FieldMessage(
+              testIdBase: 'field.${widget.form.code}.${e.key}',
+              message: mandatory ?? _messageFor(e),
+              child: _ElementForm(
+                key: elementForm,
+                child: Builder(builder: (context) => _buildFieldWidget(context, e)),
+              ),
+            );
+          },
+        ),
       ),
-    );
+    ));
   }
 
   Widget _buildFieldWidget(BuildContext context, ElementDescription e) {
@@ -842,7 +960,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
-          child: testId('form.${widget.form.code}', Form(
+          child: testId('form.${widget.form.code}', CoreNodeScope(node: _controller, child: _NoAnnounce(child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -863,10 +981,50 @@ class _FormRendererViewState extends State<FormRendererView> {
                 ],
               ],
             ),
-          )),
+          )))),
         ),
       ),
     );
+  }
+}
+
+/// An element's own form (see `_elementForms`): a Flutter [Form] without
+/// the semantics node with the role "form" that [Form] adds, so the
+/// semantics tree stays as with one form for the page (the test kit finds
+/// a field's parts in it).
+class _ElementForm extends Form {
+  const _ElementForm({super.key, required super.child});
+
+  @override
+  FormState createState() => _ElementFormState();
+}
+
+class _ElementFormState extends FormState {
+  @override
+  Widget build(BuildContext context) {
+    final built = super.build(context);
+    return built is Semantics ? built.child! : built;
+  }
+}
+
+/// A redraw signal for one element.
+class _Redraw extends ChangeNotifier {
+  void redraw() => notifyListeners();
+}
+
+/// The forms below announce no messages themselves (Flutter's form
+/// announces the first message of its own fields on validate): the
+/// renderer validates the page's form and the elements' own forms and
+/// announces the first message of all, as one form did.
+class _NoAnnounce extends StatelessWidget {
+  const _NoAnnounce({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.maybeOf(context);
+    if (media == null) return child;
+    return MediaQuery(data: media.copyWith(supportsAnnounce: false), child: child);
   }
 }
 

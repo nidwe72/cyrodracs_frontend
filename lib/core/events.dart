@@ -92,6 +92,13 @@ class CoreNode {
   /// How many event listeners are registered on this node.
   int get listenerCount => _listeners.length;
 
+  /// The same as [listenerCount], under a name no subclass shadows (the
+  /// form controller's [listenerCount] counts its model listeners).
+  int get eventListenerCount => _listeners.length;
+
+  /// How many command handlers are registered on this node.
+  int get commandCount => _commands.length;
+
   /// Emits [event] here; it climbs to the root, innermost first. Raised
   /// during another delivery, it is delivered after that one ends.
   void emit(CyEvent event) {
