@@ -1,4 +1,4 @@
-import 'package:cyrodracs_frontend/widgets/filters/like_pattern.dart';
+import 'package:cyrodracs_frontend/core/like_pattern.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

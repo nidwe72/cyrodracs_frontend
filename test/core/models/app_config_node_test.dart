@@ -6,7 +6,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:cyrodracs_frontend/models/app_config_node.dart';
+import 'package:cyrodracs_frontend/core/models/app_config_node.dart';
 
 Map<String, dynamic> _cameraProducerConfig() => {
       'id': 1,

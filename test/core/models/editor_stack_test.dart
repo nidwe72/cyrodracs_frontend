@@ -1,4 +1,4 @@
-import 'package:cyrodracs_frontend/models/editor_stack.dart';
+import 'package:cyrodracs_frontend/core/models/editor_stack.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A child form opened from a table carries the table as parent link

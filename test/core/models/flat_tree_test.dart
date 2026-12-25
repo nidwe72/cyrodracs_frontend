@@ -4,8 +4,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:cyrodracs_frontend/models/app_config_node.dart';
-import 'package:cyrodracs_frontend/models/flat_tree.dart';
+import 'package:cyrodracs_frontend/core/models/app_config_node.dart';
+import 'package:cyrodracs_frontend/core/models/flat_tree.dart';
 
 /// Seven nested groups g1 › … › g7 with a list on level 8, plus a second top-level list.
 List<Map<String, dynamic>> _viewNodes() => [

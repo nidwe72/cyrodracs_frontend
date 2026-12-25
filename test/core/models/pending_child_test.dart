@@ -1,4 +1,4 @@
-import 'package:cyrodracs_frontend/models/editor_stack.dart';
+import 'package:cyrodracs_frontend/core/models/editor_stack.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Bug-fix plan B6: unsaved rows of an unsaved row are sent with the save.
