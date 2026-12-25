@@ -8,10 +8,16 @@
 // What a call needs besides the values comes from getters, read at call
 // time: the form (it changes on "Reload form"), the context bindings, the
 // table the record was opened from and the pending rows.
+//
+// Since WB4b1 it also loads the forms themselves ([loadForms]: the
+// configuration query, read as form descriptions by ConfiguredForms in
+// the core) and sends a form table's DeleteGridEntity ([deleteGridRow]);
+// the app view no longer builds forms or sends form calls.
 
 import 'package:graphql/client.dart';
 
 import '../app_config_editor/app_config_service.dart';
+import '../core/configured_forms.dart';
 import '../core/form_data_source.dart';
 import '../graphql_client.dart';
 import '../models/data_form.dart';
@@ -86,6 +92,43 @@ Future<QueryResult> fetchGridData({
     ));
 
 class EntityFormDataSource implements FormDataSource {
+  /// The forms of the live configuration (widgetLibrary.md WG2: loading a
+  /// DataForm gives its description): the configuration query
+  /// ([AppConfigService.fetchTree], unchanged), read by [ConfiguredForms].
+  /// Null when the server sends no configuration; throws when the call
+  /// fails.
+  static Future<ConfiguredForms?> loadForms() async {
+    final root = await AppConfigService().fetchTree();
+    return root == null ? null : ConfiguredForms(root);
+  }
+
+  /// Deletes row [entityId] of table [elementCode] of form [dataFormCode]
+  /// at once (DeleteGridEntity, `gridElement.md` G9.8); null on success,
+  /// else the error text.
+  static Future<String?> deleteGridRow({
+    required String dataFormCode,
+    required String elementCode,
+    required int entityId,
+  }) async {
+    try {
+      final result = await graphqlClient.mutate(MutationOptions(
+        document: gql(r'''
+              mutation DeleteGridEntity($dataFormCode: String!, $elementCode: String!, $entityId: Int!) {
+                deleteGridEntity(dataFormCode: $dataFormCode, elementCode: $elementCode, entityId: $entityId)
+              }
+            '''),
+        variables: {'dataFormCode': dataFormCode, 'elementCode': elementCode, 'entityId': entityId},
+      ));
+      if (!result.hasException) return null;
+      final errors = result.exception!.graphqlErrors;
+      return errors.isNotEmpty
+          ? errors.map((e) => e.message).join('\n')
+          : result.exception.toString();
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
   EntityFormDataSource({
     required DataForm Function() form,
     Map<String, dynamic> Function()? contextBindings,

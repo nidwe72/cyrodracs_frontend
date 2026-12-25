@@ -76,6 +76,23 @@ class ElementDescription {
     this.unknownType,
   }) : widget = widget ?? type.name;
 
+  /// The attribute path the element reads and writes: its data binding,
+  /// else its key (the rule of [DataFormElement.bindingPath]).
+  String get bindingPath =>
+      (dataBinding != null && dataBinding!.isNotEmpty) ? dataBinding! : key;
+
+  /// May the form write this element? The rule of
+  /// [DataFormElement.isWritable] (and the backend's `canWrite`).
+  bool get isWritable =>
+      type != DataFormElementType.grid &&
+      unknownType == null &&
+      bindingProblem == null &&
+      (editabilityExpressionRef != null || editable);
+
+  /// A read-only table (`gridElement.md` G9.8.4), the rule of
+  /// [DataFormElement.isReadOnlyGrid].
+  bool get isReadOnlyGrid => type == DataFormElementType.grid && !editable;
+
   /// The description of a configured element: field for field.
   factory ElementDescription.fromDataFormElement(DataFormElement e) => ElementDescription(
         key: e.key,
@@ -106,7 +123,7 @@ class ElementDescription {
         unknownType: e.unknownType,
       );
 
-  /// Back to today's model (until the renderer reads descriptions, WB4b1).
+  /// Back to today's model (the renderer reads descriptions since WB4b1).
   DataFormElement toDataFormElement() => DataFormElement(
         key: key,
         label: label,
@@ -228,6 +245,9 @@ class FormDescription {
   final List<ElementDescription> elements;
 
   const FormDescription(this.code, {this.entityValue, required this.elements});
+
+  /// Whether the form edits an entity (the rule of [DataForm.hasEntity]).
+  bool get hasEntity => entityValue != null && entityValue!.isNotEmpty;
 
   factory FormDescription.fromDataForm(DataForm form) => FormDescription(
         form.code,
