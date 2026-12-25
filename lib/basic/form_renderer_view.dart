@@ -1,7 +1,5 @@
-import 'package:date_picker_plus/date_picker_plus.dart';
 import '../widgets/filters/like_pattern.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import 'package:graphql/client.dart';
 import 'package:trina_grid/trina_grid.dart';
@@ -22,6 +20,21 @@ import '../widgets/filters/entity_ref_filter_input.dart';
 import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
+import '../core/text.dart' as core;
+import '../core/value_model.dart';
+import '../widgets/fields/date_field.dart';
+import '../widgets/fields/date_range_field.dart';
+import '../widgets/fields/date_time_field.dart';
+import '../widgets/fields/field_format.dart';
+import '../widgets/fields/field_message.dart';
+import '../widgets/fields/field_model.dart';
+import '../widgets/fields/locked_value.dart';
+import '../widgets/fields/number_field.dart';
+import '../widgets/fields/password_field.dart';
+import '../widgets/fields/text_input_field.dart';
+import '../widgets/fields/time_field.dart';
+import '../widgets/fields/year_month_field.dart';
+import '../widgets/fields/year_picker_field.dart';
 import '../widgets/test_id.dart';
 
 /// Callback for GRID add/edit actions: pushes a child editor.
@@ -185,16 +198,16 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// [how]: a value changed by a button of the field itself (the year
   /// picker's grid or ▲▼) rather than by typing; null = by the element's
   /// type (picked values at once, typed ones on leaving).
-  void _updateValue(String key, dynamic value, {_ChangedBy? how}) {
+  void _updateValue(String key, dynamic value, {ChangedBy? how}) {
     // Empty text is no value (bug-fix plan B2).
     if (value is String && value.trim().isEmpty) value = null;
     // The record model takes it, marks it touched, lets its message show
     _controller.setValue(key, value);
     final element = widget.form.elements.where((e) => e.key == key).firstOrNull;
-    if (how == _ChangedBy.pick) {
+    if (how == ChangedBy.pick) {
       _typing.remove(key); // a picked year counts like a picked value
       _check();
-    } else if (how == _ChangedBy.step) {
+    } else if (how == ChangedBy.step) {
       _stepCheck.run(() {
         if (!mounted) return;
         _typing.remove(key);
@@ -301,13 +314,11 @@ class _FormRendererViewState extends State<FormRendererView> {
     final text = missing ? '(record ${_values[e.key]} not found)' : (state?.label ?? '');
     return Padding(
       padding: EdgeInsets.zero,
-      child: InputDecorator(
-        decoration: InputDecoration(labelText: e.label, suffixIcon: _lockIcon(e), enabled: false),
-        child: testId('field.${widget.form.code}.${e.key}.value', Text(text,
-            style: TextStyle(
-                color: missing ? Theme.of(context).colorScheme.error : Theme.of(context).disabledColor,
-                fontSize: 16))),
-      ),
+      child: LockedValue(
+          label: core.Text.literal(e.label),
+          text: text,
+          missing: missing,
+          testIdBase: 'field.${widget.form.code}.${e.key}'),
     );
   }
 
@@ -525,16 +536,19 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// The field label; mandatory fields are marked with " *".
   String _label(DataFormElement e) => e.mandatory ? '${e.label} *' : e.label;
 
-  Widget _lockIcon(DataFormElement e) => testId('field.${widget.form.code}.${e.key}.locked',
-      const Icon(Icons.lock, size: 16, color: Colors.grey));
+  /// A value model on field [e] of the record (widgetLibrary.md WG4.1):
+  /// [read] turns the record's value into the widget's type; the widget's
+  /// changes go to [_updateValue] (or [write]).
+  ValueModel<T> _model<T>(DataFormElement e, T Function(dynamic v) read,
+          {void Function(T v, ChangedBy? how)? write}) =>
+      BoundValueModel<T>(
+          read: () => read(_values[e.key]),
+          write: write ?? (v, how) => _updateValue(e.key, v, how: how));
 
-  /// A read-only value as text.
-  static String _displayText(dynamic v) {
-    if (v == null) return '';
-    if (v is List) return v.join(', ');
-    if (v is double && v == v.truncateToDouble()) return v.toInt().toString();
-    return v.toString();
-  }
+  /// The label of [e] as the widgets take it (with " *" when mandatory).
+  core.Text _labelText(DataFormElement e) => core.Text.literal(_label(e));
+
+  static String? _asString(dynamic v) => v?.toString();
 
   static bool _isEmptyValue(dynamic v) =>
       v == null || (v is String && v.trim().isEmpty) || (v is List && v.isEmpty);
@@ -558,7 +572,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         builder: (state) {
           // A mandatory message goes once the field has a value
           final mandatory = state.hasError && _isEmptyValue(_values[e.key]) ? state.errorText : null;
-          return _FieldMessage(
+          return FieldMessage(
             testIdBase: 'field.${widget.form.code}.${e.key}',
             message: mandatory ?? _messageFor(e),
             child: Builder(builder: (context) => _buildFieldWidget(context, e)),
@@ -640,59 +654,39 @@ class _FormRendererViewState extends State<FormRendererView> {
       return Padding(
         padding: EdgeInsets.zero,
         // Plain text, not a disabled input: readable for screen readers and tests.
-        child: InputDecorator(
-          decoration: InputDecoration(labelText: e.label, suffixIcon: _lockIcon(e), enabled: false),
-          child: testId('field.${widget.form.code}.${e.key}.value', Text(_displayText(v),
-              style: TextStyle(color: Theme.of(context).disabledColor, fontSize: 16))),
-        ),
+        child: LockedValue(
+            label: core.Text.literal(e.label),
+            text: displayText(v),
+            testIdBase: 'field.${widget.form.code}.${e.key}'),
       );
     }
     final value = _values[e.key];
     return Padding(
       padding: EdgeInsets.zero,
       child: switch (e.type) {
-        DataFormElementType.inputString => TextFormField(
-            initialValue: value?.toString(),
-            decoration: InputDecoration(labelText: _label(e)),
-            onChanged: (v) => _updateValue(e.key, v),
+        DataFormElementType.inputString => TextInputField(
+            model: _model(e, _asString),
+            label: _labelText(e),
           ),
-        DataFormElementType.inputNumber => TextFormField(
-            initialValue: _displayText(value),
-            decoration: InputDecoration(labelText: _label(e)),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            validator: (v) => v != null && v.trim().isNotEmpty && num.tryParse(v.trim()) == null
-                ? 'Not a number'
-                : null,
-            onChanged: (v) {
-              final t = v.trim();
-              _typing.add(e.key); // typing hides the field's own message
-              // Invalid text keeps the last valid value; the validator reports it.
-              if (t.isEmpty) {
-                _updateValue(e.key, null);
-              } else if (num.tryParse(t) != null) {
-                _updateValue(e.key, num.parse(t));
-              }
-            },
+        DataFormElementType.inputNumber => NumberField(
+            model: _model<Object?>(e, (v) => v),
+            label: _labelText(e),
+            onTyping: () => _typing.add(e.key), // typing hides the field's own message
           ),
-        DataFormElementType.inputEmail => TextFormField(
-            initialValue: value?.toString(),
-            decoration: InputDecoration(labelText: _label(e)),
+        DataFormElementType.inputEmail => TextInputField(
+            model: _model(e, _asString),
+            label: _labelText(e),
             keyboardType: TextInputType.emailAddress,
-            onChanged: (v) => _updateValue(e.key, v),
           ),
-        DataFormElementType.inputPassword => _PasswordField(
-            label: _label(e),
-            initialValue: value?.toString(),
-            onChanged: (v) => _updateValue(e.key, v),
+        DataFormElementType.inputPassword => PasswordField(
+            model: _model(e, _asString),
+            label: _labelText(e),
           ),
-        DataFormElementType.textarea => TextFormField(
-            initialValue: value?.toString(),
-            decoration: InputDecoration(
-              labelText: _label(e),
-              alignLabelWithHint: true,
-            ),
+        DataFormElementType.textarea => TextInputField(
+            model: _model(e, _asString),
+            label: _labelText(e),
+            alignLabelWithHint: true,
             maxLines: e.rows ?? 3,
-            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.select => _SelectField(
             label: _label(e),
@@ -728,26 +722,12 @@ class _FormRendererViewState extends State<FormRendererView> {
             initialValue: _asBool(value),
             onChanged: (v) => _updateValue(e.key, v),
           ),
-        DataFormElementType.datePicker => _DateField(
-            label: _label(e),
-            initialValue: value?.toString(),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.timePicker => _TimeField(
-            label: _label(e),
-            initialValue: value?.toString(),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.dateTimePicker => _DateTimeField(
-            label: _label(e),
-            initialValue: value?.toString(),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.dateRangePicker => _DateRangeField(
-            label: _label(e),
-            initialValue: value?.toString(),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
+        DataFormElementType.datePicker => DateField(model: _model(e, _asString), label: _labelText(e)),
+        DataFormElementType.timePicker => TimeField(model: _model(e, _asString), label: _labelText(e)),
+        DataFormElementType.dateTimePicker =>
+          DateTimeField(model: _model(e, _asString), label: _labelText(e)),
+        DataFormElementType.dateRangePicker =>
+          DateRangeField(model: _model(e, _asString), label: _labelText(e)),
         DataFormElementType.slider => _SliderField(
             label: _label(e),
             min: e.min ?? 0.0,
@@ -762,18 +742,12 @@ class _FormRendererViewState extends State<FormRendererView> {
             initialValue: value is num ? value.toInt() : int.tryParse('${value ?? ''}') ?? 0,
             onChanged: (v) => _updateValue(e.key, v),
           ),
-        DataFormElementType.datePickerYearMonth => _YearMonthField(
-            label: _label(e),
-            initialValue: value?.toString(),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.yearPicker => _YearPickerField(
-            label: _label(e),
+        DataFormElementType.datePickerYearMonth =>
+          YearMonthField(model: _model(e, _asString), label: _labelText(e)),
+        DataFormElementType.yearPicker => YearPickerField(
+            model: _model<num?>(e, (v) => v is num ? v : num.tryParse('${v ?? ''}')),
+            label: _labelText(e),
             testIdBase: 'field.${widget.form.code}.${e.key}',
-            initialValue: value is num ? value : num.tryParse('${value ?? ''}'),
-            onTyped: (v) => _updateValue(e.key, v),
-            onStepped: (v) => _updateValue(e.key, v, how: _ChangedBy.step),
-            onPicked: (v) => _updateValue(e.key, v, how: _ChangedBy.pick),
           ),
         DataFormElementType.entitySelect => _EntitySelectField(
             key: ValueKey('${e.key}_${_reloadCounters[e.key] ?? 0}_$_initialEvaluationDone'),
@@ -897,716 +871,6 @@ class _FormRendererViewState extends State<FormRendererView> {
       ),
     );
   }
-}
-
-/// The message place under a form element (FC1, `validity.md` VR7.2):
-/// always there, empty when the value is fine, so a message appearing or
-/// disappearing never rebuilds the field (it keeps focus and cursor).
-/// With a message the field gets a red outline and a red label, and the
-/// message stands under it (test ID `<field>.invalid`).
-class _FieldMessage extends StatelessWidget {
-  final String testIdBase;
-  final String? message;
-  final Widget child;
-
-  const _FieldMessage({required this.testIdBase, required this.message, required this.child});
-
-  static InputBorder _red(InputBorder? b, Color color, double width) {
-    final side = BorderSide(color: color, width: width);
-    return b is OutlineInputBorder ? b.copyWith(borderSide: side) : OutlineInputBorder(borderSide: side);
-  }
-
-  static ThemeData _invalid(ThemeData theme) {
-    final error = theme.colorScheme.error;
-    final t = theme.inputDecorationTheme;
-    final labelStyle = TextStyle(color: error);
-    return theme.copyWith(
-      inputDecorationTheme: t.copyWith(
-        border: _red(t.border, error, 1),
-        enabledBorder: _red(t.enabledBorder ?? t.border, error, 1),
-        focusedBorder: _red(t.focusedBorder ?? t.border, error, 2),
-        labelStyle: labelStyle,
-        floatingLabelStyle: labelStyle,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Theme(data: message == null ? theme : _invalid(theme), child: child),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 22),
-          child: Padding(
-            padding: const EdgeInsets.only(left: 12, top: 4, bottom: 2),
-            child: testId('$testIdBase.invalid', Text(message ?? '',
-                style: TextStyle(color: theme.colorScheme.error, fontSize: 12))),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Text-based fields
-// ---------------------------------------------------------------------------
-
-/// ISO date `yyyy-MM-dd`.
-String _isoDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-/// ISO time `HH:mm`.
-String _isoTime(TimeOfDay t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-/// `HH:mm` of an ISO time or date-time text (`10:30:00`, `2026-01-02T10:30`).
-String? _timePart(String? s) {
-  if (s == null || s.isEmpty) return null;
-  final t = s.contains('T') ? s.split('T')[1] : s;
-  return t.length >= 5 ? t.substring(0, 5) : t;
-}
-
-TimeOfDay? _parseTime(String? s) {
-  final t = _timePart(s);
-  if (t == null) return null;
-  final parts = t.split(':');
-  if (parts.length < 2) return null;
-  final h = int.tryParse(parts[0]), m = int.tryParse(parts[1]);
-  return h == null || m == null ? null : TimeOfDay(hour: h, minute: m);
-}
-
-class _PasswordField extends StatefulWidget {
-  final String label;
-  final String? initialValue;
-  final void Function(String?) onChanged;
-
-  const _PasswordField({required this.label, this.initialValue, required this.onChanged});
-
-  @override
-  State<_PasswordField> createState() => _PasswordFieldState();
-}
-
-class _PasswordFieldState extends State<_PasswordField> {
-  bool _obscure = true;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      initialValue: widget.initialValue,
-      obscureText: _obscure,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        suffixIcon: IconButton(
-          icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off, size: 18),
-          onPressed: () => setState(() => _obscure = !_obscure),
-        ),
-      ),
-      onChanged: widget.onChanged,
-    );
-  }
-}
-
-/// A read-only text field opened by a picker, with a clear button. Shows
-/// [display] of the value; reports the ISO value on every change.
-class _PickerTextField extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-  final IconData icon;
-  final VoidCallback onPick;
-  final VoidCallback onClear;
-
-  const _PickerTextField({
-    required this.label,
-    required this.controller,
-    required this.icon,
-    required this.onPick,
-    required this.onClear,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      controller: controller,
-      readOnly: true,
-      onTap: onPick,
-      decoration: InputDecoration(
-        labelText: label,
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (controller.text.isNotEmpty)
-              IconButton(icon: const Icon(Icons.clear, size: 18), onPressed: onClear),
-            Icon(icon, size: 18),
-            const SizedBox(width: 8),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DateField extends StatefulWidget {
-  final String label;
-  final String? initialValue;
-  final void Function(String?) onChanged;
-
-  const _DateField({required this.label, this.initialValue, required this.onChanged});
-
-  @override
-  State<_DateField> createState() => _DateFieldState();
-}
-
-class _DateFieldState extends State<_DateField> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    final v = widget.initialValue ?? '';
-    _controller = TextEditingController(text: v.length > 10 ? v.substring(0, 10) : v);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pick() async {
-    final picked = await showDatePickerDialog(
-      context: context,
-      initialDate: DateTime.tryParse(_controller.text) ?? DateTime.now(),
-      minDate: DateTime(1800),
-      maxDate: DateTime(2200),
-    );
-    if (picked != null) {
-      setState(() => _controller.text = _isoDate(picked));
-      widget.onChanged(_controller.text);
-    }
-  }
-
-  void _clear() {
-    setState(() => _controller.clear());
-    widget.onChanged(null);
-  }
-
-  @override
-  Widget build(BuildContext context) => _PickerTextField(
-      label: widget.label, controller: _controller, icon: Icons.calendar_today,
-      onPick: _pick, onClear: _clear);
-}
-
-class _YearMonthField extends StatefulWidget {
-  final String label;
-  final String? initialValue;
-  final void Function(String?) onChanged;
-
-  const _YearMonthField({required this.label, this.initialValue, required this.onChanged});
-
-  @override
-  State<_YearMonthField> createState() => _YearMonthFieldState();
-}
-
-class _YearMonthFieldState extends State<_YearMonthField> {
-  late final TextEditingController _controller;
-  static final _pattern = RegExp(r'^\d{4}-\d{2}$');
-
-  @override
-  void initState() {
-    super.initState();
-    final v = widget.initialValue ?? '';
-    _controller = TextEditingController(text: v.length > 7 ? v.substring(0, 7) : v);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pick() async {
-    final picked = await showDialog<DateTime>(
-      context: context,
-      builder: (ctx) => Dialog(
-        child: SizedBox(
-          width: 328,
-          height: 400,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: MonthPicker(
-              minDate: DateTime(1800),
-              maxDate: DateTime(2200),
-              onDateSelected: (value) => Navigator.pop(ctx, value),
-            ),
-          ),
-        ),
-      ),
-    );
-    if (picked != null) {
-      setState(() {
-        _controller.text =
-            '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
-      });
-      widget.onChanged(_controller.text);
-    }
-  }
-
-  void _clear() {
-    setState(() => _controller.clear());
-    widget.onChanged(null);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return TextFormField(
-      controller: _controller,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        hintText: 'YYYY-MM',
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_controller.text.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.clear, size: 18),
-                onPressed: _clear,
-              ),
-            IconButton(
-              icon: const Icon(Icons.calendar_today, size: 18),
-              onPressed: _pick,
-            ),
-          ],
-        ),
-      ),
-      validator: (v) => v != null && v.isNotEmpty && !_pattern.hasMatch(v) ? 'Use YYYY-MM' : null,
-      onChanged: (v) {
-        setState(() {});
-        // Typed text counts once it is a complete year-month (or empty).
-        if (v.isEmpty) {
-          widget.onChanged(null);
-        } else if (_pattern.hasMatch(v)) {
-          widget.onChanged(v);
-        }
-      },
-    );
-  }
-}
-
-/// How a field's own buttons changed its value (see `_updateValue`).
-enum _ChangedBy {
-  /// Picked from a list or grid: checked at once.
-  pick,
-
-  /// Stepped with ▲▼: checked 300 ms after the last click.
-  step,
-}
-
-/// YEAR_PICKER (FC3, `dataForms.md`): a year that can be typed, stepped
-/// with ▲▼ (±1 year) or picked from a grid (📅) of the decade around the
-/// value (around this year when empty), with ◀ ▶ to the previous or next
-/// decade. It has no range of its own: wrong years are caught by a
-/// ValidityRule (`validity.md`). Typed text that is a number counts (a
-/// decimal is reported by the server); other text keeps the last value and
-/// is marked "Not a number" on Save, like INPUT_NUMBER.
-class _YearPickerField extends StatefulWidget {
-  final String label;
-  final String testIdBase;
-  final num? initialValue;
-  final void Function(num?) onTyped;
-  final void Function(int) onStepped;
-  final void Function(int) onPicked;
-
-  const _YearPickerField({
-    required this.label,
-    required this.testIdBase,
-    required this.initialValue,
-    required this.onTyped,
-    required this.onStepped,
-    required this.onPicked,
-  });
-
-  @override
-  State<_YearPickerField> createState() => _YearPickerFieldState();
-}
-
-class _YearPickerFieldState extends State<_YearPickerField> {
-  late final TextEditingController _controller;
-  final _grid = OverlayPortalController();
-  final _link = LayerLink();
-  final _tapGroup = Object();
-  /// First year of the decade the open grid shows.
-  int _decade = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    final v = widget.initialValue;
-    _controller = TextEditingController(text: v == null ? '' : _FormRendererViewState._displayText(v));
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  /// The year in the field: the typed number (a decimal rounded down), or
-  /// null when the field is empty or holds no number.
-  int? get _year => num.tryParse(_controller.text.trim())?.floor();
-
-  void _show(int year) {
-    _controller.value = TextEditingValue(
-        text: '$year', selection: TextSelection.collapsed(offset: '$year'.length));
-  }
-
-  void _step(int delta) {
-    final year = (_year ?? DateTime.now().year) + delta;
-    setState(() => _show(year));
-    if (_grid.isShowing) setState(() => _decade = _decadeOf(year));
-    widget.onStepped(year);
-  }
-
-  static int _decadeOf(int year) => year - year % 10;
-
-  void _toggleGrid() {
-    if (_grid.isShowing) {
-      _grid.hide();
-    } else {
-      _decade = _decadeOf(_year ?? DateTime.now().year);
-      _grid.show();
-    }
-    setState(() {});
-  }
-
-  void _pick(int year) {
-    _grid.hide();
-    setState(() => _show(year));
-    widget.onPicked(year);
-  }
-
-  Widget _button(String part, IconData icon, String tooltip, VoidCallback onPressed) =>
-      testId('${widget.testIdBase}.$part', IconButton(
-        icon: Icon(icon, size: part == 'pick' ? 18 : 22),
-        tooltip: tooltip,
-        visualDensity: VisualDensity.compact,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 28, minHeight: 32),
-        onPressed: onPressed,
-      ));
-
-  Widget _yearGrid(BuildContext context) {
-    final theme = Theme.of(context);
-    final selected = _year;
-    final base = widget.testIdBase;
-    Widget nav(String part, String text, int delta) => testId('$base.$part', TextButton(
-          onPressed: () => setState(() => _decade += delta),
-          style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact, foregroundColor: theme.colorScheme.onSurface),
-          child: Text(text),
-        ));
-    Widget yearButton(int y) {
-      final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(4));
-      final child = Text('$y');
-      return SizedBox(
-        height: 32,
-        child: y == selected
-            ? FilledButton(
-                onPressed: () => _pick(y),
-                style: FilledButton.styleFrom(padding: EdgeInsets.zero, shape: shape),
-                child: child)
-            : TextButton(
-                onPressed: () => _pick(y),
-                style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero, foregroundColor: theme.colorScheme.onSurface, shape: shape),
-                child: child),
-      );
-    }
-
-    return CompositedTransformFollower(
-      link: _link,
-      targetAnchor: Alignment.bottomRight,
-      followerAnchor: Alignment.topRight,
-      offset: const Offset(0, 4),
-      child: Align(
-        alignment: Alignment.topRight,
-        child: TapRegion(
-          groupId: _tapGroup,
-          // Clicks in the grid keep the text field's focus (the element is
-          // not left)
-          child: TextFieldTapRegion(
-            child: testId('$base.years', Material(
-                elevation: 4,
-                borderRadius: BorderRadius.circular(6),
-                color: theme.colorScheme.surface,
-                child: SizedBox(
-                  width: 350,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Row(children: [
-                        nav('prev', '◀ ${_decade - 10}s', -10),
-                        Expanded(
-                          child: testId('$base.decade', Text('$_decade – ${_decade + 9}',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontWeight: FontWeight.bold))),
-                        ),
-                        nav('next', '${_decade + 10}s ▶', 10),
-                      ]),
-                      const SizedBox(height: 4),
-                      // Rows of four years (no GridView: a scrollable on the
-                      // web page would take the clicks of its cells)
-                      for (var row = _decade; row < _decade + 10; row += 4)
-                        Row(children: [
-                          for (var y = row; y < row + 4; y++)
-                            Expanded(
-                              // Keyed by year: the web page keeps a semantics
-                              // node's test ID when only the ID changes
-                              key: ValueKey('year.$y'),
-                              child: y >= _decade + 10
-                                  ? const SizedBox()
-                                  : Padding(
-                                      padding: const EdgeInsets.all(2),
-                                      child: testId('$base.year.$y', yearButton(y)),
-                                    ),
-                            ),
-                        ]),
-                    ]),
-                  ),
-                ),
-              )),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final field = TextFormField(
-      controller: _controller,
-      keyboardType: TextInputType.number,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        suffixIcon: Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _button('up', Icons.arrow_drop_up, 'Next year', () => _step(1)),
-              _button('down', Icons.arrow_drop_down, 'Previous year', () => _step(-1)),
-              _button('pick', Icons.calendar_today, 'Choose a year', _toggleGrid),
-            ],
-          ),
-        ),
-      ),
-      validator: (v) => v != null && v.trim().isNotEmpty && num.tryParse(v.trim()) == null
-          ? 'Not a number'
-          : null,
-      onChanged: (v) {
-        final t = v.trim();
-        // Invalid text keeps the last valid value; the validator reports it.
-        if (t.isEmpty) {
-          widget.onTyped(null);
-        } else if (num.tryParse(t) != null) {
-          widget.onTyped(num.parse(t));
-        }
-        if (_grid.isShowing && _year != null) setState(() => _decade = _decadeOf(_year!));
-      },
-    );
-    void close() {
-      if (_grid.isShowing) setState(_grid.hide);
-    }
-    return OverlayPortal(
-      controller: _grid,
-      overlayChildBuilder: _yearGrid,
-      child: CompositedTransformTarget(
-        link: _link,
-        // A click outside the field and its grid, or Escape, closes the grid
-        child: TapRegion(
-          groupId: _tapGroup,
-          onTapOutside: (_) => close(),
-          child: CallbackShortcuts(
-            bindings: {const SingleActivator(LogicalKeyboardKey.escape): close},
-            child: field,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TimeField extends StatefulWidget {
-  final String label;
-  final String? initialValue;
-  final void Function(String?) onChanged;
-
-  const _TimeField({required this.label, this.initialValue, required this.onChanged});
-
-  @override
-  State<_TimeField> createState() => _TimeFieldState();
-}
-
-class _TimeFieldState extends State<_TimeField> {
-  late final TextEditingController _controller =
-      TextEditingController(text: _timePart(widget.initialValue) ?? '');
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pick() async {
-    final picked = await showTimePicker(
-        context: context, initialTime: _parseTime(_controller.text) ?? TimeOfDay.now());
-    if (picked != null && mounted) {
-      // ISO HH:mm, independent of the browser's 12/24 h format
-      setState(() => _controller.text = _isoTime(picked));
-      widget.onChanged(_controller.text);
-    }
-  }
-
-  void _clear() {
-    setState(() => _controller.clear());
-    widget.onChanged(null);
-  }
-
-  @override
-  Widget build(BuildContext context) => _PickerTextField(
-      label: widget.label, controller: _controller, icon: Icons.access_time,
-      onPick: _pick, onClear: _clear);
-}
-
-class _DateTimeField extends StatefulWidget {
-  final String label;
-  final String? initialValue;
-  final void Function(String?) onChanged;
-
-  const _DateTimeField({required this.label, this.initialValue, required this.onChanged});
-
-  @override
-  State<_DateTimeField> createState() => _DateTimeFieldState();
-}
-
-class _DateTimeFieldState extends State<_DateTimeField> {
-  /// The ISO value `yyyy-MM-ddTHH:mm`; the field shows it with a space.
-  String? _iso;
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    final v = widget.initialValue;
-    if (v != null && v.length >= 16) _iso = v.substring(0, 16);
-    _controller = TextEditingController(text: _iso?.replaceFirst('T', ' ') ?? '');
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pick() async {
-    final current = _iso != null ? DateTime.tryParse(_iso!) : null;
-    final date = await showDatePicker(
-      context: context,
-      initialDate: current ?? DateTime.now(),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-    );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-        context: context,
-        initialTime: current != null ? TimeOfDay.fromDateTime(current) : TimeOfDay.now());
-    if (time == null || !mounted) return;
-    setState(() {
-      _iso = '${_isoDate(date)}T${_isoTime(time)}';
-      _controller.text = _iso!.replaceFirst('T', ' ');
-    });
-    widget.onChanged(_iso);
-  }
-
-  void _clear() {
-    setState(() {
-      _iso = null;
-      _controller.clear();
-    });
-    widget.onChanged(null);
-  }
-
-  @override
-  Widget build(BuildContext context) => _PickerTextField(
-      label: widget.label, controller: _controller, icon: Icons.calendar_today,
-      onPick: _pick, onClear: _clear);
-}
-
-class _DateRangeField extends StatefulWidget {
-  final String label;
-  final String? initialValue;
-  final void Function(String?) onChanged;
-
-  const _DateRangeField({required this.label, this.initialValue, required this.onChanged});
-
-  @override
-  State<_DateRangeField> createState() => _DateRangeFieldState();
-}
-
-class _DateRangeFieldState extends State<_DateRangeField> {
-  /// ISO 8601 interval `start/end`; shown as `start – end`.
-  String? _iso;
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    final v = widget.initialValue;
-    if (v != null && v.contains('/')) _iso = v;
-    _controller = TextEditingController(text: _iso?.replaceFirst('/', ' – ') ?? '');
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pick() async {
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-      initialDateRange: DateTimeRange(
-        start: DateTime.now(),
-        end: DateTime.now().add(const Duration(days: 7)),
-      ),
-    );
-    if (range != null) {
-      setState(() {
-        _iso = '${_isoDate(range.start)}/${_isoDate(range.end)}';
-        _controller.text = _iso!.replaceFirst('/', ' – ');
-      });
-      widget.onChanged(_iso);
-    }
-  }
-
-  void _clear() {
-    setState(() {
-      _iso = null;
-      _controller.clear();
-    });
-    widget.onChanged(null);
-  }
-
-  @override
-  Widget build(BuildContext context) => _PickerTextField(
-      label: widget.label, controller: _controller, icon: Icons.date_range,
-      onPick: _pick, onClear: _clear);
 }
 
 // ---------------------------------------------------------------------------
