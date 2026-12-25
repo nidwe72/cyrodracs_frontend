@@ -20,6 +20,14 @@
 // ([beginView]/[endView]): messages, shown messages and evaluations
 // start empty with each view, and the answers of calls an earlier view
 // started are dropped, as when today's widget was unmounted.
+//
+// "Checking" (widgetLibrary.md WG10.5, phase WB5a): true while a check,
+// an evaluation, a load or a save of this controller is in flight (or a
+// call the screen runs through [track]), and from [beginView] until the
+// view's first evaluation answered; [checksDone] counts the times it
+// ended. It changes nothing a user sees; the binding draws both as a
+// semantics marker the test kit waits on instead of the GraphQL operation
+// names.
 
 import 'events.dart';
 import 'form_data_source.dart';
@@ -27,6 +35,9 @@ import 'list_model.dart';
 import 'models/form_values.dart';
 import 'notifier.dart';
 import 'record_model.dart';
+
+/// Tells its listeners that [FormController.checking] may have changed.
+class CheckingSignal with CoreNotifier {}
 
 class FormController extends CoreNode with CoreNotifier {
   FormController({
@@ -97,6 +108,7 @@ class FormController extends CoreNode with CoreNotifier {
     _evaluations.clear();
     _evaluatedSeq.clear();
     _firstEvaluationDone = false;
+    _checkingChanged();
     return _view;
   }
 
@@ -143,6 +155,48 @@ class FormController extends CoreNode with CoreNotifier {
   /// True once the first evaluation answered (or failed).
   bool get firstEvaluationDone => _firstEvaluationDone;
 
+  int _inFlight = 0;
+
+  /// Whether the form is checking (WG10.5): a check, evaluation, load or
+  /// save of this controller, or a call run through [track], has not
+  /// answered yet, or the view's first evaluation has not answered yet
+  /// (a new controller counts as checking until then).
+  /// A signal for tests only: nothing on the screen depends on it.
+  bool get checking => _inFlight > 0 || !_firstEvaluationDone;
+
+  /// Notifies when [checking] or [checksDone] changed; separate from the
+  /// controller's own listeners, so it redraws nothing else.
+  final CheckingSignal checkingSignal = CheckingSignal();
+
+  bool _wasChecking = true;
+  int _checksDone = 0;
+
+  /// How many times [checking] went from true to false: a test that
+  /// started a call waits until this number grew and [checking] is false,
+  /// so a short call that ended before the screen was drawn still counts.
+  int get checksDone => _checksDone;
+
+  void _checkingChanged() {
+    final now = checking;
+    if (now == _wasChecking) return;
+    _wasChecking = now;
+    if (!now) _checksDone++;
+    checkingSignal.notifyListeners();
+  }
+
+  /// Runs [call] and counts it as in flight for [checking] until it ends
+  /// (the screen's Save runs its check and its save as one).
+  Future<T> track<T>(Future<T> Function() call) async {
+    _inFlight++;
+    _checkingChanged();
+    try {
+      return await call();
+    } finally {
+      _inFlight--;
+      _checkingChanged();
+    }
+  }
+
   int get checkSequence => _checkSeq;
   int get evaluateSequence => _evaluateSeq;
 
@@ -150,7 +204,7 @@ class FormController extends CoreNode with CoreNotifier {
 
   /// Loads record [entityId] into the record model.
   Future<void> load() async {
-    final values = await data.load(entityId);
+    final values = await track(() => data.load(entityId));
     if (_disposed) return;
     record.reset(values ?? const {});
     notifyListeners();
@@ -193,7 +247,7 @@ class FormController extends CoreNode with CoreNotifier {
     final view = _view;
     Map<String, String> results;
     try {
-      results = await data.check(values ?? record.values, entityId: entityId);
+      results = await track(() => data.check(values ?? record.values, entityId: entityId));
     } catch (_) {
       return null;
     }
@@ -216,17 +270,21 @@ class FormController extends CoreNode with CoreNotifier {
     final view = _view;
     Map<String, ElementEvaluation> states;
     try {
-      states = await data.evaluate(record.values,
-          changedElement: changedElement, entityId: entityId);
+      states = await track(() => data.evaluate(record.values,
+          changedElement: changedElement, entityId: entityId));
     } catch (_) {
       if (!_disposed && view == _view && !_firstEvaluationDone) {
         _firstEvaluationDone = true;
         notifyListeners();
+        _checkingChanged();
       }
       return null;
     }
     if (_disposed || view != _view) return null;
-    _firstEvaluationDone = true;
+    if (!_firstEvaluationDone) {
+      _firstEvaluationDone = true;
+      _checkingChanged();
+    }
     final applied = <String>{};
     for (final entry in states.entries) {
       if ((_evaluatedSeq[entry.key] ?? 0) > seq) continue; // a newer answer was here first
@@ -251,7 +309,7 @@ class FormController extends CoreNode with CoreNotifier {
   Future<Map<String, Object?>?> save() async {
     final messages = await check(showAll: true);
     if (_disposed || (messages != null && messages.isNotEmpty)) return null;
-    final saved = await data.save(record.values, entityId: entityId);
+    final saved = await track(() => data.save(record.values, entityId: entityId));
     if (_disposed) return null;
     record.reset(saved);
     notifyListeners();

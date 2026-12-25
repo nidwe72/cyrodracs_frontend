@@ -42,6 +42,7 @@ import '../widgets/fields/toggle_field.dart';
 import '../widgets/fields/year_month_field.dart';
 import '../widgets/fields/year_picker_field.dart';
 import '../widgets/action_button.dart';
+import '../widgets/checking_marker.dart';
 import '../widgets/core_node_scope.dart';
 import '../widgets/grid/form_grid.dart';
 import '../widgets/test_id.dart';
@@ -495,19 +496,23 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
     _saving = true;
     try {
-      final messages = await _check(showAll: true);
-      if (!mounted) return;
-      if (messages != null && messages.isNotEmpty) {
-        // Messages of elements the page does not show (hidden) go below
-        // the button, so a blocked Save always says why (VE2.3).
-        final shownKeys = {for (final e in widget.form.elements) if (_isElementVisible(e)) e.key};
-        final elsewhere = messages.entries.where((m) => !shownKeys.contains(m.key)).toList();
-        setState(() => _submitResult = elsewhere.isEmpty
-            ? null
-            : 'Not saved:\n${elsewhere.map((m) => "${m.key}: ${m.value}").join('\n')}');
-        return;
-      }
-      await _persistEntity();
+      // The check and the save count as one call for the "checking"
+      // marker (WG10.5): it stays on from the check to the save's answer.
+      await _controller.track(() async {
+        final messages = await _check(showAll: true);
+        if (!mounted) return;
+        if (messages != null && messages.isNotEmpty) {
+          // Messages of elements the page does not show (hidden) go below
+          // the button, so a blocked Save always says why (VE2.3).
+          final shownKeys = {for (final e in widget.form.elements) if (_isElementVisible(e)) e.key};
+          final elsewhere = messages.entries.where((m) => !shownKeys.contains(m.key)).toList();
+          setState(() => _submitResult = elsewhere.isEmpty
+              ? null
+              : 'Not saved:\n${elsewhere.map((m) => "${m.key}: ${m.value}").join('\n')}');
+          return;
+        }
+        await _persistEntity();
+      });
     } finally {
       _saving = false;
     }
@@ -955,6 +960,22 @@ class _FormRendererViewState extends State<FormRendererView> {
 
   @override
   Widget build(BuildContext context) {
+    final code = widget.form.code;
+    // The form's "checking" marker (WG10.5) beside the scroll view, so it
+    // stays in the window wherever the form is scrolled; the stack passes
+    // the constraints through and clips nothing, so the form lays out and
+    // paints as without it.
+    return Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        _buildScrollView(),
+        if (code != null) CheckingMarker(controller: _controller, formCode: code),
+      ],
+    );
+  }
+
+  Widget _buildScrollView() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Center(

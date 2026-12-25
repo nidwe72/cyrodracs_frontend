@@ -64,8 +64,10 @@ Future<FakeLink> pumpForm(
   void Function(Map<String, dynamic>)? onBaselineReady,
   Map<String, dynamic> contextBindings = const {},
   Set<String>? touched,
+  Duration? Function(String operationName, Map<String, dynamic> variables)? delay,
+  bool settle = true,
 }) async {
-  final link = installFakeGraphQl(handler);
+  final link = installFakeGraphQl(handler)..delay = delay;
   tester.view.physicalSize = const Size(1400, 2400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -93,6 +95,8 @@ Future<FakeLink> pumpForm(
       ),
     ),
   ));
-  await tester.pumpAndSettle();
+  // settle false: only the first frame is drawn (the form's first
+  // evaluation not answered yet, when [delay] holds it back)
+  if (settle) await tester.pumpAndSettle();
   return link;
 }
