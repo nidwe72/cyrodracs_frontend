@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:graphql/client.dart';
 import '../../graphql_client.dart';
-import '../test_id.dart';
+import '../fields/field_ids.dart';
 import 'filter_field_style.dart';
 
 /// One page of typeahead candidates (`{id, label}` maps) and how many
@@ -421,8 +421,7 @@ class _EntityRefFilterInputState extends State<EntityRefFilterInput> {
     );
   }
 
-  Widget _tid(String suffix, Widget child) =>
-      widget.testIdPrefix == null ? child : testId('${widget.testIdPrefix}.$suffix', child);
+  Widget _tid(String suffix, Widget child) => partTestId(widget.testIdPrefix, suffix, child);
 
   void _select(_Candidate c) {
     setState(() {

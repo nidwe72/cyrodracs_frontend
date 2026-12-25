@@ -16,12 +16,13 @@ import '../theme/app_theme.dart';
 import '../widgets/filters/column_filter_input.dart';
 import '../widgets/filters/debouncer.dart';
 import '../widgets/filters/filter_focus.dart';
-import '../widgets/filters/entity_ref_filter_input.dart';
 import '../widgets/grid/column_sort.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
 import '../core/text.dart' as core;
 import '../core/value_model.dart';
+import '../widgets/fields/checkbox_field.dart';
+import '../widgets/fields/checkbox_group_field.dart';
 import '../widgets/fields/date_field.dart';
 import '../widgets/fields/date_range_field.dart';
 import '../widgets/fields/date_time_field.dart';
@@ -29,10 +30,17 @@ import '../widgets/fields/field_format.dart';
 import '../widgets/fields/field_message.dart';
 import '../widgets/fields/field_model.dart';
 import '../widgets/fields/locked_value.dart';
+import '../widgets/fields/multi_select_field.dart';
 import '../widgets/fields/number_field.dart';
 import '../widgets/fields/password_field.dart';
+import '../widgets/fields/radio_group_field.dart';
+import '../widgets/fields/rating_field.dart';
+import '../widgets/fields/searchable_select_field.dart';
+import '../widgets/fields/select_field.dart';
+import '../widgets/fields/slider_field.dart';
 import '../widgets/fields/text_input_field.dart';
 import '../widgets/fields/time_field.dart';
+import '../widgets/fields/toggle_field.dart';
 import '../widgets/fields/year_month_field.dart';
 import '../widgets/fields/year_picker_field.dart';
 import '../widgets/test_id.dart';
@@ -688,59 +696,33 @@ class _FormRendererViewState extends State<FormRendererView> {
             alignLabelWithHint: true,
             maxLines: e.rows ?? 3,
           ),
-        DataFormElementType.select => _SelectField(
-            label: _label(e),
-            options: e.options,
-            initialValue: value?.toString(),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.multiSelect => _MultiSelectField(
-            label: _label(e),
-            options: e.options,
-            initialValue: _asStringList(value),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.checkboxGroup => _CheckboxGroupField(
-            label: _label(e),
-            options: e.options,
-            initialValue: _asStringList(value),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.radioGroup => _RadioGroupField(
-            label: _label(e),
-            options: e.options,
-            initialValue: value?.toString(),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.checkbox => _CheckboxField(
-            label: _label(e),
-            initialValue: _asBool(value),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
-        DataFormElementType.toggle => _ToggleField(
-            label: _label(e),
-            initialValue: _asBool(value),
-            onChanged: (v) => _updateValue(e.key, v),
-          ),
+        DataFormElementType.select =>
+          SelectField(model: _model(e, _asString), label: _labelText(e), options: e.options),
+        DataFormElementType.multiSelect =>
+          MultiSelectField(model: _model(e, _asStringList), label: _labelText(e), options: e.options),
+        DataFormElementType.checkboxGroup =>
+          CheckboxGroupField(model: _model(e, _asStringList), label: _labelText(e), options: e.options),
+        DataFormElementType.radioGroup =>
+          RadioGroupField(model: _model(e, _asString), label: _labelText(e), options: e.options),
+        DataFormElementType.checkbox => CheckboxField(model: _model(e, _asBool), label: _labelText(e)),
+        DataFormElementType.toggle => ToggleField(model: _model(e, _asBool), label: _labelText(e)),
         DataFormElementType.datePicker => DateField(model: _model(e, _asString), label: _labelText(e)),
         DataFormElementType.timePicker => TimeField(model: _model(e, _asString), label: _labelText(e)),
         DataFormElementType.dateTimePicker =>
           DateTimeField(model: _model(e, _asString), label: _labelText(e)),
         DataFormElementType.dateRangePicker =>
           DateRangeField(model: _model(e, _asString), label: _labelText(e)),
-        DataFormElementType.slider => _SliderField(
-            label: _label(e),
+        DataFormElementType.slider => SliderField(
+            model: _model<double?>(e, (v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}')),
+            label: _labelText(e),
             min: e.min ?? 0.0,
             max: e.max ?? 100.0,
-            initialValue: value is num ? value.toDouble() : double.tryParse('${value ?? ''}'),
-            onChanged: (v) => _updateValue(e.key, v),
             onChangeEnd: (_) => _check(), // checked when let go (VR7.1)
           ),
-        DataFormElementType.rating => _RatingField(
-            label: _label(e),
+        DataFormElementType.rating => RatingField(
+            model: _model<int?>(e, (v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0),
+            label: _labelText(e),
             max: e.max?.toInt() ?? 5,
-            initialValue: value is num ? value.toInt() : int.tryParse('${value ?? ''}') ?? 0,
-            onChanged: (v) => _updateValue(e.key, v),
           ),
         DataFormElementType.datePickerYearMonth =>
           YearMonthField(model: _model(e, _asString), label: _labelText(e)),
@@ -874,434 +856,6 @@ class _FormRendererViewState extends State<FormRendererView> {
 }
 
 // ---------------------------------------------------------------------------
-// Selection fields
-// ---------------------------------------------------------------------------
-
-/// SELECT: the configured options plus "(none)". A stored value that is not
-/// among the options is shown as an extra, disabled entry, so it is
-/// neither lost nor silently replaced.
-class _SelectField extends StatelessWidget {
-  final String label;
-  final List<String> options;
-  final String? initialValue;
-  final void Function(String?) onChanged;
-
-  const _SelectField({
-    required this.label,
-    required this.options,
-    this.initialValue,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final unknown = initialValue != null && !options.contains(initialValue);
-    return DropdownButtonFormField<String>(
-      initialValue: initialValue,
-      decoration: InputDecoration(labelText: label),
-      items: [
-        const DropdownMenuItem<String>(value: null, child: Text('(none)')),
-        ...options.map((o) => DropdownMenuItem(value: o, child: Text(o))),
-        if (unknown)
-          DropdownMenuItem<String>(
-            value: initialValue,
-            enabled: false,
-            child: Text('$initialValue (not in the list)',
-                style: const TextStyle(fontStyle: FontStyle.italic)),
-          ),
-      ],
-      onChanged: onChanged,
-    );
-  }
-}
-
-class _MultiSelectField extends StatefulWidget {
-  final String label;
-  final List<String> options;
-  final List<String> initialValue;
-  final void Function(List<String>) onChanged;
-
-  const _MultiSelectField({
-    required this.label,
-    required this.options,
-    this.initialValue = const [],
-    required this.onChanged,
-  });
-
-  @override
-  State<_MultiSelectField> createState() => _MultiSelectFieldState();
-}
-
-class _MultiSelectFieldState extends State<_MultiSelectField> {
-  late final Set<String> _selected = {...widget.initialValue};
-
-  Future<void> _open() async {
-    final temp = Set<String>.from(_selected);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(widget.label),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: {...widget.options, ...temp}
-                .map((o) => CheckboxListTile(
-                      title: Text(o),
-                      value: temp.contains(o),
-                      dense: true,
-                      onChanged: (v) => setDialogState(() {
-                        if (v == true) {
-                          temp.add(o);
-                        } else {
-                          temp.remove(o);
-                        }
-                      }),
-                    ))
-                .toList(),
-          ),
-          actions: [
-            testId('dialog.cancel', TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel'))),
-            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('OK')),
-          ],
-        ),
-      ),
-    );
-    if (confirmed == true) {
-      setState(() {
-        _selected.clear();
-        _selected.addAll(temp);
-      });
-      widget.onChanged(_selected.toList());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: _open,
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: widget.label,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          suffixIcon: const Icon(Icons.arrow_drop_down),
-        ),
-        child: Wrap(
-          spacing: 4,
-          runSpacing: 2,
-          children: _selected.isEmpty
-              ? [const SizedBox(height: 20)]
-              : _selected
-                  .map((s) => Chip(
-                        label: Text(s, style: const TextStyle(fontSize: 12)),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                      ))
-                  .toList(),
-        ),
-      ),
-    );
-  }
-}
-
-class _CheckboxGroupField extends StatefulWidget {
-  final String label;
-  final List<String> options;
-  final List<String> initialValue;
-  final void Function(List<String>) onChanged;
-
-  const _CheckboxGroupField({
-    required this.label,
-    required this.options,
-    this.initialValue = const [],
-    required this.onChanged,
-  });
-
-  @override
-  State<_CheckboxGroupField> createState() => _CheckboxGroupFieldState();
-}
-
-class _CheckboxGroupFieldState extends State<_CheckboxGroupField> {
-  late final Set<String> _selected = {...widget.initialValue};
-
-  @override
-  Widget build(BuildContext context) {
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: widget.label,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      ),
-      child: Column(
-        // Stored values that are no longer options stay visible.
-        children: {...widget.options, ...widget.initialValue}
-            .map((o) => SizedBox(
-                  height: 32,
-                  child: CheckboxListTile(
-                    title: Text(o, style: const TextStyle(fontSize: 14)),
-                    value: _selected.contains(o),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    onChanged: (v) {
-                      setState(() {
-                        if (v == true) {
-                          _selected.add(o);
-                        } else {
-                          _selected.remove(o);
-                        }
-                      });
-                      widget.onChanged(_selected.toList());
-                    },
-                  ),
-                ))
-            .toList(),
-      ),
-    );
-  }
-}
-
-class _RadioGroupField extends StatefulWidget {
-  final String label;
-  final List<String> options;
-  final String? initialValue;
-  final void Function(String?) onChanged;
-
-  const _RadioGroupField({
-    required this.label,
-    required this.options,
-    this.initialValue,
-    required this.onChanged,
-  });
-
-  @override
-  State<_RadioGroupField> createState() => _RadioGroupFieldState();
-}
-
-class _RadioGroupFieldState extends State<_RadioGroupField> {
-  late String? _selected = widget.initialValue;
-
-  @override
-  Widget build(BuildContext context) {
-    final options = [
-      ...widget.options,
-      if (widget.initialValue != null && !widget.options.contains(widget.initialValue))
-        widget.initialValue!,
-    ];
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: widget.label,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      ),
-      child: RadioGroup<String>(
-        groupValue: _selected,
-        onChanged: (v) {
-          setState(() => _selected = v);
-          widget.onChanged(v);
-        },
-        child: Column(
-          children: options
-              .map((o) => SizedBox(
-                    height: 32,
-                    child: RadioListTile<String>(
-                      title: Text(o, style: const TextStyle(fontSize: 14)),
-                      value: o,
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ))
-              .toList(),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Boolean fields
-// ---------------------------------------------------------------------------
-
-class _CheckboxField extends StatefulWidget {
-  final String label;
-  final bool initialValue;
-  final void Function(bool) onChanged;
-
-  const _CheckboxField({required this.label, this.initialValue = false, required this.onChanged});
-
-  @override
-  State<_CheckboxField> createState() => _CheckboxFieldState();
-}
-
-class _CheckboxFieldState extends State<_CheckboxField> {
-  late bool _value = widget.initialValue;
-
-  @override
-  Widget build(BuildContext context) {
-    return InputDecorator(
-      decoration: const InputDecoration(
-        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      ),
-      child: CheckboxListTile(
-        title: Text(widget.label, style: const TextStyle(fontSize: 14)),
-        value: _value,
-        activeColor: BootstrapTheme.of(context).colors.secondary,
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        onChanged: (v) {
-          setState(() => _value = v ?? false);
-          widget.onChanged(v ?? false);
-        },
-      ),
-    );
-  }
-}
-
-class _ToggleField extends StatefulWidget {
-  final String label;
-  final bool initialValue;
-  final void Function(bool) onChanged;
-
-  const _ToggleField({required this.label, this.initialValue = false, required this.onChanged});
-
-  @override
-  State<_ToggleField> createState() => _ToggleFieldState();
-}
-
-class _ToggleFieldState extends State<_ToggleField> {
-  late bool _value = widget.initialValue;
-
-  @override
-  Widget build(BuildContext context) {
-    return InputDecorator(
-      decoration: const InputDecoration(
-        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      ),
-      child: Row(
-        children: [
-          Expanded(child: Text(widget.label, style: const TextStyle(fontSize: 14))),
-          Switch(
-            value: _value,
-            activeTrackColor: BootstrapTheme.of(context).colors.secondary,
-            activeThumbColor: Colors.white,
-            onChanged: (v) {
-              setState(() => _value = v);
-              widget.onChanged(v);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Numeric / range fields
-// ---------------------------------------------------------------------------
-
-class _SliderField extends StatefulWidget {
-  final String label;
-  final double min;
-  final double max;
-  final double? initialValue;
-  final void Function(double) onChanged;
-  final void Function(double)? onChangeEnd;
-
-  const _SliderField({
-    required this.label,
-    required this.min,
-    required this.max,
-    this.initialValue,
-    required this.onChanged,
-    this.onChangeEnd,
-  });
-
-  @override
-  State<_SliderField> createState() => _SliderFieldState();
-}
-
-class _SliderFieldState extends State<_SliderField> {
-  late double _value;
-
-  @override
-  void initState() {
-    super.initState();
-    _value = (widget.initialValue ?? widget.min).clamp(widget.min, widget.max);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: '${widget.label}: ${_value.toStringAsFixed(0)}',
-        contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      ),
-      child: Slider(
-        value: _value,
-        min: widget.min,
-        max: widget.max,
-        activeColor: BootstrapTheme.of(context).colors.secondary,
-        divisions: (widget.max - widget.min).round().clamp(1, 1000),
-        onChanged: (v) {
-          setState(() => _value = v);
-          widget.onChanged(v);
-        },
-        onChangeEnd: widget.onChangeEnd,
-      ),
-    );
-  }
-}
-
-/// Star rating: a tap on a star sets 1..max; a tap on the current star
-/// clears the rating (null, FB2 `dataForms.md` DF1.3).
-class _RatingField extends StatefulWidget {
-  final String label;
-  final int max;
-  final int initialValue;
-  final void Function(int?) onChanged;
-
-  const _RatingField({
-    required this.label,
-    required this.max,
-    this.initialValue = 0,
-    required this.onChanged,
-  });
-
-  @override
-  State<_RatingField> createState() => _RatingFieldState();
-}
-
-class _RatingFieldState extends State<_RatingField> {
-  late int _rating = widget.initialValue;
-
-  @override
-  Widget build(BuildContext context) {
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: widget.label,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: List.generate(
-          widget.max,
-          (i) => GestureDetector(
-            onTap: () {
-              final cleared = _rating == i + 1;
-              setState(() => _rating = cleared ? 0 : i + 1);
-              widget.onChanged(cleared ? null : i + 1);
-            },
-            child: Icon(
-              i < _rating ? Icons.star : Icons.star_border,
-              color: BootstrapTheme.of(context).colors.secondary,
-              size: 24,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Entity Select field (ENTITY_SELECT)
 // ---------------------------------------------------------------------------
 
@@ -1425,11 +979,22 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
     }
 
     if (widget.searchable) {
-      return EntityRefFilterInput(
-        columnKey: widget.elementCode ?? '',
-        value: _selectedId == null ? null : {'id': _selectedId, 'label': _selectedLabel ?? '#$_selectedId'},
-        decoration: InputDecoration(labelText: widget.label),
-        testIdPrefix: 'field.${widget.dataFormCode}.${widget.elementCode}',
+      return SearchableSelectField(
+        model: BoundValueModel<Map<String, dynamic>?>(
+          read: () => _selectedId == null ? null : {'id': _selectedId, 'label': _selectedLabel ?? '#$_selectedId'},
+          write: (v, _) {
+            final id = (v?['id'] as num?)?.toInt();
+            setState(() {
+              _selectedId = id;
+              _selectedLabel = v?['label'] as String?;
+            });
+            widget.onChanged(id);
+            if (v != null && widget.onLabelChanged != null) widget.onLabelChanged!(v['label'] as String);
+          },
+        ),
+        label: core.Text.literal(widget.label),
+        elementCode: widget.elementCode ?? '',
+        testIdBase: 'field.${widget.dataFormCode}.${widget.elementCode}',
         fetchPage: (term) async {
           final page = await _service.fetchEntitySelectCandidates(
             dataFormCode: widget.dataFormCode ?? '',
@@ -1442,15 +1007,6 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
             items: [for (final o in page.items) {'id': o.id, 'label': o.label}],
             totalCount: page.totalCount,
           );
-        },
-        onChanged: (v) {
-          final id = (v?['id'] as num?)?.toInt();
-          setState(() {
-            _selectedId = id;
-            _selectedLabel = v?['label'] as String?;
-          });
-          widget.onChanged(id);
-          if (v != null && widget.onLabelChanged != null) widget.onLabelChanged!(v['label'] as String);
         },
       );
     }
