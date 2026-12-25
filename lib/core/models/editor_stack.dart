@@ -1,12 +1,19 @@
+import 'dart:collection';
+
+import '../form_controller.dart';
+import '../list_model.dart';
+import '../record_model.dart';
 import 'data_form.dart';
 import 'form_values.dart';
 
 /// A pending child entity collected while the parent has no ID. The
 /// server links it to the parent through the table it was added in
 /// ([sourceElementCode]: the GRID's `parentReference`, `gridElement.md` G9).
-class PendingChild {
+///
+/// A record model (widgetLibrary.md WG4.4: pending rows are a list model
+/// of record models), never edited again: it can only be removed.
+class PendingChild extends RecordModel {
   final String dataFormCode;
-  final Map<String, dynamic> values;
   final String sourceElementCode;
   /// Display-friendly values for rendering in the GRID table (labels instead of IDs).
   final Map<String, dynamic> displayValues;
@@ -20,18 +27,22 @@ class PendingChild {
 
   PendingChild({
     required this.dataFormCode,
-    required this.values,
+    required Map<String, dynamic> values,
     required this.sourceElementCode,
     this.displayValues = const {},
     this.children = const [],
     this.sentKeys,
-  });
+  }) : super(values);
+
+  /// The row's values (every field, for the row in the table).
+  @override
+  Map<String, dynamic> get values => valuesView;
 
   Map<String, dynamic> toJson() => {
     'dataFormCode': dataFormCode,
     'sourceElementCode': sourceElementCode,
     'values': sentKeys == null
-        ? values
+        ? Map<String, dynamic>.of(values)
         : valuesToSend(values, isNew: true, sentKeys: sentKeys!),
     'pendingChildren': children.map((c) => c.toJson()).toList(),
   };
@@ -50,17 +61,53 @@ class EditorFrame {
   final Map<String, dynamic>? parentLink;
 
   DataForm? form;
-  Map<String, dynamic>? formState;
   Map<String, dynamic>? initialValues;
+  double scrollOffset = 0;
+
+  /// The pending rows of this frame's tables (WG4.4), shared with its
+  /// controller ([FormController.pending]).
+  final ListModel<PendingChild> pendingRows = ListModel<PendingChild>();
+
+  /// [pendingRows] as a list.
+  late final List<PendingChild> pendingChildren = _PendingList(pendingRows);
+
+  FormController? _controller;
+
+  /// The frame's form controller (widgetLibrary.md WG4.5): the frame owns
+  /// it, so the form's state survives rebuilds of the form widget; the
+  /// stack disposes it on every way out ([EditorStack.pop], [EditorStack.popTo],
+  /// [EditorStack.clear]). Made with `pending: pendingRows`. Null for a
+  /// frame without a form on screen.
+  FormController? get controller => _controller;
+  set controller(FormController? c) {
+    assert(_controller == null, 'a frame owns one controller');
+    assert(c == null || identical(c.pending, pendingRows), 'the controller holds the frame\'s pending rows');
+    _controller = c;
+  }
+
+  Map<String, dynamic>? _formState;
+  Map<String, dynamic>? _baseline;
+  final Set<String> _touched = {};
+
+  /// The form's writable values once the user changed one (else null);
+  /// from the controller. The setter is for a frame without one.
+  Map<String, dynamic>? get formState => _controller != null ? _controller!.formState : _formState;
+  set formState(Map<String, dynamic>? v) => _formState = v;
+
   /// The values the form started with (set once by the form, after
   /// defaults are filled in); "unsaved changes" compares against these.
-  Map<String, dynamic>? baseline;
+  /// From the controller; the setter is for a frame without one.
+  Map<String, dynamic>? get baseline => _controller != null ? _controller!.baseline : _baseline;
+  set baseline(Map<String, dynamic>? v) => _baseline = v;
+
   /// The elements the user changed in this frame's form (FB2): a new
-  /// record sends only these and its bindings. Kept here because the form
-  /// is rebuilt when the user comes back from a row's form.
-  final Set<String> touched = {};
-  double scrollOffset = 0;
-  final List<PendingChild> pendingChildren = [];
+  /// record sends only these and its bindings. Held by the controller's
+  /// record model, so it outlives the form widget, which is rebuilt when
+  /// the user comes back from a row's form.
+  Set<String> get touched => _controller?.record.touched ?? _touched;
+
+  /// Ends the frame's controller: answers that arrive later are dropped.
+  void dispose() => _controller?.dispose();
 
   EditorFrame({
     required this.dataFormCode,
@@ -76,6 +123,7 @@ class EditorFrame {
   /// Changed values compared with [baseline], or pending children.
   bool get hasUnsavedChanges {
     if (pendingChildren.isNotEmpty) return true;
+    final baseline = this.baseline, formState = this.formState;
     if (baseline == null || formState == null) return false;
     return !formValuesEqual(baseline, formState);
   }
@@ -115,24 +163,29 @@ class EditorStack {
     _frames.add(frame);
   }
 
-  /// Pop the topmost frame. Returns the popped frame.
+  /// Pop the topmost frame and dispose it (WG4.5). Returns the popped
+  /// frame; its values stay readable.
   EditorFrame? pop() {
     if (_frames.isEmpty) return null;
-    return _frames.removeLast();
+    return _frames.removeLast()..dispose();
   }
 
-  /// Pop all frames above the given index (inclusive of index+1 and above).
-  /// Returns the list of popped frames.
+  /// Pop all frames above the given index (inclusive of index+1 and above),
+  /// disposing them. Returns the list of popped frames.
   List<EditorFrame> popTo(int index) {
     final popped = <EditorFrame>[];
     while (_frames.length > index + 1) {
-      popped.add(_frames.removeLast());
+      popped.add(_frames.removeLast()..dispose());
     }
     return popped;
   }
 
-  /// Clear the entire stack.
+  /// Clear the entire stack, disposing every frame (also when the screen
+  /// holding the stack closes).
   void clear() {
+    for (final f in _frames) {
+      f.dispose();
+    }
     _frames.clear();
   }
 
@@ -140,4 +193,54 @@ class EditorStack {
   /// differ from what the form started with, or collected pending children.
   bool get hasUnsavedChanges => _frames.any((f) => f.hasUnsavedChanges);
 
+}
+
+/// The frame's pending rows as a [List] over their list model, so a
+/// change through either is seen by both.
+class _PendingList extends ListBase<PendingChild> {
+  _PendingList(this._model);
+  final ListModel<PendingChild> _model;
+
+  @override
+  int get length => _model.length;
+
+  @override
+  set length(int n) {
+    if (n > _model.length) throw UnsupportedError('pending rows: no empty rows');
+    while (_model.length > n) {
+      _model.removeAt(_model.length - 1);
+    }
+  }
+
+  @override
+  PendingChild operator [](int index) => _model[index];
+
+  @override
+  void operator []=(int index, PendingChild value) => _model.setItem(index, value);
+
+  @override
+  void add(PendingChild element) => _model.add(element);
+
+  @override
+  void addAll(Iterable<PendingChild> iterable) {
+    for (final e in List.of(iterable)) {
+      _model.add(e);
+    }
+  }
+
+  @override
+  bool remove(Object? element) {
+    if (element is! PendingChild) return false;
+    final i = _model.items.indexOf(element);
+    if (i < 0) return false;
+    _model.removeAt(i);
+    return true;
+  }
+
+  @override
+  PendingChild removeAt(int index) {
+    final e = _model[index];
+    _model.removeAt(index);
+    return e;
+  }
 }

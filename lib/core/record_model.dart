@@ -4,6 +4,8 @@
 // editable and its message. "Unsaved changes" ([isDirty]) uses today's
 // formValuesEqual. No undo (WG4.3).
 
+import 'dart:collection';
+
 import 'models/form_values.dart';
 import 'notifier.dart';
 import 'text.dart';
@@ -35,13 +37,17 @@ class FieldState {
 }
 
 class RecordModel with CoreNotifier {
-  RecordModel([Map<String, Object?> start = const {}])
+  /// [touched]: a set owned by the caller that the model fills (a form
+  /// given its touched set from outside, `dataForms.md` DF1.2); null = its
+  /// own.
+  RecordModel([Map<String, Object?> start = const {}, Set<String>? touched])
       : _start = Map.of(start),
-        _values = Map.of(start);
+        _values = Map.of(start),
+        _touched = touched ?? <String>{};
 
   Map<String, Object?> _start;
-  Map<String, Object?> _values;
-  final Set<String> _touched = {};
+  final Map<String, Object?> _values;
+  final Set<String> _touched;
   final Map<String, FieldState> _fields = {};
   final Map<String, List<CoreListener>> _fieldListeners = {};
 
@@ -50,6 +56,10 @@ class RecordModel with CoreNotifier {
 
   /// The current values.
   Map<String, Object?> get values => Map.unmodifiable(_values);
+
+  /// The current values as a live read-only view (no copy): it shows
+  /// later changes too (a grid reads the form's values when it fetches).
+  Map<String, Object?> get valuesView => UnmodifiableMapView(_values);
 
   Object? operator [](String key) => _values[key];
 
@@ -85,11 +95,35 @@ class RecordModel with CoreNotifier {
   /// touched (opening a record, after Save).
   void reset(Map<String, Object?> start) {
     _start = Map.of(start);
-    _values = Map.of(start);
+    _values
+      ..clear()
+      ..addAll(_start);
     _touched.clear();
     for (final key in _fieldListeners.keys.toList()) {
       _notifyField(key);
     }
+    notifyListeners();
+  }
+
+  /// Replaces the current values, keeping the start values and the
+  /// touched set (a form shown again for the same record: its values are
+  /// filled in anew, its changes so far stay, widgetLibrary.md WG4.5).
+  void replaceValues(Map<String, Object?> values) {
+    final copy = Map.of(values);
+    _values
+      ..clear()
+      ..addAll(copy);
+    for (final key in _fieldListeners.keys.toList()) {
+      _notifyField(key);
+    }
+    notifyListeners();
+  }
+
+  /// Sets the start values ("unsaved changes" compares with them) without
+  /// changing the current values or the touched set: the form sets them
+  /// once, after the defaults are filled in.
+  void setStart(Map<String, Object?> start) {
+    _start = Map.of(start);
     notifyListeners();
   }
 

@@ -4,7 +4,9 @@ import 'package:graphql/client.dart';
 import 'package:trina_grid/trina_grid.dart';
 import '../app_config_editor/app_config_service.dart';
 import '../graphql_client.dart';
+import '../basic/entity_form_data_source.dart';
 import '../basic/form_renderer_view.dart';
+import '../core/form_controller.dart';
 import '../models/app_config_node.dart';
 import '../models/data_form.dart';
 import '../models/data_form_element.dart';
@@ -233,6 +235,8 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
 
   @override
   void dispose() {
+    // Closing the screen ends the open forms' controllers (WG4.5)
+    _editorStack.clear();
     _tabController?.removeListener(_onTabChanged);
     for (final c in _filterControllers.values) {
       c.dispose();
@@ -755,45 +759,26 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       if (_editorStack.isEmpty) _formsVersion = root.configVersion;
       _configVersion = root.configVersion;
 
+      // The frame's data source (widgetLibrary.md WG5.1) reads the frame
+      // when it calls: its form changes on "Reload form". It loads before
+      // the frame exists.
+      EditorFrame? opened;
+      final data = EntityFormDataSource(
+        form: () => opened?.form ?? form,
+        contextBindings: () => opened?.contextBindings ?? const {},
+        parentLink: () => opened?.parentLink,
+        pendingRows: () => opened?.pendingChildren ?? const [],
+      );
+
+      // A stored record's values; a new record starts with the entity's
+      // own defaults (FB2, `dataForms.md` DF1.1); context bindings still
+      // win in the form.
       Map<String, dynamic>? values;
-      if (entityId != null) {
-        final result = await graphqlClient.query(QueryOptions(
-          document: gql(r'''
-            query LoadFormData($dataFormCode: String!, $entityId: Int!) {
-              dataFormData(dataFormCode: $dataFormCode, entityId: $entityId) {
-                values
-              }
-            }
-          '''),
-          variables: {'dataFormCode': form.code, 'entityId': entityId},
-          fetchPolicy: FetchPolicy.noCache,
-        ));
-        if (result.hasException) {
-          setState(() { _error = 'Load failed: ${result.exception}'; _loading = false; });
-          return;
-        }
-        final data = result.data!['dataFormData'] as Map<String, dynamic>;
-        values = (data['values'] as Map<String, dynamic>?) ?? {};
-      } else if (form.hasEntity) {
-        // A new record starts with the entity's own defaults (FB2,
-        // `dataForms.md` DF1.1); context bindings still win in the form.
-        final result = await graphqlClient.query(QueryOptions(
-          document: gql(r'''
-            query LoadFormDefaults($dataFormCode: String!) {
-              dataFormDefaults(dataFormCode: $dataFormCode) {
-                values
-              }
-            }
-          '''),
-          variables: {'dataFormCode': form.code},
-          fetchPolicy: FetchPolicy.noCache,
-        ));
-        if (result.hasException) {
-          setState(() { _error = 'Load failed: ${result.exception}'; _loading = false; });
-          return;
-        }
-        final data = result.data!['dataFormDefaults'] as Map<String, dynamic>;
-        values = (data['values'] as Map<String, dynamic>?) ?? {};
+      try {
+        values = await data.load(entityId);
+      } on FormLoadFailed catch (failed) {
+        setState(() { _error = failed.toString(); _loading = false; });
+        return;
       }
 
       // Opened from a table with a parentReference (G9): the element bound
@@ -813,7 +798,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         }
       }
 
-      final frame = EditorFrame(
+      final frame = opened = EditorFrame(
         dataFormCode: dataFormCode,
         entityId: entityId,
         contextBindings: bindings,
@@ -822,6 +807,14 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
         parentLink: parentLink,
         form: form,
         initialValues: values,
+      );
+      // The frame owns the form's controller (WG4.5): the form's state
+      // outlives the form widget; the stack disposes it on every way out.
+      frame.controller = FormController(
+        data: data,
+        entityId: entityId,
+        pending: frame.pendingRows,
+        name: 'frame $dataFormCode',
       );
 
       setState(() {
@@ -1149,13 +1142,9 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       entityId: frame.entityId,
       initialValues: frame.formState ?? frame.initialValues,
       contextBindings: frame.contextBindings,
-      onValuesChanged: (values) {
-        frame.formState = values;
-      },
-      onBaselineReady: (values) {
-        frame.baseline ??= values;
-      },
-      touched: frame.touched,
+      // Values, start values, touched set and pending rows live in the
+      // frame's controller (widgetLibrary.md WG4.5)
+      controller: frame.controller,
       pendingChildrenByElement: pendingByElement,
       parentLink: frame.parentLink,
       onBeforeSave: isChildOfUnsavedParent

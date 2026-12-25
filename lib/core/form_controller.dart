@@ -11,10 +11,20 @@
 //
 // It holds the messages, which of them are shown and "first evaluation
 // done"; focus and "typing" stay in the screen (WG4.5). After dispose()
-// later answers are dropped. Not wired into a widget yet (phase WB4a).
+// later answers are dropped.
+//
+// Wired behind today's renderer in phase WB4a: the editor stack's frame
+// owns the controller, so values, start values and the touched set
+// outlive the form widget, which is built anew when the user comes back
+// from a row's form. What a shown form adds to it lives per view
+// ([beginView]/[endView]): messages, shown messages and evaluations
+// start empty with each view, and the answers of calls an earlier view
+// started are dropped, as when today's widget was unmounted.
 
 import 'events.dart';
 import 'form_data_source.dart';
+import 'list_model.dart';
+import 'models/form_values.dart';
 import 'notifier.dart';
 import 'record_model.dart';
 
@@ -23,12 +33,79 @@ class FormController extends CoreNode with CoreNotifier {
     required this.data,
     this.entityId,
     Map<String, Object?> start = const {},
+    Set<String>? touched,
+    ListModel<RecordModel>? pending,
     super.parent,
     super.name,
-  }) : record = RecordModel(start);
+  })  : record = RecordModel(start, touched),
+        pending = pending ?? ListModel<RecordModel>();
 
   final FormDataSource data;
   final RecordModel record;
+
+  /// Pending child rows (WG4.4): rows added in this form's tables while
+  /// the record has no id, saved with it. They can only be removed.
+  final ListModel<RecordModel> pending;
+
+  /// The keys of the fields the form may write, in form order; only these
+  /// are saved, reported and compared for "unsaved changes".
+  List<String> writableKeys = const [];
+
+  /// The values of [writableKeys].
+  Map<String, Object?> get writableValues => {for (final k in writableKeys) k: record[k]};
+
+  bool _edited = false;
+  bool _hasStart = false;
+
+  /// Whether the user changed a field since the controller was made.
+  bool get edited => _edited;
+
+  /// The writable values once the user changed a field, else null (what
+  /// the editor frame calls its form state).
+  Map<String, Object?>? get formState => _edited ? writableValues : null;
+
+  /// The values the form started with, once set ([startOnce]).
+  Map<String, Object?>? get baseline => _hasStart ? record.startValues : null;
+
+  /// Sets the start values the first time only (the form is built again
+  /// when the user comes back from a row; its start stays).
+  void startOnce(Map<String, Object?> start) {
+    if (_hasStart) return;
+    _hasStart = true;
+    record.setStart(start);
+  }
+
+  /// Unsaved changes: pending rows, or writable values that differ from
+  /// the start values (by formValuesEqual, WG4.3).
+  bool get hasUnsavedChanges {
+    if (pending.length > 0) return true;
+    final state = formState, start = baseline;
+    if (state == null || start == null) return false;
+    return !formValuesEqual(start, state);
+  }
+
+  int _view = 0;
+
+  /// A form starts showing this controller: messages, shown messages and
+  /// evaluations start empty, as does "first evaluation done", and the
+  /// answers of calls started before are dropped. Returns the view's
+  /// token for [endView].
+  int beginView() {
+    _view++;
+    _messages.clear();
+    _shown.clear();
+    _evaluations.clear();
+    _evaluatedSeq.clear();
+    _firstEvaluationDone = false;
+    return _view;
+  }
+
+  /// The form of view [view] is gone: answers that arrive later are
+  /// dropped. Does nothing when a newer view has begun already (the new
+  /// form is built before the old one is disposed).
+  void endView(int view) {
+    if (view == _view) _view++;
+  }
 
   /// The record's id; null for a new record.
   Object? entityId;
@@ -56,6 +133,13 @@ class FormController extends CoreNode with CoreNotifier {
   /// The latest evaluation answer per element.
   Map<String, ElementEvaluation> get evaluations => Map.unmodifiable(_evaluations);
 
+  /// The latest evaluation answer of element [key] (no copy of the map).
+  ElementEvaluation? evaluation(String key) => _evaluations[key];
+
+  /// Lets the messages of [keys] show (all messages when null): Save shows
+  /// every message before it checks again.
+  void showMessages([Iterable<String>? keys]) => _shown.addAll(keys ?? _messages.keys);
+
   /// True once the first evaluation answered (or failed).
   bool get firstEvaluationDone => _firstEvaluationDone;
 
@@ -78,21 +162,24 @@ class FormController extends CoreNode with CoreNotifier {
     final old = record[key];
     record.setValue(key, value);
     _shown.add(key);
+    _edited = true;
     emit(ValueChanged(key, oldValue: old, newValue: value));
   }
 
-  /// Runs the check with the current values. Returns the messages (also of
-  /// an older call), or null when the call failed or the controller is
-  /// disposed.
-  Future<Map<String, String>?> check({bool showAll = false}) async {
+  /// Runs the check with the current values, or with [values] (the ones
+  /// the form sends: of a new record only the touched and bound ones).
+  /// Returns the messages (also of an older call), or null when the call
+  /// failed, the controller is disposed or the view that started it ended.
+  Future<Map<String, String>?> check({bool showAll = false, Map<String, Object?>? values}) async {
     final seq = ++_checkSeq;
+    final view = _view;
     Map<String, String> results;
     try {
-      results = await data.check(record.values, entityId: entityId);
+      results = await data.check(values ?? record.values, entityId: entityId);
     } catch (_) {
       return null;
     }
-    if (_disposed) return null;
+    if (_disposed || view != _view) return null;
     if (seq == _checkSeq) {
       _messages
         ..clear()
@@ -104,24 +191,29 @@ class FormController extends CoreNode with CoreNotifier {
   }
 
   /// Runs the evaluation after a change of [changedElement] (null: all).
-  Future<void> evaluate({String? changedElement}) async {
+  /// Returns the keys whose answer was applied, or null when the call
+  /// failed or its answer was dropped (disposed, view ended).
+  Future<Set<String>?> evaluate({String? changedElement}) async {
     final seq = ++_evaluateSeq;
+    final view = _view;
     Map<String, ElementEvaluation> states;
     try {
       states = await data.evaluate(record.values,
           changedElement: changedElement, entityId: entityId);
     } catch (_) {
-      if (!_disposed && !_firstEvaluationDone) {
+      if (!_disposed && view == _view && !_firstEvaluationDone) {
         _firstEvaluationDone = true;
         notifyListeners();
       }
-      return;
+      return null;
     }
-    if (_disposed) return;
+    if (_disposed || view != _view) return null;
     _firstEvaluationDone = true;
+    final applied = <String>{};
     for (final entry in states.entries) {
       if ((_evaluatedSeq[entry.key] ?? 0) > seq) continue; // a newer answer was here first
       _evaluatedSeq[entry.key] = seq;
+      applied.add(entry.key);
       final state = entry.value;
       _evaluations[entry.key] = state;
       final field = record.fieldState(entry.key);
@@ -132,6 +224,7 @@ class FormController extends CoreNode with CoreNotifier {
       if (state.hasValue) record.setValue(entry.key, state.value, touch: false);
     }
     notifyListeners();
+    return applied;
   }
 
   /// Checks with every message shown, then saves when there is none.

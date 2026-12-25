@@ -1,8 +1,9 @@
 // Where a form's data comes from (widgetLibrary.md WG5.1): the renderer
 // never calls the server itself; it gets a FormDataSource with load, save,
 // check, evaluate, candidates (for selects) and rows (for grids).
-// Implementations come later: EntityFormDataSource (app forms, today's
-// GraphQL calls byte for byte) and ConfigNodeDataSource (config forms).
+// Implementations: EntityFormDataSource in the binding
+// (lib/basic/entity_form_data_source.dart: app forms, today's GraphQL calls
+// byte for byte, phase WB4a); ConfigNodeDataSource (config forms) later.
 
 /// The evaluation answer for one element (`expressions.md` E3.5): what
 /// today's ElementState carries; [json] keeps the whole answer (options,
@@ -19,8 +20,17 @@ class ElementEvaluation {
   final Object? value;
   final Map<String, Object?> json;
 
+  /// The binding's own form of the answer (the app forms' ElementState),
+  /// kept as it arrived so the screen need not parse [json] again.
+  final Object? detail;
+
   const ElementEvaluation(
-      {this.visible = true, this.editable, this.hasValue = false, this.value, this.json = const {}});
+      {this.visible = true,
+      this.editable,
+      this.hasValue = false,
+      this.value,
+      this.json = const {},
+      this.detail});
 
   factory ElementEvaluation.fromJson(Map<String, Object?> json) => ElementEvaluation(
         visible: json['visible'] as bool? ?? true,

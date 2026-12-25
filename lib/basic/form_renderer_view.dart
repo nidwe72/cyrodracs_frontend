@@ -6,7 +6,9 @@ import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import 'package:graphql/client.dart';
 import 'package:trina_grid/trina_grid.dart';
 import '../app_config_editor/app_config_service.dart';
+import '../core/form_controller.dart';
 import '../graphql_client.dart';
+import 'entity_form_data_source.dart';
 import '../models/data_form.dart';
 import '../models/data_form_element.dart';
 import '../models/column_filter_meta.dart';
@@ -73,6 +75,13 @@ class FormRendererView extends StatefulWidget {
   /// frame) so it outlives this widget when the form is rebuilt; null =
   /// the form keeps its own.
   final Set<String>? touched;
+  /// The form's state (widgetLibrary.md WG4.4, WG4.5): values, start
+  /// values, touched set, messages, sequence numbers, pending rows. Owned
+  /// by the caller (the editor stack's frame), so it survives this widget;
+  /// the caller disposes it. Null: the form makes its own on an
+  /// [EntityFormDataSource] from the parameters above and disposes it with
+  /// itself (forms outside the stack).
+  final FormController? controller;
 
   const FormRendererView({
     super.key,
@@ -90,6 +99,7 @@ class FormRendererView extends StatefulWidget {
     this.onRemovePending,
     this.onBaselineReady,
     this.touched,
+    this.controller,
   });
 
   @override
@@ -98,33 +108,40 @@ class FormRendererView extends StatefulWidget {
 
 class _FormRendererViewState extends State<FormRendererView> {
   final _formKey = GlobalKey<FormState>();
-  final Map<String, dynamic> _values = {};
-  final Map<String, String> _displayLabels = {}; // entity select labels for display
-  final Map<String, int> _reloadCounters = {}; // per-element reload counter for forcing rebuilds
-  final Map<String, ElementState> _elementStates = {}; // central element state from evaluate endpoint
+
+  // ── The form's state lives in the controller (widgetLibrary.md WG4.4,
+  // WG4.5): values, start values, touched set, messages and which are
+  // shown, the check and evaluation sequence numbers, the evaluation
+  // answers, "first evaluation done", pending rows. Focus, typing and
+  // what only this screen draws stay here.
+  late final FormController _controller;
+  /// The controller this widget made itself (no [FormRendererView.controller]);
+  /// disposed with the widget.
+  FormController? _ownController;
+  /// This widget's view of the controller ([FormController.beginView]).
+  late final int _view;
+  late final EntityFormDataSource _data;
+
+  /// The current values (a live view of the record model).
+  Map<String, dynamic> get _values => _controller.record.valuesView;
+  /// The evaluation answer of element [key] (ElementState, E3.5).
+  ElementState? _elementState(String key) => _controller.evaluation(key)?.detail as ElementState?;
   /// True once the first evaluation answered (or failed): until then entity
   /// selects wait for their (possibly filtered) options instead of loading
   /// the unfiltered list themselves.
-  bool _initialEvaluationDone = false;
+  bool get _initialEvaluationDone => _controller.firstEvaluationDone;
+
+  final Map<String, String> _displayLabels = {}; // entity select labels for display
+  final Map<String, int> _reloadCounters = {}; // per-element reload counter for forcing rebuilds
   String? _submitResult;
 
   // ── Validity (FC1, `validity.md` VR7) ──────────────────────────────
-  /// Messages of the latest check answer, by element code.
-  final Map<String, String> _messages = {};
-  /// Elements whose messages may show: the ones the user changed, and
-  /// all after the check on opening a stored record or on Save.
-  final Set<String> _shown = {};
+  // Messages and which of them may show are the controller's.
   /// Elements typed in since they last lost the focus: their own message
   /// is hidden until the focus leaves the element.
   final Set<String> _typing = {};
   /// The values the last check was sent with ("changed since last check").
   Map<String, dynamic> _checkedValues = {};
-  /// Number of the latest check call; older answers are dropped.
-  int _checkSeq = 0;
-  /// Number of the latest evaluation call, and per element the number of
-  /// the call whose answer it shows (see [_evaluateForm]).
-  int _evaluateSeq = 0;
-  final Map<String, int> _evaluatedSeq = {};
   bool _saving = false;
   /// One focus node per element, around the whole element (its text and
   /// its own buttons): the element is left when this node loses the focus.
@@ -150,13 +167,10 @@ class _FormRendererViewState extends State<FormRendererView> {
 
   /// Values of the elements the form may write (see
   /// [DataFormElement.isWritable]); only these are saved and reported.
-  Map<String, dynamic> get _writableValues => {
-        for (final e in widget.form.elements)
-          if (e.isWritable) e.key: _values[e.key],
-      };
+  Map<String, dynamic> get _writableValues => _controller.writableValues;
 
   /// The elements the user changed (see [FormRendererView.touched]).
-  late final Set<String> _touched = widget.touched ?? <String>{};
+  Set<String> get _touched => _controller.record.touched;
 
   /// The values the check and the save send: of a stored record every
   /// writable value; of a new record only the touched and the bound ones
@@ -174,9 +188,8 @@ class _FormRendererViewState extends State<FormRendererView> {
   void _updateValue(String key, dynamic value, {_ChangedBy? how}) {
     // Empty text is no value (bug-fix plan B2).
     if (value is String && value.trim().isEmpty) value = null;
-    _values[key] = value;
-    _touched.add(key);
-    _shown.add(key);
+    // The record model takes it, marks it touched, lets its message show
+    _controller.setValue(key, value);
     final element = widget.form.elements.where((e) => e.key == key).firstOrNull;
     if (how == _ChangedBy.pick) {
       _typing.remove(key); // a picked year counts like a picked value
@@ -200,8 +213,8 @@ class _FormRendererViewState extends State<FormRendererView> {
     if (hasDependents) {
       for (final e in widget.form.elements) {
         if (e.reloadOnChangeOf.contains(key) && e.isWritable) {
-          _values[e.key] = null;
-          _touched.add(e.key); // emptied on screen, so saved empty too
+          // emptied on screen, so touched: saved empty too
+          _controller.record.setValue(e.key, null);
           _displayLabels.remove(e.key);
         }
       }
@@ -211,93 +224,48 @@ class _FormRendererViewState extends State<FormRendererView> {
     widget.onValuesChanged?.call(_writableValues);
   }
 
-  /// Runs the evaluation (E3.5). Every call is numbered like the check.
-  /// An answer covers only the elements affected by its change, so an
-  /// older answer is still applied, but never to an element a newer
-  /// answer has already set (LB2).
+  /// Runs the evaluation (E3.5) through the controller, which numbers
+  /// every call like the check: an answer covers only the elements
+  /// affected by its change, so an older answer is still applied, but
+  /// never to an element a newer answer has already set (LB2). Read-only
+  /// (dotted) elements get their value from it. Evaluation errors leave
+  /// the form usable; entity selects then load their options themselves.
   Future<void> _evaluateForm({String? changedElement}) async {
-    final formCode = widget.form.code;
-    if (formCode == null) return;
-    final seq = ++_evaluateSeq;
-    try {
-      final service = AppConfigService();
-      final states = await service.fetchFormEvaluation(
-        dataFormCode: formCode,
-        entityId: widget.entityId,
-        changedElement: changedElement,
-        formState: _buildFormState(),
-        lockedElements: _lockedSelects(),
-      );
-      if (!mounted) return;
-      setState(() {
-        _initialEvaluationDone = true;
-        for (final entry in states.entries) {
-          if ((_evaluatedSeq[entry.key] ?? 0) > seq) continue; // a newer answer was here first
-          _evaluatedSeq[entry.key] = seq;
-          _elementStates[entry.key] = entry.value;
-          // Bump reload counters for elements whose options or value changed
-          if (entry.value.options != null || entry.value.hasValue) {
-            _reloadCounters[entry.key] = (_reloadCounters[entry.key] ?? 0) + 1;
-          }
-          // Read-only (dotted) elements get their value from the evaluation
-          if (entry.value.hasValue) _values[entry.key] = entry.value.value;
+    if (widget.form.code == null) return;
+    final applied = await _controller.evaluate(changedElement: changedElement);
+    if (!mounted || applied == null) return;
+    setState(() {
+      // Bump reload counters for elements whose options or value changed
+      for (final key in applied) {
+        final state = _elementState(key);
+        if (state != null && (state.options != null || state.hasValue)) {
+          _reloadCounters[key] = (_reloadCounters[key] ?? 0) + 1;
         }
-      });
-    } catch (_) {
-      // Evaluation errors leave the form usable; entity selects then load
-      // their options themselves.
-      if (mounted && !_initialEvaluationDone) setState(() => _initialEvaluationDone = true);
-    }
+      }
+    });
   }
 
-  /// The input of the check call and of the save: the writable values by
-  /// element code, the record's id, the table it was opened from (only
-  /// when that record has an id: a row of an unsaved parent is checked
-  /// without it, VR2.3) and the pending rows.
-  Map<String, dynamic> _formInput({required bool forCheck}) {
-    final allPending = <Map<String, dynamic>>[
-      for (final entry in widget.pendingChildrenByElement.entries)
-        for (final pending in entry.value) pending.toJson(),
-    ];
-    final parent = widget.parentLink;
-    final sendParent = parent != null && (!forCheck || parent['entityId'] != null);
-    return {
-      'dataFormCode': widget.form.code,
-      'values': _valuesToSend,
-      if (widget.entityId != null) 'entityId': widget.entityId,
-      if (allPending.isNotEmpty) 'pendingChildren': allPending,
-      if (sendParent) 'parent': parent,
-    };
-  }
-
-  /// Runs the check call (VR3.3) with the current values. Every call is
-  /// numbered; an answer that is not the latest is not shown. Returns the
-  /// messages (also of an older call, for Save), or null when the call
-  /// failed: then nothing is blocked (the server checks on Save anyway).
-  /// [showAll]: show the messages of every element (opening, Save).
+  /// Runs the check call (VR3.3) with the values the form sends. The
+  /// controller numbers every call; an answer that is not the latest is
+  /// not shown. Returns the messages (also of an older call, for Save),
+  /// or null when the call failed: then nothing is blocked (the server
+  /// checks on Save anyway). [showAll]: show the messages of every
+  /// element (opening, Save).
   Future<Map<String, String>?> _check({bool showAll = false}) async {
     if (widget.form.code == null || !widget.form.hasEntity) return null;
     _stepCheck.cancel(); // this check covers the latest ▲▼ clicks too
-    final seq = ++_checkSeq;
+    final seq = _controller.checkSequence + 1;
     _checkedValues = Map<String, dynamic>.of(_values);
-    Map<String, String> results;
-    try {
-      results = await AppConfigService().checkDataForm(_formInput(forCheck: true));
-    } catch (_) {
-      return null;
-    }
-    if (mounted && seq == _checkSeq) {
-      setState(() {
-        _messages
-          ..clear()
-          ..addAll(results);
-        if (showAll) {
-          _shown.addAll(results.keys);
-          _typing.clear();
-        }
-      });
+    final results = await _controller.check(showAll: showAll, values: _valuesToSend);
+    if (results != null && mounted && seq == _controller.checkSequence && showAll) {
+      setState(() => _typing.clear());
     }
     return results;
+  }
+
+  /// The controller's state changed (an answer arrived): draw it.
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
   }
 
   /// The focus left element [e]: check it if its value changed since the
@@ -314,8 +282,8 @@ class _FormRendererViewState extends State<FormRendererView> {
 
   /// The message shown under [e], or null.
   String? _messageFor(DataFormElement e) {
-    if (_typing.contains(e.key) || !_shown.contains(e.key)) return null;
-    return _messages[e.key];
+    if (_typing.contains(e.key)) return null;
+    return _controller.shownMessage(e.key);
   }
 
   /// The form a GRID's rows open in (its dataFormRef, G9.6).
@@ -324,21 +292,11 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// The title of that form for "+" and breadcrumbs.
   String? _rowFormTitle(DataFormElement e) => e.rowFormLabel;
 
-  /// Selects shown locked for a reason only the form knows: bound to the
-  /// parent row. The backend adds selects that are not editable by
-  /// configuration or rule itself (F8).
-  List<String> _lockedSelects() => [
-        for (final e in widget.form.elements)
-          if (e.type == DataFormElementType.entitySelect &&
-              (widget.contextBindings.containsKey(e.key) || !e.isWritable))
-            e.key,
-      ];
-
   /// A locked select as text (F8): the record's text from the evaluation,
   /// no option list. Empty while the evaluation runs and when there is no
   /// value; marked when the record does not exist.
   Widget _lockedSelectText(DataFormElement e) {
-    final state = _elementStates[e.key];
+    final state = _elementState(e.key);
     final missing = state?.missing ?? false;
     final text = missing ? '(record ${_values[e.key]} not found)' : (state?.label ?? '');
     return Padding(
@@ -353,36 +311,49 @@ class _FormRendererViewState extends State<FormRendererView> {
     );
   }
 
-  /// Converts _values to Map<String, String> for the backend.
-  /// Uses dataBinding paths as keys (JPA field names) instead of element
-  /// keys; read-only elements are left out.
-  Map<String, String> _buildFormState() {
-    final result = <String, String>{};
-    for (final e in widget.form.elements) {
-      if (!e.isWritable) continue;
-      final v = _values[e.key];
-      if (v == null) continue;
-      result[e.bindingPath] = v is List ? v.join(',') : v.toString();
-    }
-    return result;
-  }
+  /// The values for the backend (by data binding path, see
+  /// [entityFormState]).
+  Map<String, String> _buildFormState() => entityFormState(widget.form, _values);
 
   @override
   void initState() {
     super.initState();
+    final given = widget.controller;
+    if (given != null) {
+      _controller = given;
+      _data = given.data as EntityFormDataSource;
+    } else {
+      // A form outside the editor stack (widgetLibrary.md WG4.5): its own
+      // controller on today's calls, reading this widget's parameters.
+      _data = EntityFormDataSource(
+        form: () => widget.form,
+        contextBindings: () => widget.contextBindings,
+        parentLink: () => widget.parentLink,
+        pendingRows: () => [for (final l in widget.pendingChildrenByElement.values) ...l],
+      );
+      _controller = _ownController =
+          FormController(data: _data, entityId: widget.entityId, touched: widget.touched);
+    }
+    _controller.entityId = widget.entityId;
+    _controller.writableKeys = [for (final e in widget.form.elements) if (e.isWritable) e.key];
+    // Messages, evaluations and "first evaluation done" start anew with
+    // each form shown; values, start values and touched stay (WG4.5).
+    _view = _controller.beginView();
+    _controller.addListener(_onControllerChanged);
     final initial = widget.initialValues;
+    final values = <String, dynamic>{};
     for (final e in widget.form.elements) {
       // Context-bound fields get their value from the binding, overriding initial
       if (widget.contextBindings.containsKey(e.key)) {
-        _values[e.key] = widget.contextBindings[e.key];
+        values[e.key] = widget.contextBindings[e.key];
       } else if (initial != null && initial.containsKey(e.key)) {
-        _values[e.key] = initial[e.key];
+        values[e.key] = initial[e.key];
       } else {
         // A new record's values come from the entity's defaults
         // (initialValues, FB2 `dataForms.md` DF1.1); a field without one is
         // empty: a checkbox or toggle shows unticked, a slider its minimum,
         // a rating no star, and they stay empty until touched (DF1.2).
-        _values[e.key] = switch (e.type) {
+        values[e.key] = switch (e.type) {
           DataFormElementType.checkboxGroup ||
           DataFormElementType.multiSelect =>
             <String>[],
@@ -390,6 +361,10 @@ class _FormRendererViewState extends State<FormRendererView> {
         };
       }
     }
+    _controller.record.replaceValues(values);
+    // The start values are set once per controller: a form built again
+    // after a row's form keeps the first ones.
+    _controller.startOnce(_writableValues);
     widget.onBaselineReady?.call(_writableValues);
     _checkedValues = Map<String, dynamic>.of(_values);
     // Initial evaluation: determine visibility and options for all elements.
@@ -403,12 +378,27 @@ class _FormRendererViewState extends State<FormRendererView> {
     });
   }
 
+  /// The widget is reused with new parameters (same place, no new key):
+  /// what was read from the widget on each call before is kept current.
+  @override
+  void didUpdateWidget(FormRendererView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    assert(identical(oldWidget.controller, widget.controller),
+        'a new controller needs a new form widget (key)');
+    _controller.entityId = widget.entityId;
+    _controller.writableKeys = [for (final e in widget.form.elements) if (e.isWritable) e.key];
+  }
+
   @override
   void dispose() {
     for (final n in _elementFocus.values) {
       n.dispose();
     }
     _stepCheck.dispose();
+    // Answers of calls this form started are dropped from now on (WG4.5)
+    _controller.removeListener(_onControllerChanged);
+    _controller.endView(_view);
+    _ownController?.dispose();
     super.dispose();
   }
 
@@ -420,7 +410,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     final valid = _formKey.currentState!.validate();
     setState(() {
       _typing.clear();
-      _shown.addAll(_messages.keys);
+      _controller.showMessages();
     });
     if (!valid) return;
     _formKey.currentState!.save();
@@ -471,32 +461,21 @@ class _FormRendererViewState extends State<FormRendererView> {
       if (!shouldPersist) return; // Caller handled it
     }
 
-    final body = _formInput(forCheck: false);
     try {
-      final result = await graphqlClient.mutate(MutationOptions(
-        document: gql(r'''
-          mutation SaveFormData($input: DataFormDataInput!) {
-            saveDataFormData(input: $input) {
-              success error data { entityId }
-            }
-          }
-        '''),
-        variables: {'input': body},
-        fetchPolicy: FetchPolicy.noCache,
-      ));
-      if (result.hasException) throw result.exception!;
-      final saveResult = result.data!['saveDataFormData'] as Map<String, dynamic>;
-      if (saveResult['success'] == true) {
-        final entityId = (saveResult['data'] as Map<String, dynamic>?)?['entityId'];
-        setState(() {
-          _submitResult = 'Saved entity (id=$entityId)\n'
-              '${filteredValues.entries.map((e) => '${e.key}: ${e.value ?? '-'}').join('\n')}';
-        });
-        widget.onSaved?.call();
-      } else {
-        setState(() => _submitResult = 'Error: ${saveResult['error'] ?? 'Unknown error'}');
-      }
+      final saved = await _data.save(_valuesToSend, entityId: widget.entityId);
+      // The form was closed meanwhile: the answer is dropped (WG4.5)
+      if (!mounted) return;
+      final entityId = saved['entityId'];
+      setState(() {
+        _submitResult = 'Saved entity (id=$entityId)\n'
+            '${filteredValues.entries.map((e) => '${e.key}: ${e.value ?? '-'}').join('\n')}';
+      });
+      widget.onSaved?.call();
+    } on FormSaveRefused catch (refused) {
+      if (!mounted) return;
+      setState(() => _submitResult = refused.toString());
     } catch (e) {
+      if (!mounted) return;
       setState(() => _submitResult = 'Error: $e');
     }
   }
@@ -507,11 +486,11 @@ class _FormRendererViewState extends State<FormRendererView> {
   bool _canEdit(DataFormElement e) {
     if (!e.isWritable) return false;
     if (e.editabilityExpressionRef == null) return true;
-    return _elementStates[e.key]?.editable ?? false;
+    return _elementState(e.key)?.editable ?? false;
   }
 
   bool _isElementVisible(DataFormElement e) {
-    final state = _elementStates[e.key];
+    final state = _elementState(e.key);
     if (state == null) return true; // no state = visible by default
     return state.visible;
   }
@@ -810,10 +789,10 @@ class _FormRendererViewState extends State<FormRendererView> {
             dataFormCode: widget.form.code,
             entityId: widget.entityId,
             formState: _buildFormState(),
-            preloadedOptions: _elementStates[e.key]?.options,
+            preloadedOptions: _elementState(e.key)?.options,
             waitForOptions: !_initialEvaluationDone,
-            searchable: _elementStates[e.key]?.searchable ?? false,
-            currentLabel: _elementStates[e.key]?.label,
+            searchable: _elementState(e.key)?.searchable ?? false,
+            currentLabel: _elementState(e.key)?.label,
             elementCode: e.key,
           ),
         DataFormElementType.grid => _GridField(
@@ -3194,26 +3173,14 @@ class _GridFieldState extends State<_GridField> {
       // Embedded GRIDs omit `size` so the backend treats it as "all rows"
       // (gridElement.md G1.6.4). `baselineTotal` is the unfiltered count
       // used by the (N of M) row-count badge per G1.6.9.
-      final result = await graphqlClient.query(QueryOptions(
-        document: gql(r'''
-          query GridData($input: GridDataInput!) {
-            gridData(input: $input) {
-              items totalCount baselineTotal
-            }
-          }
-        '''),
-        variables: {
-          'input': {
-            'dataFormCode': widget.dataFormCode,
-            'elementCode': widget.elementCode,
-            'entityId': widget.entityId,
-            'formState': formStateEntries,
-            if (userSort != null) 'userSort': userSort,
-            if (userFilter != null) 'userFilter': userFilter,
-          },
-        },
-        fetchPolicy: FetchPolicy.noCache,
-      ));
+      final result = await fetchGridData(
+        dataFormCode: widget.dataFormCode,
+        elementCode: widget.elementCode,
+        entityId: widget.entityId,
+        formStateEntries: formStateEntries,
+        userSort: userSort,
+        userFilter: userFilter,
+      );
       if (mySeq != _fetchSeq || !mounted) return;
       if (result.hasException) throw result.exception!;
       final data = result.data!['gridData'] as Map<String, dynamic>;
