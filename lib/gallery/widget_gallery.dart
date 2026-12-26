@@ -7,6 +7,7 @@ import '../core/value_model.dart';
 import '../widgets/action_button.dart';
 import '../widgets/fields/checkbox_field.dart';
 import '../widgets/fields/checkbox_group_field.dart';
+import '../widgets/fields/completion_text_field.dart';
 import '../widgets/fields/date_field.dart';
 import '../widgets/fields/date_range_field.dart';
 import '../widgets/fields/date_time_field.dart';
@@ -86,6 +87,7 @@ class _WidgetGalleryState extends State<WidgetGallery> {
     final toggle = ValueModel<bool>(false);
     final slider = ValueModel<double?>(30);
     final rating = ValueModel<int?>(3);
+    final path = ValueModel<String?>('name');
     const colours = ['red', 'green', 'blue'];
     return [
       _Sample('text', text, (b) => TextInputField(model: text, label: _l('Text'))),
@@ -102,6 +104,20 @@ class _WidgetGalleryState extends State<WidgetGallery> {
       _Sample('yearMonth', yearMonth, (b) => YearMonthField(model: yearMonth, label: _l('Year and month'))),
       _Sample('year', year, (b) => YearPickerField(model: year, label: _l('Year'), testIdBase: b)),
       _Sample('select', select, (b) => SelectField(model: select, label: _l('Select'), options: colours)),
+      _Sample(
+          'completionText',
+          path,
+          (b) => CompletionTextField(
+                model: path,
+                label: _l('Text with completions'),
+                prefix: 'Contact.',
+                testIdBase: b,
+                completions: const [
+                  FieldCompletion('name', javaType: 'String'),
+                  FieldCompletion('lastName', javaType: 'String'),
+                  FieldCompletion('nationality', leaf: false, javaType: 'Country'),
+                ],
+              )),
       _Sample(
           'searchableSelect',
           searchable,

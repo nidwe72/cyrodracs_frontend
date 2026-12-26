@@ -3,7 +3,8 @@
 // check, evaluate, candidates (for selects) and rows (for grids).
 // Implementations: EntityFormDataSource in the binding
 // (lib/basic/entity_form_data_source.dart: app forms, today's GraphQL calls
-// byte for byte, phase WB4a); ConfigNodeDataSource (config forms) later.
+// byte for byte, phase WB4a); ConfigNodeDataSource for a config node
+// (lib/app_config_editor/config_node_data_source.dart, phase WB5b).
 // Since WB3b the form grid (lib/widgets/grid/form_grid.dart) fills its
 // stored rows through [FormDataSource.rows] (values, sort, filter, page)
 // and reads its column filters and the paths of pending rows here too.
@@ -29,13 +30,20 @@ class ElementEvaluation {
   /// kept as it arrived so the screen need not parse [json] again.
   final Object? detail;
 
+  /// A note on the element that does not block Save: a config form's
+  /// problem of the stored configuration (the checker's issue of the node,
+  /// WG5.1); shown under the field while it has no message of its own.
+  /// App forms leave it null.
+  final String? message;
+
   const ElementEvaluation(
       {this.visible = true,
       this.editable,
       this.hasValue = false,
       this.value,
       this.json = const {},
-      this.detail});
+      this.detail,
+      this.message});
 
   factory ElementEvaluation.fromJson(Map<String, Object?> json) => ElementEvaluation(
         visible: json['visible'] as bool? ?? true,

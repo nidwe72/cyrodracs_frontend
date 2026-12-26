@@ -46,6 +46,10 @@ class ElementDescription {
   final String? rowFormLabel;
   final String? unknownType;
 
+  /// A select offers "(none)" (configured selects always do); a coded
+  /// select whose value is never empty sets it false (WG6).
+  final bool noneOption;
+
   ElementDescription({
     required this.key,
     required this.label,
@@ -75,6 +79,7 @@ class ElementDescription {
     this.allowAdd = true,
     this.rowFormLabel,
     this.unknownType,
+    this.noneOption = true,
   }) : widget = widget ?? type.name;
 
   /// The attribute path the element reads and writes: its data binding,
@@ -200,6 +205,7 @@ class ElementDescription {
         'allowAdd': allowAdd,
         'rowFormLabel': rowFormLabel,
         'unknownType': unknownType,
+        if (!noneOption) 'noneOption': false,
       };
 
   /// Reads a v1 description. Throws a [FormatException] on another
@@ -246,6 +252,7 @@ class ElementDescription {
       allowAdd: json['allowAdd'] as bool? ?? true,
       rowFormLabel: json['rowFormLabel'] as String?,
       unknownType: json['unknownType'] as String?,
+      noneOption: json['noneOption'] as bool? ?? true,
     );
   }
 }

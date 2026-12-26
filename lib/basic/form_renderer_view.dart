@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import '../app_config_editor/app_config_service.dart' show ElementState, EntityOption;
+import '../core/config_forms.dart';
 import '../core/description.dart';
+import '../core/list_source.dart';
 import '../core/events.dart' show Subscription;
 import '../core/form_controller.dart';
 import '../core/form_data_source.dart';
@@ -21,6 +23,7 @@ import '../core/text.dart' as core;
 import '../core/value_model.dart';
 import '../widgets/fields/checkbox_field.dart';
 import '../widgets/fields/checkbox_group_field.dart';
+import '../widgets/fields/completion_text_field.dart';
 import '../widgets/fields/date_field.dart';
 import '../widgets/fields/date_range_field.dart';
 import '../widgets/fields/date_time_field.dart';
@@ -64,6 +67,14 @@ typedef GridDeleteCallback = Future<String?> Function({
   required String elementCode,
   required int entityId,
 });
+
+/// Where a form is shown: an app form on its page (centred, at most 960
+/// wide, "Submit", the saved record or the error under a line), or a
+/// coded config form in the config editor's panel (widgetLibrary.md WG6:
+/// as the hand-built panel drew it, padding 16, left-aligned, the save
+/// error in red above the buttons, nothing after a save: the editor
+/// shows the new tree).
+enum FormLayout { page, panel }
 
 /// The form renderer (widgetLibrary.md WG2): it turns a form description
 /// (layer 2) into the library's widgets (layer 1); the data comes from
@@ -110,6 +121,23 @@ class FormRendererView extends StatefulWidget {
   /// itself (forms outside the stack).
   final FormController? controller;
 
+  /// Page or config panel (see [FormLayout]).
+  final FormLayout layout;
+
+  /// The save button's word; null: "Submit".
+  final String? saveLabel;
+
+  /// Drawn above the fields (the config panel's node type).
+  final Widget? header;
+
+  /// Drawn after the save button in its row (the config panel's Copy and
+  /// Delete).
+  final List<Widget> extraActions;
+
+  /// An error of the caller's own actions (the config panel's Copy and
+  /// Delete), shown where a save error shows.
+  final String? errorText;
+
   const FormRendererView({
     super.key,
     required this.form,
@@ -127,6 +155,11 @@ class FormRendererView extends StatefulWidget {
     this.onBaselineReady,
     this.touched,
     this.controller,
+    this.layout = FormLayout.page,
+    this.saveLabel,
+    this.header,
+    this.extraActions = const [],
+    this.errorText,
   });
 
   @override
@@ -147,7 +180,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   FormController? _ownController;
   /// This widget's view of the controller ([FormController.beginView]).
   late final int _view;
-  late final EntityFormDataSource _data;
+  late final FormDataSource _data;
 
   /// The current values (a live view of the record model).
   Map<String, dynamic> get _values => _controller.record.valuesView;
@@ -184,7 +217,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   Map<String, dynamic> _checkedValues = {};
   bool _saving = false;
   /// The form's Save button (widgetLibrary.md WG11.1).
-  late final _saveAction = literalAction('Submit', _onSubmit, icon: 'save');
+  late final _saveAction = literalAction(widget.saveLabel ?? 'Submit', _onSubmit, icon: 'save');
   /// One focus node per element, around the whole element (its text and
   /// its own buttons): the element is left when this node loses the focus.
   final Map<String, FocusNode> _elementFocus = {};
@@ -321,10 +354,11 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
   }
 
-  /// The message shown under [e], or null.
+  /// The message shown under [e], or null: its check message, else a
+  /// note of its evaluation (a config form's stored problem, WG5.1).
   String? _messageFor(ElementDescription e) {
     if (_typing.contains(e.key)) return null;
-    return _controller.shownMessage(e.key);
+    return _controller.shownMessage(e.key) ?? _controller.evaluation(e.key)?.message;
   }
 
   /// The form a GRID's rows open in (its dataFormRef, G9.6).
@@ -356,7 +390,9 @@ class _FormRendererViewState extends State<FormRendererView> {
     final given = widget.controller;
     if (given != null) {
       _controller = given;
-      _data = given.data as EntityFormDataSource;
+      // App forms: an EntityFormDataSource; a coded config form: a
+      // ConfigNodeDataSource (WG5.1)
+      _data = given.data;
     } else {
       // A form outside the editor stack (widgetLibrary.md WG4.5): its own
       // controller on today's calls, reading this widget's parameters.
@@ -602,6 +638,13 @@ class _FormRendererViewState extends State<FormRendererView> {
       final saved = await _data.save(_valuesToSend, entityId: widget.entityId);
       // The form was closed meanwhile: the answer is dropped (WG4.5)
       if (!mounted) return;
+      if (widget.layout == FormLayout.panel) {
+        // The config panel shows nothing after a save: the editor gets
+        // the new tree (and with it a new panel)
+        if (_submitResult != null) setState(() => _submitResult = null);
+        widget.onSaved?.call();
+        return;
+      }
       final entityId = saved['entityId'];
       setState(() {
         _submitResult = 'Saved entity (id=$entityId)\n'
@@ -613,7 +656,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       setState(() => _submitResult = refused.toString());
     } catch (e) {
       if (!mounted) return;
-      setState(() => _submitResult = 'Error: $e');
+      setState(() => _submitResult = widget.layout == FormLayout.panel ? '$e' : 'Error: $e');
     }
   }
 
@@ -648,6 +691,18 @@ class _FormRendererViewState extends State<FormRendererView> {
   }
 
   Widget _buildRow(String rowKey, List<ElementDescription> elements) {
+    // The config panel: one field under the other, no gutter, the message
+    // place under each field (VR7.2) as the gap the panel had between them
+    if (widget.layout == FormLayout.panel) {
+      return KeyedSubtree(
+          key: ValueKey('row.$rowKey'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final e in elements)
+              KeyedSubtree(
+                  key: ValueKey('col.${e.key}'),
+                  child: testId('field.${widget.form.code}.${e.key}', _buildField(e))),
+          ]));
+    }
     return KeyedSubtree(key: ValueKey('row.$rowKey'), child: FB5Row(
       classNames: 'g-3',
       children: elements
@@ -804,6 +859,19 @@ class _FormRendererViewState extends State<FormRendererView> {
     return Padding(
       padding: EdgeInsets.zero,
       child: switch (e.type) {
+        // A text with completions (code-only, WG8.2): its completions and
+        // their prefix come with the evaluation
+        DataFormElementType.inputString when e.widget == ConfigForms.textWithCompletions =>
+          CompletionTextField(
+            model: _model(e, _asString),
+            label: _labelText(e),
+            completions: [
+              for (final c in (_controller.evaluation(e.key)?.json['completions'] as List?) ?? const [])
+                FieldCompletion.fromJson((c as Map).cast<String, Object?>()),
+            ],
+            prefix: _controller.evaluation(e.key)?.json['prefix'] as String?,
+            testIdBase: 'field.${widget.form.code}.${e.key}',
+          ),
         DataFormElementType.inputString => TextInputField(
             model: _model(e, _asString),
             label: _labelText(e),
@@ -828,6 +896,8 @@ class _FormRendererViewState extends State<FormRendererView> {
             alignLabelWithHint: true,
             maxLines: e.rows ?? 3,
           ),
+        DataFormElementType.select when e.listSource(widget.form.code ?? '') is ProviderList =>
+          _providerSelect(e),
         DataFormElementType.select =>
           SelectField(model: _model(e, _asString), label: _labelText(e), options: e.options),
         DataFormElementType.multiSelect =>
@@ -878,8 +948,11 @@ class _FormRendererViewState extends State<FormRendererView> {
             // Its list asked by element (WG5.3): the options from the
             // evaluation, the matches of a search through the data source
             // (EntitySelectCandidates)
-            fetchCandidates: (term) =>
-                _data.candidates(e.key, _values, search: term, entityId: widget.entityId),
+            fetchCandidates: (term) => switch (_data) {
+                  final EntityFormDataSource data =>
+                    data.candidates(e.key, _values, search: term, entityId: widget.entityId),
+                  final data => data.candidates(e.key, _values, search: term),
+                },
             preloadedOptions: _elementState(e.key)?.options,
             waitForOptions: !_initialEvaluationDone,
             searchable: _elementState(e.key)?.searchable ?? false,
@@ -949,6 +1022,30 @@ class _FormRendererViewState extends State<FormRendererView> {
     );
   }
 
+  /// A select of a coded form whose list is asked by name (WG5.3): its
+  /// entries come with the first evaluation; until then it shows that it
+  /// loads, and without them it says they could not be loaded (WG5.4).
+  Widget _providerSelect(ElementDescription e) {
+    final items = _controller.evaluation(e.key)?.json['options'] as List?;
+    if (items == null) {
+      return InputDecorator(
+        decoration: InputDecoration(
+          labelText: _label(e),
+          errorText: _initialEvaluationDone ? _optionsNotLoaded : null,
+        ),
+        child: _initialEvaluationDone
+            ? const SizedBox.shrink()
+            : const SizedBox(height: 20, child: Center(child: LinearProgressIndicator())),
+      );
+    }
+    return SelectField(
+      model: _model(e, _asString),
+      label: _labelText(e),
+      options: [for (final i in items) '${(i as Map)['code'] ?? i['id']}'],
+      noneOption: e.noneOption,
+    );
+  }
+
   static List<String> _asStringList(dynamic v) {
     if (v == null) return const [];
     if (v is List) return v.map((x) => x.toString()).toList();
@@ -976,20 +1073,33 @@ class _FormRendererViewState extends State<FormRendererView> {
   }
 
   Widget _buildScrollView() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: testId('form.${widget.form.code}', CoreNodeScope(node: _controller, child: _NoAnnounce(child: Form(
+    final panel = widget.layout == FormLayout.panel;
+    final form = testId('form.${widget.form.code}', CoreNodeScope(node: _controller, child: _NoAnnounce(child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (widget.header != null) widget.header!,
                 ..._buildRows(),
+                if (panel) ...[
+                  // the last field's message place is most of the gap
+                  // The save error or the caller's error, red above the
+                  // buttons, as the hand-built panel showed it
+                  if ((_submitResult ?? widget.errorText) != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: testId('form.${widget.form.code}.result', Text(_submitResult ?? widget.errorText!,
+                          style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12))),
+                    ),
+                  Row(children: [
+                    testId('form.${widget.form.code}.save', ActionButton(action: _saveAction)),
+                    ...widget.extraActions,
+                  ]),
+                ] else ...[
                 const SizedBox(height: 8),
                 testId('form.${widget.form.code}.save', ActionButton(action: _saveAction)),
-                if (_submitResult != null) ...[
+                ],
+                if (!panel && _submitResult != null) ...[
                   const SizedBox(height: 16),
                   const Divider(),
                   const SizedBox(height: 8),
@@ -1002,7 +1112,16 @@ class _FormRendererViewState extends State<FormRendererView> {
                 ],
               ],
             ),
-          )))),
+          ))));
+    if (panel) {
+      return SingleChildScrollView(padding: const EdgeInsets.all(16), child: form);
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: form,
         ),
       ),
     );

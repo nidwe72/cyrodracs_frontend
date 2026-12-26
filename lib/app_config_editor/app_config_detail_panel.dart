@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../widgets/test_id.dart';
 import 'package:flutter/services.dart';
 import '../models/app_config_node.dart';
+import '../basic/form_renderer_view.dart';
+import '../core/config_forms.dart';
+import '../core/form_controller.dart';
 import 'app_config_service.dart';
+import 'config_node_data_source.dart';
 import 'expression_editor_dialog.dart';
 
 const _kTypeValues = [
@@ -80,6 +84,10 @@ const _kInjectableBaseClasses = [
 /// * No node selected  → placeholder hint.
 /// * Collection node   → "Add child" form.
 /// * Instance node     → edit primitives (code, type enum), save, delete.
+/// * A node type with a coded form (`widgetLibrary.md` WG6, so far the
+///   sort field) → that form, drawn by the form renderer through a
+///   [ConfigNodeDataSource]; its controller comes from [configForms], one
+///   per node id across tree reloads (WG4.5).
 ///
 /// A [ValueKey] keyed on the selected node's tree key is used by
 /// [AppConfigEditorView] so this widget is fully recreated on every new
@@ -91,6 +99,10 @@ class AppConfigDetailPanel extends StatefulWidget {
   final AppConfigService service;
   final void Function(AppConfigNode updatedTree) onTreeChanged;
 
+  /// The editor's controllers of coded forms (one per node id, kept
+  /// across tree reloads); null: the panel keeps its own.
+  final ConfigFormControllers? configForms;
+
   const AppConfigDetailPanel({
     super.key,
     this.node,
@@ -98,6 +110,7 @@ class AppConfigDetailPanel extends StatefulWidget {
     this.stale = false,
     required this.service,
     required this.onTreeChanged,
+    this.configForms,
   });
 
   @override
@@ -177,10 +190,27 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   int _tableColKeyCompletionIndex = -1;
   final FocusNode _tableColKeyFocus = FocusNode();
 
+  /// The controllers of coded forms when the editor gave none.
+  ConfigFormControllers? _ownConfigForms;
+
+  /// The coded form's controller of the node shown; null for a node type
+  /// that keeps the hand-built panel.
+  FormController? _codedController;
+
   @override
   void initState() {
     super.initState();
     final n = widget.node;
+    if (n != null && n.isInstance && ConfigForms.forNodeType(n.typeCode) != null) {
+      final forms = widget.configForms ??
+          (_ownConfigForms = ConfigFormControllers(
+              root: () => widget.root, service: widget.service, onTreeChanged: widget.onTreeChanged));
+      _codedController = forms.controllerFor(n);
+      final data = _codedController?.data;
+      // The form starts from the node as it is now stored (the controller
+      // may have shown it before a tree reload)
+      if (data is ConfigNodeDataSource) _codedController!.record.reset(data.values);
+    }
     _codeCtrl = TextEditingController(
         text: (n != null && n.isInstance) ? n.label : '');
     _dataBindingCtrl = TextEditingController(
@@ -256,6 +286,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
   @override
   void dispose() {
+    _ownConfigForms?.dispose();
     _codeCtrl.dispose();
     _dataBindingCtrl.dispose();
     _dataBindingFocus.dispose();
@@ -661,6 +692,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
           ],
         ),
       );
+    } else if (_codedController != null) {
+      content = _buildCodedForm(n, _codedController!);
     } else {
       content = _buildEditForm(n);
     }
@@ -1375,6 +1408,46 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               ],
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  /// The node's coded form (WG6), drawn by the form renderer as the
+  /// hand-built panel looked: the type above, dense fields, Save with
+  /// Copy and Delete beside it.
+  Widget _buildCodedForm(AppConfigNode n, FormController controller) {
+    final theme = Theme.of(context);
+    final data = controller.data as ConfigNodeDataSource;
+    return Theme(
+      data: theme.copyWith(inputDecorationTheme: theme.inputDecorationTheme.copyWith(isDense: true)),
+      child: FormRendererView(
+        key: ValueKey('codedForm.${n.id}'),
+        form: data.form,
+        entityId: n.id,
+        initialValues: data.values,
+        controller: controller,
+        layout: FormLayout.panel,
+        saveLabel: 'Save',
+        errorText: _error,
+        header: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text(n.typeCode ?? n.label, style: theme.textTheme.titleMedium),
+        ),
+        extraActions: [
+          if (n.isDeletable) ...[
+            const SizedBox(width: 12),
+            OutlinedButton(
+              onPressed: _loading ? null : () => _onCopy(n),
+              child: const Text('Copy'),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton(
+              onPressed: _loading ? null : () => _onDelete(n),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Delete'),
+            ),
+          ],
         ],
       ),
     );

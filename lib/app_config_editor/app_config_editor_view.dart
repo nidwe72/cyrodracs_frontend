@@ -4,6 +4,7 @@ import '../models/app_config_node.dart';
 import 'app_config_service.dart';
 import 'app_config_tree_row.dart';
 import 'app_config_detail_panel.dart';
+import 'config_node_data_source.dart';
 
 class _VisibleNode {
   final AppConfigNode node;
@@ -28,6 +29,11 @@ class AppConfigEditorView extends StatefulWidget {
 
 class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   final _service = AppConfigService();
+
+  /// The coded forms' controllers, one per node id across tree reloads
+  /// (`widgetLibrary.md` WG4.5).
+  late final _configForms =
+      ConfigFormControllers(root: () => _root, service: _service, onTreeChanged: _onTreeChanged);
 
   AppConfigNode? _root;
   String? _error;
@@ -56,6 +62,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   @override
   void dispose() {
+    _configForms.dispose();
     _focusNode.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -356,6 +363,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       stale: _detailKey != _selectedKey,
       service: _service,
       onTreeChanged: _onTreeChanged,
+      configForms: _configForms,
     );
 
     // Focus scoped to the tree panel only – so _onKey is never in the ancestor

@@ -1,5 +1,6 @@
 import 'package:cyrodracs_frontend/admin/admin_tab.dart';
 import 'package:cyrodracs_frontend/gallery/widget_gallery.dart';
+import 'package:cyrodracs_frontend/widgets/fields/completion_text_field.dart';
 import 'package:cyrodracs_frontend/widgets/action_button.dart';
 import 'package:cyrodracs_frontend/widgets/fields/checkbox_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/checkbox_group_field.dart';
@@ -51,6 +52,7 @@ void main() {
       YearMonthField: 1,
       YearPickerField: 1,
       SelectField: 1,
+      CompletionTextField: 1,
       SearchableSelectField: 1,
       MultiSelectField: 1,
       RadioGroupField: 1,
@@ -84,7 +86,7 @@ void main() {
     await pumpGallery(tester);
     await tester.tap(byTestId('gallery.messages'));
     await tester.pump();
-    expect(find.text('A message for this field.'), findsNWidgets(20));
+    expect(find.text('A message for this field.'), findsNWidgets(21));
     await tester.tap(byTestId('gallery.readOnly'));
     await tester.pump();
     await tester.tap(find.descendant(of: byTestId('gallery.checkbox'), matching: find.byType(Checkbox)));

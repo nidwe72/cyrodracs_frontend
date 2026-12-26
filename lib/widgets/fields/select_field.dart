@@ -4,11 +4,15 @@ import 'field_model.dart';
 
 /// SELECT: the configured options plus "(none)". A stored value that is not
 /// among the options is shown as an extra, disabled entry, so it is
-/// neither lost nor silently replaced.
+/// neither lost nor silently replaced. Without [noneOption] there is no
+/// "(none)" entry: a value is always chosen (a coded config form's enum
+/// that is never empty, such as a sort direction).
 class SelectField extends FieldWidget<String?> {
-  const SelectField({super.key, required super.model, required super.label, required this.options});
+  const SelectField(
+      {super.key, required super.model, required super.label, required this.options, this.noneOption = true});
 
   final List<String> options;
+  final bool noneOption;
 
   @override
   State<SelectField> createState() => _SelectFieldState();
@@ -24,7 +28,7 @@ class _SelectFieldState extends FieldWidgetState<String?, SelectField> {
       initialValue: value,
       decoration: InputDecoration(labelText: label, errorText: message),
       items: [
-        const DropdownMenuItem<String>(value: null, child: Text('(none)')),
+        if (widget.noneOption) const DropdownMenuItem<String>(value: null, child: Text('(none)')),
         ...options.map((o) => DropdownMenuItem(value: o, child: Text(o))),
         if (unknown)
           DropdownMenuItem<String>(

@@ -45,7 +45,10 @@ class AppConfigTreeRow extends StatelessWidget {
 
     // Test ID from the node's code (collections: their name, e.g.
     // dataForms); codes repeat across forms, so it is not unique (T4.2).
-    return testId('configTree.node.${node.label}', InkWell(
+    // Keyed: the list reuses a row's element for another node when a node
+    // above opens or closes, and the browser kept the old row's ID (seen
+    // in the editor-proof test, phase WB5b; see testId).
+    return testId('configTree.node.${node.label}', keyed: true, InkWell(
       onTap: onTap,
       onDoubleTap: onDoubleTap,
       child: Container(

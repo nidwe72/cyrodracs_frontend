@@ -38,4 +38,15 @@ class FieldColors {
 
   /// A floating surface (the year grid).
   Color get surface => _theme.colorScheme.surface;
+
+  /// The inline list under a text with completions (the config editor's
+  /// lists, as they were drawn by hand): its background and border.
+  Color get listBackground => Colors.white;
+  Color get listBorder => Colors.grey.shade300;
+
+  /// Quiet text: the prefix before a dotted path, a completion's icon.
+  Color get quietText => Colors.grey;
+
+  /// Secondary text in a list line (a completion's Java type).
+  Color get secondaryText => Colors.grey.shade600;
 }
