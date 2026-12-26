@@ -47,6 +47,13 @@ void main() {
     expect(v(c.strongText), Colors.black87);
   });
 
+  test('the display widgets\' "on" colours: Bootstrap 5\'s text-bg pairs (provisional, WB6)', () {
+    expect(v(c.onWarning), Colors.black, reason: 'text-bg-warning: dark text');
+    expect(v(c.onSuccess), bs.white, reason: 'text-bg-success');
+    expect(v(c.onError), bs.white, reason: 'text-bg-danger');
+    expect(v(c.onSecondary), bs.white, reason: 'text-bg-secondary');
+  });
+
   test('spacing, type and radius equal AppTheme and the theme before', () {
     expect(t.spacing.extraSmall, AppTheme.spacingXs);
     expect(t.spacing.small, AppTheme.spacingSm);

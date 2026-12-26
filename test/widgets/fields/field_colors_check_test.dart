@@ -5,11 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// The colour check (widgetLibrary.md WG9.3): the widgets moved in T0 take
 /// their colours from the design tokens through one helper
 /// (`lib/theme/field_colors.dart`), never directly. Scope: every file in
-/// `lib/widgets/fields/`, the files directly in `lib/widgets/` (action
+/// `lib/widgets/fields/` and `lib/widgets/display/` (the display widgets,
+/// WB6), the files directly in `lib/widgets/` (action
 /// button, checking marker, …) and the form grid. The filter inputs and the
 /// Trina grid files (`lib/widgets/filters/`, the rest of `lib/widgets/grid/`)
 /// were not moved in T0; their direct colours follow later.
-const _scopeFolders = ['lib/widgets/fields'];
+const _scopeFolders = ['lib/widgets/fields', 'lib/widgets/display'];
 const _scopeFlatFolders = ['lib/widgets'];
 const _scopeFiles = ['lib/widgets/grid/form_grid.dart'];
 

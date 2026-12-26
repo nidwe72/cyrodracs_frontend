@@ -20,7 +20,24 @@ enum DataFormElementType {
   yearPicker,
   entitySelect,
   grid,
+  // Display widgets (widgetLibrary.md WG8.1, phase WB6): they show the
+  // bound value and never write it; their colour role is the element's tone.
+  alert,
+  badge,
+  chip,
+  card,
+  statusDot,
 }
+
+/// The display element types (widgetLibrary.md WG8.1): shown, never
+/// written (the backend's `DataFormElementType.display()`).
+const displayElementTypes = {
+  DataFormElementType.alert,
+  DataFormElementType.badge,
+  DataFormElementType.chip,
+  DataFormElementType.card,
+  DataFormElementType.statusDot,
+};
 
 /// Converts a backend type value (`DATE_PICKER__YEAR_MONTH`) to the
 /// camelCase name of [DataFormElementType] (`datePickerYearMonth`).
@@ -94,6 +111,9 @@ class DataFormElement {
   /// Set when the configured type is unknown to the frontend (or missing):
   /// the raw value, shown in a placeholder instead of a field.
   final String? unknownType;
+  /// Display types only: the colour role as configured (`WARNING`), null =
+  /// neutral (widgetLibrary.md WG8.1).
+  final String? tone;
 
   /// The attribute path the element reads and writes: its data binding,
   /// else its key.
@@ -105,9 +125,11 @@ class DataFormElement {
   /// value, or, with an editability rule, true here and decided per record
   /// by the evaluation (`ElementState.editable`). An editable dotted
   /// binding (`producer.company.foundedYear`) writes through to the related
-  /// record. Grids and unknown types have no value.
+  /// record. Grids and unknown types have no value; display types are never
+  /// written.
   bool get isWritable =>
       type != DataFormElementType.grid &&
+      !displayElementTypes.contains(type) &&
       unknownType == null &&
       bindingProblem == null &&
       (editabilityExpressionRef != null || editable);
@@ -144,6 +166,7 @@ class DataFormElement {
     this.allowAdd = true,
     this.rowFormLabel,
     this.unknownType,
+    this.tone,
   });
 
   /// Builds an element from its configured type value; an unknown or
@@ -194,6 +217,7 @@ class DataFormElement {
       dataFormRef: json['dataFormRef'] as String?,
       allowAdd: json['allowAdd'] as bool? ?? true,
       rowFormLabel: json['rowFormLabel'] as String?,
+      tone: json['tone'] as String?,
     );
   }
 }

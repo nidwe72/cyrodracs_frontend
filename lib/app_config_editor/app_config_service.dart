@@ -166,6 +166,7 @@ const _appConfigFields = r'''
         entityProviderRef entityRendererRef
         mandatory
         editable
+        tone
         bindingProblem
         options
         parentReference

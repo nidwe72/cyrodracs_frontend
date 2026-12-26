@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../core/action.dart';
+import '../core/display.dart';
 import '../core/notifier.dart';
 import '../core/text.dart' as core;
 import '../core/value_model.dart';
 import '../widgets/action_button.dart';
+import '../widgets/display/alert_widget.dart';
+import '../widgets/display/badge_widget.dart';
+import '../widgets/display/card_widget.dart';
+import '../widgets/display/chip_widget.dart';
+import '../widgets/display/display_widget.dart';
+import '../widgets/display/status_dot_widget.dart';
 import '../widgets/fields/checkbox_field.dart';
 import '../widgets/fields/checkbox_group_field.dart';
 import '../widgets/fields/completion_text_field.dart';
@@ -31,7 +38,8 @@ import '../widgets/test_id.dart';
 import 'gallery_data_source.dart';
 
 /// The widget gallery (widgetLibrary.md WG10.3): every field widget, the
-/// display bits and the action buttons on sample models and a fake data
+/// display bits, the display widgets in every tone (WG8.1: Alert, Badge,
+/// Chip, Card, status dot; `gallery.<widget>.<tone>`) and the action buttons on sample models and a fake data
 /// source, so it runs without a backend. Reached in the library as the
 /// Admin tab "Widgets". Two switches put every field into read-only and
 /// give every field a message. Each entry has the test ID
@@ -63,6 +71,29 @@ class _WidgetGalleryState extends State<WidgetGallery> {
 
   late final List<_Sample> _samples = _buildSamples();
   late final List<ActionModel> _actions = _buildActions();
+
+  /// The display widgets' sample values (the Messages switch reaches them).
+  final _alertText = ValueModel<Object?>('This lens was also sold under another name.');
+  final _badgeText = ValueModel<Object?>('PERSON');
+  final _chipItems = ValueModel<Object?>(<Object?>['Nikon', 'Canon', 'Leica']);
+  final _cardText = ValueModel<Object?>('A camera from 1980 with a titanium shutter.');
+  final _dotText = ValueModel<Object?>('active');
+  List<ValueModel<Object?>> get _displayModels => [_alertText, _badgeText, _chipItems, _cardText, _dotText];
+
+  /// One display widget in every tone, each `gallery.<name>.<tone>`.
+  Widget _tones(String name, DisplayWidget Function(DisplayTone tone, String base) build, {bool wrap = false}) {
+    final items = [
+      for (final t in DisplayTone.values)
+        KeyedSubtree(key: ValueKey('$name.${t.name}'), child: testId('gallery.$name.${t.name}', build(t, 'gallery.$name.${t.name}'))),
+    ];
+    return wrap
+        ? Wrap(spacing: 16, runSpacing: 8, children: [for (final i in items) SizedBox(width: 140, child: i)])
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final i in items) Padding(padding: const EdgeInsets.only(bottom: 8), child: i),
+          ]);
+  }
+
+  static String _toneWords(DisplayTone t) => t.name[0].toUpperCase() + t.name.substring(1);
 
   static core.Text _l(String words) => core.Text.literal(words);
 
@@ -168,6 +199,9 @@ class _WidgetGalleryState extends State<WidgetGallery> {
     for (final s in _samples) {
       s.model.message = v ? const core.Text.literal('A message for this field.') : null;
     }
+    for (final m in _displayModels) {
+      m.message = v ? const core.Text.literal('A message for this field.') : null;
+    }
   }
 
   Widget _section(String title) => Padding(
@@ -232,6 +266,17 @@ class _WidgetGalleryState extends State<WidgetGallery> {
                     testIdBase: 'gallery.fieldMessage',
                     message: 'Too short.',
                     child: TextField(decoration: InputDecoration(labelText: 'With a message')))),
+            _section('Display widgets'),
+            _entry('alert', _tones('alert',
+                (t, b) => AlertWidget(model: _alertText, tone: t, label: _l(_toneWords(t)), testIdBase: b))),
+            _entry('badge', _tones('badge',
+                (t, b) => BadgeWidget(model: _badgeText, tone: t, label: _l(_toneWords(t)), testIdBase: b), wrap: true)),
+            _entry('chip', _tones('chip',
+                (t, b) => ChipWidget(model: _chipItems, tone: t, label: _l(_toneWords(t)), testIdBase: b))),
+            _entry('card', _tones('card',
+                (t, b) => CardWidget(model: _cardText, tone: t, label: _l(_toneWords(t)), testIdBase: b))),
+            _entry('statusDot', _tones('statusDot',
+                (t, b) => StatusDotWidget(model: _dotText, tone: t, label: _l(_toneWords(t)), testIdBase: b), wrap: true)),
             _section('Actions'),
             _entry('actionSave', ActionButton(action: a[0])),
             _entry('actionDelete', ActionButton(action: a[1], kind: ActionButtonKind.text, destructive: true)),

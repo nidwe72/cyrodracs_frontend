@@ -49,11 +49,15 @@ void main() {
     'yearPicker',
   ];
 
+  const displayTypes = ['alert', 'badge', 'chip', 'card', 'statusDot'];
+
   /// The sample form: one element per type (key = type), plus a mandatory
   /// field, a locked value, a locked select and a table with one row.
   List<Map<String, dynamic>> sampleElements() => [
         for (final t in simpleTypes) element(t, t, options: const ['A', 'B']),
         element('entitySelect', 'entitySelect', provider: 'producers', renderer: 'producerName'),
+        // the display types (widgetLibrary.md WG8.1, WB6)
+        for (final t in displayTypes) {...element(t, t, editable: false), 'tone': 'WARNING'},
         element('mandatoryText', 'inputString', mandatory: true),
         element('lockedValue', 'inputString', editable: false),
         element('lockedSelect', 'entitySelect', provider: 'producers', renderer: 'producerName', editable: false),
@@ -90,6 +94,11 @@ void main() {
     'entitySelect': 3,
     'lockedValue': 'fixed',
     'lockedSelect': 3,
+    'alert': 'An alert',
+    'badge': 'A badge',
+    'chip': ['One chip', 'Another chip'],
+    'card': 'A card',
+    'statusDot': 'A status',
   };
 
   Map<String, dynamic>? backend(String op, Map<String, dynamic> vars) => switch (op) {

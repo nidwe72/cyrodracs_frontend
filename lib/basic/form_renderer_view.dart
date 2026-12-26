@@ -7,6 +7,7 @@ import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import '../app_config_editor/app_config_service.dart' show ElementState, EntityOption;
 import '../core/config_forms.dart';
 import '../core/description.dart';
+import '../core/display.dart';
 import '../core/list_source.dart';
 import '../core/events.dart' show Subscription;
 import '../core/form_controller.dart';
@@ -47,6 +48,11 @@ import '../widgets/fields/year_picker_field.dart';
 import '../widgets/action_button.dart';
 import '../widgets/checking_marker.dart';
 import '../widgets/core_node_scope.dart';
+import '../widgets/display/alert_widget.dart';
+import '../widgets/display/badge_widget.dart';
+import '../widgets/display/card_widget.dart';
+import '../widgets/display/chip_widget.dart';
+import '../widgets/display/status_dot_widget.dart';
 import '../widgets/grid/form_grid.dart';
 import '../widgets/test_id.dart';
 
@@ -777,6 +783,24 @@ class _FormRendererViewState extends State<FormRendererView> {
     ));
   }
 
+  /// A display element (Alert, Badge, Chip, Card, status dot; WG8.1): its
+  /// value from the record (a dotted binding's from the evaluation), the
+  /// plain renderer, the configured tone, the element's label.
+  Widget _displayWidget(ElementDescription e) {
+    final model = _model<Object?>(e, (v) => v, write: (_, __) {});
+    final tone = DisplayTone.parse(e.tone);
+    final label = core.Text.literal(e.label);
+    final base = 'field.${widget.form.code}.${e.key}';
+    return switch (e.type) {
+      DataFormElementType.alert => AlertWidget(model: model, tone: tone, label: label, testIdBase: base),
+      DataFormElementType.badge => BadgeWidget(model: model, tone: tone, label: label, testIdBase: base),
+      DataFormElementType.chip => ChipWidget(model: model, tone: tone, label: label, testIdBase: base),
+      DataFormElementType.card => CardWidget(model: model, tone: tone, label: label, testIdBase: base),
+      DataFormElementType.statusDot => StatusDotWidget(model: model, tone: tone, label: label, testIdBase: base),
+      _ => const SizedBox.shrink(),
+    };
+  }
+
   Widget _buildFieldWidget(BuildContext context, ElementDescription e) {
     // Unknown or missing type: a visible placeholder, not a guessed field
     if (e.unknownType != null) {
@@ -805,6 +829,9 @@ class _FormRendererViewState extends State<FormRendererView> {
         )),
       );
     }
+    // Display elements (widgetLibrary.md WG8.1) show their value, whatever
+    // their editability
+    if (displayElementTypes.contains(e.type)) return _displayWidget(e);
     // Context-bound fields are rendered as read-only
     final isBound = widget.contextBindings.containsKey(e.key);
     if (isBound) {
@@ -959,6 +986,13 @@ class _FormRendererViewState extends State<FormRendererView> {
             currentLabel: _elementState(e.key)?.label,
             elementCode: e.key,
           ),
+        // Display elements are drawn above (_displayWidget)
+        DataFormElementType.alert ||
+        DataFormElementType.badge ||
+        DataFormElementType.chip ||
+        DataFormElementType.card ||
+        DataFormElementType.statusDot =>
+          const SizedBox.shrink(),
         // The form grid on list models (widgetLibrary.md WG4.1): stored
         // rows through the data source, pending rows from the controller.
         DataFormElementType.grid => FormGrid(

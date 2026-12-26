@@ -16,9 +16,13 @@ final class ColorTokens {
     this.primary = 0xFF0D6EFD,
     this.onPrimary = 0xFFFFFFFF,
     this.secondary = 0xFF6C757D,
+    this.onSecondary = 0xFFFFFFFF,
     this.warning = 0xFFFFC107,
+    this.onWarning = 0xFF000000,
     this.success = 0xFF198754,
+    this.onSuccess = 0xFFFFFFFF,
     this.error = 0xFFB3261E,
+    this.onError = 0xFFFFFFFF,
     this.destructive = 0xFFF44336,
     this.surface = 0xFFFEF7FF,
     this.onSurface = 0xFF1D1B20,
@@ -52,14 +56,34 @@ final class ColorTokens {
   /// rating stars; unselected tabs and the input border.
   final int secondary;
 
-  /// Warnings (no user yet; the display widgets of WB6).
+  /// Text and icons on [secondary] (a neutral display widget's fill).
+  /// Provisional, like the other "on" colours of the display widgets:
+  /// Bootstrap 5's `text-bg-secondary` pair (WB6; the user decides on a
+  /// mock-up).
+  final int onSecondary;
+
+  /// Warnings: the fill of a warning Alert, Badge, status dot, the outline
+  /// of a warning Chip, the strip of a warning Card.
   final int warning;
 
-  /// Success (no user yet; the display widgets of WB6).
+  /// Text and icons on [warning]. Provisional: Bootstrap 5's
+  /// `text-bg-warning` pair, dark text (WB6; the user decides).
+  final int onWarning;
+
+  /// Success: the display widgets' success tone.
   final int success;
 
-  /// Messages, a field's outline with a message, a record not found.
+  /// Text and icons on [success]. Provisional: Bootstrap 5's
+  /// `text-bg-success` pair, white text (WB6; the user decides).
+  final int onSuccess;
+
+  /// Messages, a field's outline with a message, a record not found; the
+  /// display widgets' error tone.
   final int error;
+
+  /// Text and icons on [error]. Provisional: Bootstrap 5's
+  /// `text-bg-danger` pair, white text (WB6; the user decides).
+  final int onError;
 
   /// The confirming button of a destructive action (Delete, Discard), a
   /// load error in the grid.
@@ -100,7 +124,7 @@ final class ColorTokens {
   final int listBackground;
   final int listBorder;
 
-  /// The outline of a card.
+  /// The outline of a card (the Card display widget).
   final int cardBorder;
 
   /// Table heading row; a table's plain and striped rows.
@@ -148,7 +172,8 @@ final class RadiusTokens {
   /// Buttons, inputs, cards and dialogs: square corners.
   final double control;
 
-  /// Small floating parts: an inline list, an action icon's ink.
+  /// Small floating parts: an inline list, an action icon's ink; an
+  /// Alert and a Badge.
   final double small;
 }
 

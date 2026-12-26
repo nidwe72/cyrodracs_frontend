@@ -85,6 +85,7 @@ class ConfiguredForms {
       parentReference: elem.parentReference,
       dataFormRef: elem.dataFormRef,
       allowAdd: elem.allowAdd,
+      tone: elem.toneValue,
       rowFormLabel: elem.dataFormRef == null
           ? null
           : (forms.children.where((f) => f.label == elem.dataFormRef).map((f) => f.formLabel).firstOrNull ??

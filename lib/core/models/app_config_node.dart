@@ -51,6 +51,9 @@ class AppConfigNode {
   final String? visibilityExpressionRef;     // Expression code ref for visibility
   final int? visibilityExpressionRefNodeId;
   final String? validityExpressionRef;       // Expression code ref of the ValidityRule (FC1)
+  /// Display elements: the DisplayTone (`WARNING`), null = neutral
+  /// (widgetLibrary.md WG8.1).
+  final String? toneValue;
 
   // ViewNode fields
   final String? viewNodeLabel;         // display label on ViewNode
@@ -114,6 +117,7 @@ class AppConfigNode {
     this.visibilityExpressionRef,
     this.visibilityExpressionRefNodeId,
     this.validityExpressionRef,
+    this.toneValue,
     this.viewNodeLabel,
     this.viewNodeLabelNodeId,
     this.dataFormRef,
@@ -310,6 +314,7 @@ class AppConfigNode {
           reloadOnChangeOf: (elem['reloadOnChangeOf'] as List<dynamic>?)?.cast<String>() ?? const [],
           mandatory: elem['mandatory'] as bool? ?? false,
           editable: elem['editable'] as bool? ?? false,
+          toneValue: elem['tone'] as String?,
           bindingProblem: elem['bindingProblem'] as String?,
           options: (elem['options'] as List<dynamic>?)?.cast<String>() ?? const [],
           parentReference: elem['parentReference'] as String?,

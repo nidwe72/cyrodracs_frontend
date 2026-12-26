@@ -2,6 +2,11 @@ import 'package:cyrodracs_frontend/admin/admin_tab.dart';
 import 'package:cyrodracs_frontend/gallery/widget_gallery.dart';
 import 'package:cyrodracs_frontend/widgets/fields/completion_text_field.dart';
 import 'package:cyrodracs_frontend/widgets/action_button.dart';
+import 'package:cyrodracs_frontend/widgets/display/alert_widget.dart';
+import 'package:cyrodracs_frontend/widgets/display/badge_widget.dart';
+import 'package:cyrodracs_frontend/widgets/display/card_widget.dart';
+import 'package:cyrodracs_frontend/widgets/display/chip_widget.dart';
+import 'package:cyrodracs_frontend/widgets/display/status_dot_widget.dart';
 import 'package:cyrodracs_frontend/widgets/fields/checkbox_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/checkbox_group_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/date_field.dart';
@@ -32,7 +37,7 @@ import '../support/finders.dart';
 /// models, no backend; the Admin tab "Widgets".
 void main() {
   Future<void> pumpGallery(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1400, 4000);
+    tester.view.physicalSize = const Size(1400, 6000); // the display widgets (WB6) made it longer
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: WidgetGallery())));
@@ -72,6 +77,20 @@ void main() {
     expect(byTestId('gallery.year.up'), findsOneWidget, reason: 'parts named from the entry');
   });
 
+  testWidgets('shows the display widgets in every tone (WG8.1)', (tester) async {
+    await pumpGallery(tester);
+    for (final t in [AlertWidget, BadgeWidget, ChipWidget, CardWidget, StatusDotWidget]) {
+      expect(find.byType(t), findsNWidgets(5), reason: '$t');
+    }
+    for (final w in ['alert', 'badge', 'chip', 'card', 'statusDot']) {
+      for (final tone in ['neutral', 'primary', 'success', 'warning', 'error']) {
+        expect(byTestId('gallery.$w.$tone'), findsOneWidget, reason: '$w.$tone');
+        expect(byTestId('gallery.$w.$tone.display'), findsOneWidget, reason: '$w.$tone part');
+      }
+    }
+    expect(byTestId('gallery.chip.warning.chip.2'), findsOneWidget, reason: 'one chip per item');
+  });
+
   testWidgets('a change shows in the model\'s value', (tester) async {
     await pumpGallery(tester);
     await tester.enterText(find.descendant(of: byTestId('gallery.text'), matching: find.byType(TextField)), 'Leica');
@@ -86,7 +105,8 @@ void main() {
     await pumpGallery(tester);
     await tester.tap(byTestId('gallery.messages'));
     await tester.pump();
-    expect(find.text('A message for this field.'), findsNWidgets(21));
+    // 21 fields and the display widgets in five tones each
+    expect(find.text('A message for this field.'), findsNWidgets(21 + 25));
     await tester.tap(byTestId('gallery.readOnly'));
     await tester.pump();
     await tester.tap(find.descendant(of: byTestId('gallery.checkbox'), matching: find.byType(Checkbox)));

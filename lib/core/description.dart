@@ -50,6 +50,10 @@ class ElementDescription {
   /// select whose value is never empty sets it false (WG6).
   final bool noneOption;
 
+  /// Display types only (widgetLibrary.md WG8.1): the colour role as
+  /// configured (`WARNING`); null = neutral. In JSON only when set.
+  final String? tone;
+
   ElementDescription({
     required this.key,
     required this.label,
@@ -80,6 +84,7 @@ class ElementDescription {
     this.rowFormLabel,
     this.unknownType,
     this.noneOption = true,
+    this.tone,
   }) : widget = widget ?? type.name;
 
   /// The attribute path the element reads and writes: its data binding,
@@ -104,6 +109,7 @@ class ElementDescription {
   /// [DataFormElement.isWritable] (and the backend's `canWrite`).
   bool get isWritable =>
       type != DataFormElementType.grid &&
+      !displayElementTypes.contains(type) &&
       unknownType == null &&
       bindingProblem == null &&
       (editabilityExpressionRef != null || editable);
@@ -140,6 +146,7 @@ class ElementDescription {
         allowAdd: e.allowAdd,
         rowFormLabel: e.rowFormLabel,
         unknownType: e.unknownType,
+        tone: e.tone,
       );
 
   /// Back to today's model (the renderer reads descriptions since WB4b1).
@@ -170,6 +177,7 @@ class ElementDescription {
         allowAdd: allowAdd,
         rowFormLabel: rowFormLabel,
         unknownType: unknownType,
+        tone: tone,
       );
 
   Map<String, Object?> toJson() => {
@@ -206,6 +214,7 @@ class ElementDescription {
         'rowFormLabel': rowFormLabel,
         'unknownType': unknownType,
         if (!noneOption) 'noneOption': false,
+        if (tone != null) 'tone': tone,
       };
 
   /// Reads a v1 description. Throws a [FormatException] on another
@@ -253,6 +262,7 @@ class ElementDescription {
       rowFormLabel: json['rowFormLabel'] as String?,
       unknownType: json['unknownType'] as String?,
       noneOption: json['noneOption'] as bool? ?? true,
+      tone: json['tone'] as String?,
     );
   }
 }

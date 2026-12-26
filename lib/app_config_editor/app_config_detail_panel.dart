@@ -33,6 +33,24 @@ const _kTypeValues = [
   'YEAR_PICKER',
   'ENTITY_SELECT',
   'GRID',
+  // display widgets (widgetLibrary.md WG8.1, WB6)
+  'ALERT',
+  'BADGE',
+  'CHIP',
+  'CARD',
+  'STATUS_DOT',
+];
+
+/// The display element types: shown, never written; they take a tone.
+const _kDisplayTypes = {'ALERT', 'BADGE', 'CHIP', 'CARD', 'STATUS_DOT'};
+
+/// The tones of a display element (DisplayTone); none = neutral.
+const _kDisplayTones = [
+  'NEUTRAL',
+  'PRIMARY',
+  'SUCCESS',
+  'WARNING',
+  'ERROR',
 ];
 
 const _kViewNodeTypes = [
@@ -169,6 +187,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   // SortField state
   late TextEditingController _sortFieldCtrl;
   String _selectedSortDirection = _kSortDirections.first;
+  /// A display element's tone (DisplayTone); null = none stored (neutral).
+  String? _selectedTone;
   bool _loading = false;
   String? _error;
 
@@ -253,6 +273,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _contextSource = n?.contextSource;
     _parentReference = n?.parentReference;
     _mandatory = n?.mandatory ?? false;
+    _selectedTone = n?.toneValue;
     _filterFieldCtrl = TextEditingController(text: n?.dataBinding ?? '');
     _filterValueCtrl = TextEditingController(text: n?.viewNodeLabel ?? '');
     _sortFieldCtrl = TextEditingController(text: n?.dataBinding ?? '');
@@ -1241,6 +1262,10 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(height: 12),
             _typeDropdown(),
           ],
+          if (n.hasTypeField && _kDisplayTypes.contains(_selectedType)) ...[
+            const SizedBox(height: 12),
+            _toneDropdown(),
+          ],
           if (n.isViewNode) ...[
             const SizedBox(height: 12),
             _viewNodeTypeDropdown(),
@@ -1546,6 +1571,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             || (_contextSource ?? '') != (n.contextSource ?? '')))
         && !(n.hasTypeField && (_parentReference ?? '') != (n.parentReference ?? ''))
         && !(n.hasTypeField && _mandatory != n.mandatory)
+        && !(n.hasTypeField && (_selectedTone ?? '') != (n.toneValue ?? ''))
         && !(n.hasTypeField && _editable != n.editable)
         && !(n.hasTypeField && (_selectedEditabilityExpressionRef ?? '') != (n.editabilityExpressionRef ?? ''))) {
       return;
@@ -1577,6 +1603,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (allowAddChanged) values.add(ChildValueInput.text('GridAllowAdd', _allowAdd ? 'true' : 'false'));
       if (_mandatory != n.mandatory) {
         values.add(ChildValueInput.text('Mandatory', _mandatory ? 'true' : null));
+      }
+      if ((_selectedTone ?? '') != (n.toneValue ?? '')) {
+        values.add(ChildValueInput.enumValue('DisplayTone', _selectedTone, code: '${code}_tone'));
       }
       if (visibilityExprRefChanged) {
         values.add(ChildValueInput.text('VisibilityRule/VisibilityExpressionRef',
@@ -3069,6 +3098,24 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         },
       ),
     );
+  }
+
+  /// A display element's tone (widgetLibrary.md WG8.1): "(none)" stores
+  /// nothing, drawn as neutral.
+  Widget _toneDropdown() {
+    return testId('configEditor.tone', DropdownButtonFormField<String?>(
+      initialValue: _kDisplayTones.contains(_selectedTone) ? _selectedTone : null,
+      decoration: const InputDecoration(
+        labelText: 'Tone',
+        helperText: 'The colour of the display element.',
+        isDense: true,
+      ),
+      items: [
+        const DropdownMenuItem<String?>(value: null, child: Text('(none)')),
+        for (final t in _kDisplayTones) DropdownMenuItem<String?>(value: t, child: Text(t)),
+      ],
+      onChanged: (v) => setState(() => _selectedTone = v),
+    ));
   }
 
   Widget _sortDirectionDropdown() {
