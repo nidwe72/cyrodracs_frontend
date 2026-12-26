@@ -1,0 +1,5 @@
+# Test tags (widgetLibrary.md WG10.4). golden: the picture tests in
+# test/goldens/, drawn on Linux with the bundled fonts; on another platform
+# run `flutter test --exclude-tags golden` (see the Developer Guide, testing).
+tags:
+  golden:
