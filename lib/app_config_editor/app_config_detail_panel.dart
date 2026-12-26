@@ -6,6 +6,7 @@ import '../models/app_config_node.dart';
 import '../basic/form_renderer_view.dart';
 import '../core/config_forms.dart';
 import '../core/form_controller.dart';
+import '../theme/field_colors.dart';
 import 'app_config_service.dart';
 import 'config_node_data_source.dart';
 import 'expression_editor_dialog.dart';
@@ -1402,7 +1403,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
                 OutlinedButton(
                   onPressed: _loading ? null : () => _onDelete(n),
                   style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.red),
+                      foregroundColor: FieldColors.of(context).destructive),
                   child: const Text('Delete'),
                 ),
               ],
@@ -1444,7 +1445,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(width: 12),
             OutlinedButton(
               onPressed: _loading ? null : () => _onDelete(n),
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+              style: OutlinedButton.styleFrom(foregroundColor: FieldColors.of(context).destructive),
               child: const Text('Delete'),
             ),
           ],

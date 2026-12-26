@@ -21,6 +21,7 @@ import '../../core/models/data_form_element.dart';
 import '../../core/models/editor_stack.dart';
 import '../../core/record_model.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/field_colors.dart';
 import '../action_button.dart';
 import '../filters/column_filter_input.dart';
 import '../filters/debouncer.dart';
@@ -474,13 +475,14 @@ class _FormGridState extends State<FormGrid> {
 
   Color _rowColor(TrinaRowColorContext ctx) {
     if (ctx.row.metadata?['pending'] == true) {
-      return Colors.amber.shade50;
+      return FieldColors.of(context).pendingRow;
     }
     // Preserve zebra striping for committed rows — rowColorCallback
     // overrides TrinaGridStyleConfig.evenRowColor / oddRowColor, so we
     // re-implement the alternation here. First row (rowIdx 0) white,
     // second row tinted, matching the ENTITY_LIST surface.
-    return ctx.rowIdx.isEven ? Colors.white : AppTheme.tableStripeColor;
+    final colors = FieldColors.of(context);
+    return ctx.rowIdx.isEven ? colors.tableRow : colors.tableStripe;
   }
 
   Future<void> _confirmDelete(int rowId) async {
@@ -499,7 +501,7 @@ class _FormGridState extends State<FormGrid> {
           )),
           testId('dialog.confirm', TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: FieldColors.of(ctx).destructive),
             child: const Text('Delete'),
           )),
         ],
@@ -963,7 +965,7 @@ class _FormGridState extends State<FormGrid> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
             decoration: BoxDecoration(
-              color: Colors.amber.shade200,
+              color: FieldColors.of(context).pendingBadge,
               borderRadius: BorderRadius.circular(3),
             ),
             child: const Text('pending', style: TextStyle(fontSize: 10)),
@@ -1033,11 +1035,11 @@ class _FormGridState extends State<FormGrid> {
         is OutlineInputBorder
         ? (Theme.of(context).inputDecorationTheme.border as OutlineInputBorder)
             .borderSide.color
-        : Colors.grey;
+        : FieldColors.of(context).quietText;
     // 30 % lighter than the form-input border so the in-table separator
     // recedes a bit relative to the GRID's outer border.
     final separatorColor =
-        Color.lerp(borderColor, Colors.white, 0.3) ?? borderColor;
+        Color.lerp(borderColor, FieldColors.of(context).tableRow, 0.3) ?? borderColor;
 
     return SizedBox(
       width: double.infinity,
@@ -1065,7 +1067,7 @@ class _FormGridState extends State<FormGrid> {
                     const SizedBox(width: AppTheme.spacingSm),
                     Text(
                       _rowCountBadge()!,
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                      style: TextStyle(color: FieldColors.of(context).secondaryText, fontSize: 13),
                     ),
                   ],
                   const Spacer(),
@@ -1123,7 +1125,7 @@ class _FormGridState extends State<FormGrid> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Error: $_error', style: const TextStyle(color: Colors.red)),
+                  Text('Error: $_error', style: TextStyle(color: FieldColors.of(context).destructive)),
                   const SizedBox(height: AppTheme.spacingSm),
                   TextButton(onPressed: _fetchData, child: const Text('Retry')),
                 ],
@@ -1174,7 +1176,7 @@ class _FormGridState extends State<FormGrid> {
                           widget.entityId == null
                               ? 'No entries yet. Use + to add.'
                               : 'No entries.',
-                          style: const TextStyle(color: Colors.grey),
+                          style: TextStyle(color: FieldColors.of(context).quietText),
                         ),
                       ),
               )),

@@ -1,0 +1,171 @@
+// Design tokens (widgetLibrary.md WG9.3): colour roles, spacing steps,
+// type sizes and corner radii. Pure Dart (WG3.1): a colour is a 32-bit
+// ARGB value (0xAARRGGBB), the binding turns it into a Flutter colour and
+// maps the tokens to ThemeData (`lib/theme/token_theme.dart`).
+//
+// DesignTokens.standard carries the values the library drew before the
+// tokens existed (the Bootstrap 5 colours of flutter_bootstrap5, Flutter's
+// default Material 3 scheme and the Material palette shades the widgets
+// named); `test/theme/token_values_test.dart` holds them to those values.
+// Later an application can set its own tokens through the configuration
+// (WL12); a dark set follows with the dark theme.
+
+/// The colour roles. Values are ARGB (`0xAARRGGBB`).
+final class ColorTokens {
+  const ColorTokens({
+    this.primary = 0xFF0D6EFD,
+    this.onPrimary = 0xFFFFFFFF,
+    this.secondary = 0xFF6C757D,
+    this.warning = 0xFFFFC107,
+    this.success = 0xFF198754,
+    this.error = 0xFFB3261E,
+    this.destructive = 0xFFF44336,
+    this.surface = 0xFFFEF7FF,
+    this.onSurface = 0xFF1D1B20,
+    this.disabledText = 0x61000000,
+    this.chrome = 0xFF212529,
+    this.onChrome = 0xFFFFFFFF,
+    this.text = 0xFF000000,
+    this.strongText = 0xDD000000,
+    this.secondaryText = 0xFF757575,
+    this.quietText = 0xFF9E9E9E,
+    this.focusBorder = 0x80000000,
+    this.listBackground = 0xFFFFFFFF,
+    this.listBorder = 0xFFE0E0E0,
+    this.cardBorder = 0xFFEEEEEE,
+    this.tableHeader = 0xFFF5F5F5,
+    this.tableRow = 0xFFFFFFFF,
+    this.tableStripe = 0xFFF8F9FA,
+    this.panelHeader = 0xFFF1F3F5,
+    this.panelBorder = 0xFFDEE2E6,
+    this.pendingRow = 0xFFFFF8E1,
+    this.pendingBadge = 0xFFFFE082,
+  });
+
+  /// Primary actions: the filled button, the selected tab.
+  final int primary;
+
+  /// Text and icons on [primary].
+  final int onPrimary;
+
+  /// The accent of ticked boxes, the toggle's track, the slider and the
+  /// rating stars; unselected tabs and the input border.
+  final int secondary;
+
+  /// Warnings (no user yet; the display widgets of WB6).
+  final int warning;
+
+  /// Success (no user yet; the display widgets of WB6).
+  final int success;
+
+  /// Messages, a field's outline with a message, a record not found.
+  final int error;
+
+  /// The confirming button of a destructive action (Delete, Discard), a
+  /// load error in the grid.
+  final int destructive;
+
+  /// A floating surface (the year grid).
+  final int surface;
+
+  /// Text on [surface].
+  final int onSurface;
+
+  /// The text of a locked value.
+  final int disabledText;
+
+  /// The app bar.
+  final int chrome;
+
+  /// Text and icons on [chrome].
+  final int onChrome;
+
+  /// Plain text: the floating label of an input.
+  final int text;
+
+  /// Strong text: panel and table headers.
+  final int strongText;
+
+  /// Secondary text in a list line, the grid's row count.
+  final int secondaryText;
+
+  /// Quiet text and icons: the lock icon, the prefix before a dotted path,
+  /// a completion's icon, the grid's empty text.
+  final int quietText;
+
+  /// The outline of the focused input.
+  final int focusBorder;
+
+  /// The inline list under a text with completions: background and border.
+  final int listBackground;
+  final int listBorder;
+
+  /// The outline of a card.
+  final int cardBorder;
+
+  /// Table heading row; a table's plain and striped rows.
+  final int tableHeader;
+  final int tableRow;
+  final int tableStripe;
+
+  /// The header strip of an embedded panel (the grid) and its border.
+  final int panelHeader;
+  final int panelBorder;
+
+  /// A grid row not saved yet, and its "pending" badge.
+  final int pendingRow;
+  final int pendingBadge;
+}
+
+/// The spacing steps, in logical pixels.
+final class SpacingTokens {
+  const SpacingTokens({this.extraSmall = 4, this.small = 8, this.medium = 16, this.large = 24});
+
+  final double extraSmall;
+  final double small;
+  final double medium;
+  final double large;
+}
+
+/// Type sizes, in logical pixels.
+final class TypeTokens {
+  const TypeTokens({this.small = 12, this.table = 13, this.body = 14});
+
+  /// Small text: notes, list details.
+  final double small;
+
+  /// Table cells and headers.
+  final double table;
+
+  /// Body text in forms and panel titles.
+  final double body;
+}
+
+/// Corner radii, in logical pixels.
+final class RadiusTokens {
+  const RadiusTokens({this.control = 0, this.small = 4});
+
+  /// Buttons, inputs, cards and dialogs: square corners.
+  final double control;
+
+  /// Small floating parts: an inline list, an action icon's ink.
+  final double small;
+}
+
+/// One set of design tokens.
+final class DesignTokens {
+  const DesignTokens({
+    this.colors = const ColorTokens(),
+    this.spacing = const SpacingTokens(),
+    this.type = const TypeTokens(),
+    this.radius = const RadiusTokens(),
+  });
+
+  final ColorTokens colors;
+  final SpacingTokens spacing;
+  final TypeTokens type;
+  final RadiusTokens radius;
+
+  /// The library's light set: today's values.
+  static const standard = DesignTokens();
+}
