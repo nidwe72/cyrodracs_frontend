@@ -9,10 +9,15 @@ import 'template.dart';
 /// dot): the design tokens' roles (WG9.3). The configuration stores it as
 /// the element's `DisplayTone` (`WARNING`); none = [neutral].
 enum DisplayTone {
+  /// No colour role: the plain look.
   neutral,
+  /// The primary colour role.
   primary,
+  /// The success colour role.
   success,
+  /// The warning colour role.
   warning,
+  /// The error colour role.
   error;
 
   /// The tone of a configured value (`WARNING` or `warning`); null or an

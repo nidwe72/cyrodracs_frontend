@@ -8,6 +8,7 @@ import 'field_model.dart';
 /// number" when the form validates. The model may start with any value
 /// (shown as text); the field writes numbers or null.
 class NumberField extends FieldWidget<Object?> {
+  /// Creates a number field on [model]; [onTyping] on each keystroke.
   const NumberField({super.key, required super.model, required super.label, this.onTyping});
 
   /// Called on every keystroke, before the value is written (also for

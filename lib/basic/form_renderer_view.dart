@@ -48,13 +48,9 @@ import '../widgets/fields/year_picker_field.dart';
 import '../widgets/action_button.dart';
 import '../widgets/checking_marker.dart';
 import '../widgets/core_node_scope.dart';
-import '../widgets/display/alert_widget.dart';
-import '../widgets/display/badge_widget.dart';
-import '../widgets/display/card_widget.dart';
-import '../widgets/display/chip_widget.dart';
-import '../widgets/display/status_dot_widget.dart';
 import '../widgets/grid/form_grid.dart';
 import '../widgets/test_id.dart';
+import '../widgets/widget_registry.dart';
 
 /// Callback for GRID add/edit actions: pushes a child editor.
 typedef GridActionCallback = void Function({
@@ -80,7 +76,13 @@ typedef GridDeleteCallback = Future<String?> Function({
 /// as the hand-built panel drew it, padding 16, left-aligned, the save
 /// error in red above the buttons, nothing after a save: the editor
 /// shows the new tree).
-enum FormLayout { page, panel }
+enum FormLayout {
+  /// An app form on its page.
+  page,
+
+  /// A coded config form in the config editor's panel.
+  panel,
+}
 
 /// The form renderer (widgetLibrary.md WG2): it turns a form description
 /// (layer 2) into the library's widgets (layer 1); the data comes from
@@ -88,8 +90,11 @@ enum FormLayout { page, panel }
 class FormRendererView extends StatefulWidget {
   /// The form's description (loading a DataForm gives it, WG12.3).
   final FormDescription form;
+  /// The record shown; null for a new record.
   final int? entityId;
+  /// Values a new record starts with (for example a parent link).
   final Map<String, dynamic>? initialValues;
+  /// Called after a successful save.
   final VoidCallback? onSaved;
   /// Called before persistence with the form values and display-friendly values.
   /// Return true to proceed with normal persistence, false to skip (caller handles it).
@@ -144,6 +149,7 @@ class FormRendererView extends StatefulWidget {
   /// Delete), shown where a save error shows.
   final String? errorText;
 
+  /// Creates the renderer of [form]; the record [entityId] or a new one.
   const FormRendererView({
     super.key,
     required this.form,
@@ -783,22 +789,23 @@ class _FormRendererViewState extends State<FormRendererView> {
     ));
   }
 
-  /// A display element (Alert, Badge, Chip, Card, status dot; WG8.1): its
-  /// value from the record (a dotted binding's from the evaluation), the
-  /// plain renderer, the configured tone, the element's label.
-  Widget _displayWidget(ElementDescription e) {
-    final model = _model<Object?>(e, (v) => v, write: (_, __) {});
-    final tone = DisplayTone.parse(e.tone);
-    final label = core.Text.literal(e.label);
-    final base = 'field.${widget.form.code}.${e.key}';
-    return switch (e.type) {
-      DataFormElementType.alert => AlertWidget(model: model, tone: tone, label: label, testIdBase: base),
-      DataFormElementType.badge => BadgeWidget(model: model, tone: tone, label: label, testIdBase: base),
-      DataFormElementType.chip => ChipWidget(model: model, tone: tone, label: label, testIdBase: base),
-      DataFormElementType.card => CardWidget(model: model, tone: tone, label: label, testIdBase: base),
-      DataFormElementType.statusDot => StatusDotWidget(model: model, tone: tone, label: label, testIdBase: base),
-      _ => const SizedBox.shrink(),
-    };
+  /// An element drawn by a builder of the widget registry (WG12.2): a
+  /// display element (Alert, Badge, Chip, Card, status dot; WG8.1) with its
+  /// value from the record (a dotted binding's from the evaluation), never
+  /// written, or an element type an application registered. The display
+  /// renderer is the one the element's `renderer` names, else the plain one.
+  Widget _registryWidget(BuildContext context, ElementDescription e, ElementWidgetBuilder builder,
+      WidgetRegistry registry) {
+    final display = displayElementTypes.contains(e.type);
+    return builder(ElementWidgetRequest(
+      context: context,
+      element: e,
+      formCode: widget.form.code ?? '',
+      model: display ? _model<Object?>(e, (v) => v, write: (_, __) {}) : _model<Object?>(e, (v) => v),
+      label: _labelText(e),
+      testIdBase: 'field.${widget.form.code}.${e.key}',
+      renderer: (e.renderer == null ? null : registry.renderer(e.renderer!)) ?? plainDisplay,
+    ));
   }
 
   Widget _buildFieldWidget(BuildContext context, ElementDescription e) {
@@ -830,8 +837,12 @@ class _FormRendererViewState extends State<FormRendererView> {
       );
     }
     // Display elements (widgetLibrary.md WG8.1) show their value, whatever
-    // their editability
-    if (displayElementTypes.contains(e.type)) return _displayWidget(e);
+    // their editability; their widgets come from the registry (WG12.2)
+    final registry = WidgetRegistry.of(context);
+    final registered = registry.elementBuilder(e.widget);
+    if (displayElementTypes.contains(e.type)) {
+      return registered == null ? const SizedBox.shrink() : _registryWidget(context, e, registered, registry);
+    }
     // Context-bound fields are rendered as read-only
     final isBound = widget.contextBindings.containsKey(e.key);
     if (isBound) {
@@ -881,6 +892,11 @@ class _FormRendererViewState extends State<FormRendererView> {
             text: displayText(v),
             testIdBase: 'field.${widget.form.code}.${e.key}'),
       );
+    }
+    // An element type the application registered (WG12.2) replaces the
+    // built-in widget below
+    if (registered != null && e.type != DataFormElementType.grid) {
+      return Padding(padding: EdgeInsets.zero, child: _registryWidget(context, e, registered, registry));
     }
     final value = _values[e.key];
     return Padding(
@@ -986,7 +1002,7 @@ class _FormRendererViewState extends State<FormRendererView> {
             currentLabel: _elementState(e.key)?.label,
             elementCode: e.key,
           ),
-        // Display elements are drawn above (_displayWidget)
+        // Display elements are drawn above (_registryWidget)
         DataFormElementType.alert ||
         DataFormElementType.badge ||
         DataFormElementType.chip ||

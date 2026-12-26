@@ -8,6 +8,7 @@ import 'display_widget.dart';
 /// corners, the label as its title and the value's text as its body; a
 /// strip along the top in the tone's colour (none for neutral).
 class CardWidget extends DisplayWidget {
+  /// Creates a Card on [model].
   const CardWidget({
     super.key,
     required super.model,

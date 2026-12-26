@@ -15,7 +15,9 @@ import 'form_values.dart';
 /// A record model (widgetLibrary.md WG4.4: pending rows are a list model
 /// of record models), never edited again: it can only be removed.
 class PendingChild extends RecordModel {
+  /// The code of the form the row was filled in.
   final String dataFormCode;
+  /// The code of the GRID element the row was added in.
   final String sourceElementCode;
   /// Display-friendly values for rendering in the GRID table (labels instead of IDs).
   final Map<String, dynamic> displayValues;
@@ -27,6 +29,7 @@ class PendingChild extends RecordModel {
   /// keeps every field, for the row in the table.
   final Set<String>? sentKeys;
 
+  /// Creates a pending row with its form, values and source table.
   PendingChild({
     required this.dataFormCode,
     required Map<String, dynamic> values,
@@ -40,6 +43,7 @@ class PendingChild extends RecordModel {
   @override
   Map<String, dynamic> get values => valuesView;
 
+  /// The row as the save sends it, with its own pending children.
   Map<String, dynamic> toJson() => {
     'dataFormCode': dataFormCode,
     'sourceElementCode': sourceElementCode,
@@ -52,10 +56,15 @@ class PendingChild extends RecordModel {
 
 /// A single editor frame in the EditorStack.
 class EditorFrame {
+  /// The code of the form the frame edits.
   final String dataFormCode;
+  /// The ID of the edited entity; null for a new one.
   final int? entityId;
+  /// Values the frame's form takes from its context.
   final Map<String, dynamic> contextBindings;
+  /// The label shown in the stack path, if set.
   final String? breadcrumbLabel;
+  /// The code of the GRID element the frame was opened from, if any.
   final String? sourceElementCode;
   /// The table this frame was opened from, sent on save as `parent`
   /// (dataFormCode, elementCode, entityId of the parent); null for a
@@ -65,7 +74,9 @@ class EditorFrame {
   /// The frame's form as its description (widgetLibrary.md WG2): what
   /// the renderer draws; replaced on "Reload form".
   FormDescription? description;
+  /// The values the form is filled with when it opens, if any.
   Map<String, dynamic>? initialValues;
+  /// The scroll position of the frame's form.
   double scrollOffset = 0;
 
   /// The pending rows of this frame's tables (WG4.4), shared with its
@@ -120,6 +131,7 @@ class EditorFrame {
   /// Ends the frame's controller: answers that arrive later are dropped.
   void dispose() => _controller?.dispose();
 
+  /// Creates a frame for the form [dataFormCode]; [description] or `form` gives its form.
   EditorFrame({
     required this.dataFormCode,
     this.entityId,

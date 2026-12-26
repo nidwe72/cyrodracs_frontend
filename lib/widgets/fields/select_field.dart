@@ -8,10 +8,13 @@ import 'field_model.dart';
 /// "(none)" entry: a value is always chosen (a coded config form's enum
 /// that is never empty, such as a sort direction).
 class SelectField extends FieldWidget<String?> {
+  /// Creates a select on [model] with [options].
   const SelectField(
       {super.key, required super.model, required super.label, required this.options, this.noneOption = true});
 
+  /// The configured options.
   final List<String> options;
+  /// Whether the "(none)" entry is offered.
   final bool noneOption;
 
   @override

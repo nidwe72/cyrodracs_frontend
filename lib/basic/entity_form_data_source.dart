@@ -31,7 +31,9 @@ import '../models/editor_stack.dart';
 /// Loading a record (or a new record's defaults) failed: the server's
 /// answer had an error ([exception]).
 class FormLoadFailed implements Exception {
+  /// The server's error, null when the answer had none.
   final OperationException? exception;
+  /// Creates the failure for the server's [exception].
   FormLoadFailed(this.exception);
   @override
   String toString() => 'Load failed: $exception';
@@ -39,7 +41,9 @@ class FormLoadFailed implements Exception {
 
 /// The server refused the save; [error] is its text (may be null).
 class FormSaveRefused implements Exception {
+  /// The server's text, may be null.
   final Object? error;
+  /// Creates the refusal with the server's [error].
   FormSaveRefused(this.error);
   @override
   String toString() => 'Error: ${error ?? 'Unknown error'}';
@@ -94,6 +98,8 @@ Future<QueryResult> fetchGridData({
       fetchPolicy: FetchPolicy.noCache,
     ));
 
+/// The data source of a configured form on the server (widgetLibrary.md WG5.1):
+/// it loads, checks, evaluates and saves the form's record over GraphQL.
 class EntityFormDataSource implements FormDataSource {
   /// The forms of the live configuration (widgetLibrary.md WG2: loading a
   /// DataForm gives its description): the configuration query

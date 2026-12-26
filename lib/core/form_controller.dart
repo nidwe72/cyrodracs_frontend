@@ -39,7 +39,9 @@ import 'record_model.dart';
 /// Tells its listeners that [FormController.checking] may have changed.
 class CheckingSignal with CoreNotifier {}
 
+/// Runs one form: owns its record model and data source and runs check, evaluate, load and save (WG4.4, WG4.5).
 class FormController extends CoreNode with CoreNotifier {
+  /// Creates a controller on [data] for record [entityId], with start values, an optional outside touched set and pending rows.
   FormController({
     required this.data,
     this.entityId,
@@ -51,7 +53,9 @@ class FormController extends CoreNode with CoreNotifier {
   })  : record = RecordModel(start, touched),
         pending = pending ?? ListModel<RecordModel>();
 
+  /// Where the form's data comes from.
   final FormDataSource data;
+  /// The record being edited: values, touched set and field states.
   final RecordModel record;
 
   /// Pending child rows (WG4.4): rows added in this form's tables while
@@ -197,9 +201,12 @@ class FormController extends CoreNode with CoreNotifier {
     }
   }
 
+  /// The number of the latest check call.
   int get checkSequence => _checkSeq;
+  /// The number of the latest evaluate call.
   int get evaluateSequence => _evaluateSeq;
 
+  /// Whether [dispose] has been called.
   bool get isDisposed => _disposed;
 
   /// Loads record [entityId] into the record model.

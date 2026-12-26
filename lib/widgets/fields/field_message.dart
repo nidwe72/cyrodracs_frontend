@@ -9,10 +9,14 @@ import 'field_ids.dart';
 /// With a message the field gets a red outline and a red label, and the
 /// message stands under it (part `<base>.invalid`).
 class FieldMessage extends StatelessWidget {
+  /// The base test ID the message part is named from.
   final String testIdBase;
+  /// The message shown under the field; null when the value is fine.
   final String? message;
+  /// The field.
   final Widget child;
 
+  /// Creates the message place around [child].
   const FieldMessage({super.key, required this.testIdBase, required this.message, required this.child});
 
   static InputBorder _red(InputBorder? b, Color color, double width) {

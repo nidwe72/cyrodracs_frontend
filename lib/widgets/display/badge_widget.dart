@@ -7,6 +7,7 @@ import 'display_widget.dart';
 /// a small filled box in the tone's colour, under the field label. No
 /// value: no box.
 class BadgeWidget extends DisplayWidget {
+  /// Creates a Badge on [model].
   const BadgeWidget({
     super.key,
     required super.model,

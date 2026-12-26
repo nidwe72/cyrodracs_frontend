@@ -5,6 +5,7 @@ import 'field_model.dart';
 
 /// CHECKBOX: one box with the label beside it.
 class CheckboxField extends FieldWidget<bool> {
+  /// Creates a checkbox on [model].
   const CheckboxField({super.key, required super.model, required super.label});
 
   @override

@@ -29,9 +29,12 @@ String checkedMarkerId(String formCode, int checksDone) => 'form.$formCode.check
 /// sends no semantics update when only an identifier changes
 /// (`testing.md` T10.4).
 class CheckingMarker extends StatefulWidget {
+  /// Creates the marker of [controller] for the form [formCode].
   const CheckingMarker({super.key, required this.controller, required this.formCode});
 
+  /// The form controller whose checking state is shown.
   final FormController controller;
+  /// The form's code, part of the marker's test ID.
   final String formCode;
 
   @override

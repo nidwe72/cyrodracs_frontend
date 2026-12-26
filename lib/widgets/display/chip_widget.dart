@@ -8,6 +8,7 @@ import 'display_widget.dart';
 /// item's text by the renderer, under the field label. Parts `.display`
 /// (all chips) and `.chip.<n>` (the n-th, from 0).
 class ChipWidget extends DisplayWidget {
+  /// Creates Chips on [model].
   const ChipWidget({
     super.key,
     required super.model,

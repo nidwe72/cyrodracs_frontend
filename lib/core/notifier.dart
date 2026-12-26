@@ -10,14 +10,17 @@ typedef CoreListener = void Function();
 mixin CoreNotifier {
   final List<CoreListener> _listeners = [];
 
+  /// Registers [listener].
   void addListener(CoreListener listener) => _listeners.add(listener);
 
+  /// Unregisters [listener].
   void removeListener(CoreListener listener) => _listeners.remove(listener);
 
   /// How many listeners are registered (WG7: "listener count after 10
   /// returns from a row").
   int get listenerCount => _listeners.length;
 
+  /// Calls every registered listener.
   void notifyListeners() {
     for (final l in List.of(_listeners)) {
       if (_listeners.contains(l)) l();

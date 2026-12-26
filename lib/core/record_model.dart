@@ -12,12 +12,17 @@ import 'text.dart';
 
 /// What the form shows of one field (WG4.3): visible, editable, message.
 class FieldState {
+  /// Whether the field is shown.
   final bool visible;
+  /// Whether the field can be edited.
   final bool editable;
+  /// The field's message; null when it has none.
   final Text? message;
 
+  /// Creates a field state; visible and editable by default.
   const FieldState({this.visible = true, this.editable = true, this.message});
 
+  /// A copy with the given parts replaced; [clearMessage] removes the message.
   FieldState copyWith({bool? visible, bool? editable, Text? message, bool clearMessage = false}) =>
       FieldState(
         visible: visible ?? this.visible,
@@ -36,6 +41,7 @@ class FieldState {
   int get hashCode => Object.hash(visible, editable, message);
 }
 
+/// One record's values and change tracking (WG4.1, WG4.3).
 class RecordModel with CoreNotifier {
   /// [touched]: a set owned by the caller that the model fills (a form
   /// given its touched set from outside, `dataForms.md` DF1.2); null = its
@@ -61,6 +67,7 @@ class RecordModel with CoreNotifier {
   /// later changes too (a grid reads the form's values when it fetches).
   Map<String, Object?> get valuesView => UnmodifiableMapView(_values);
 
+  /// The current value of field [key].
   Object? operator [](String key) => _values[key];
 
   /// The fields the user changed (WG4.3; a new record sends only these,
@@ -143,6 +150,7 @@ class RecordModel with CoreNotifier {
   void addFieldListener(String key, CoreListener listener) =>
       (_fieldListeners[key] ??= []).add(listener);
 
+  /// Removes a listener added with [addFieldListener].
   void removeFieldListener(String key, CoreListener listener) {
     final list = _fieldListeners[key];
     if (list == null) return;
@@ -150,6 +158,7 @@ class RecordModel with CoreNotifier {
     if (list.isEmpty) _fieldListeners.remove(key);
   }
 
+  /// How many listeners field [key] has.
   int fieldListenerCount(String key) => _fieldListeners[key]?.length ?? 0;
 
   void _notifyField(String key) {

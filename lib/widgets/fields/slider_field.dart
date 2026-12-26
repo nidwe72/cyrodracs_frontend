@@ -7,6 +7,7 @@ import 'field_model.dart';
 /// empty value shows the minimum. Writes while it is dragged; [onChangeEnd]
 /// when it is let go (the form checks then).
 class SliderField extends FieldWidget<double?> {
+  /// Creates a slider from [min] to [max] on [model].
   const SliderField({
     super.key,
     required super.model,
@@ -16,8 +17,11 @@ class SliderField extends FieldWidget<double?> {
     this.onChangeEnd,
   });
 
+  /// The smallest value.
   final double min;
+  /// The largest value.
   final double max;
+  /// Called with the value when the slider is let go.
   final void Function(double)? onChangeEnd;
 
   @override

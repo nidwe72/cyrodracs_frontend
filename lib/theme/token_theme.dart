@@ -7,8 +7,10 @@ import 'app_theme.dart';
 /// The design tokens inside [ThemeData] (widgetLibrary.md WG9.3): the
 /// binding's carrier, read by the one helper `FieldColors`.
 class TokenTheme extends ThemeExtension<TokenTheme> {
+  /// Carries [tokens] in the theme.
   const TokenTheme(this.tokens);
 
+  /// The design tokens the theme was built from.
   final DesignTokens tokens;
 
   /// The tokens of [context]'s theme; [DesignTokens.standard] when the theme

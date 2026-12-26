@@ -10,6 +10,7 @@ import 'field_ids.dart';
 /// the value names a record that does not exist (shown in the error
 /// colour).
 class LockedValue extends StatelessWidget {
+  /// Creates a locked value showing [text] under [label].
   const LockedValue({
     super.key,
     required this.label,
@@ -18,9 +19,13 @@ class LockedValue extends StatelessWidget {
     this.missing = false,
   });
 
+  /// The field label.
   final core.Text label;
+  /// The value as text.
   final String text;
+  /// The base test ID the parts are named from.
   final String? testIdBase;
+  /// The value names a record that does not exist.
   final bool missing;
 
   @override

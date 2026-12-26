@@ -8,6 +8,7 @@ import 'graphql_client.dart';
 /// (query `appInfo`, setting `cyrodracs.app.name` in the backend) and the
 /// tabs App and Admin.
 class HomePage extends StatefulWidget {
+  /// Creates the page; [fallbackName] until the backend's name is loaded.
   const HomePage({super.key, required this.fallbackName});
 
   /// Shown until the backend answers, and when it cannot be reached; the

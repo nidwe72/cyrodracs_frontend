@@ -1,6 +1,7 @@
 import 'package:cyrodracs_frontend/basic/form_renderer_view.dart';
 import 'package:cyrodracs_frontend/core/description.dart';
 import 'package:cyrodracs_frontend/models/data_form.dart';
+import 'package:cyrodracs_frontend/widgets/widget_registry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,7 +49,9 @@ Map<String, dynamic>? emptyBackend(String op, Map<String, dynamic> vars) {
 
 /// Pumps a [FormRendererView] for [elements] on a fake backend. The
 /// elements are read as today's DataForm and given to the renderer as its
-/// description (widgetLibrary.md WG12.3; phase WB4b1).
+/// description (widgetLibrary.md WG12.3; phase WB4b1). [widgets]: an
+/// application's widget registry above the form; [describe] changes the
+/// description before the renderer gets it (WG12.2, phase WB8).
 Future<FakeLink> pumpForm(
   WidgetTester tester,
   List<Map<String, dynamic>> elements, {
@@ -66,6 +69,8 @@ Future<FakeLink> pumpForm(
   Set<String>? touched,
   Duration? Function(String operationName, Map<String, dynamic> variables)? delay,
   bool settle = true,
+  WidgetRegistry? widgets,
+  FormDescription Function(FormDescription description)? describe,
 }) async {
   final link = installFakeGraphQl(handler)..delay = delay;
   tester.view.physicalSize = const Size(1400, 2400);
@@ -76,11 +81,12 @@ Future<FakeLink> pumpForm(
     'entityValue': 'CAMERA',
     'elements': elements,
   });
-  await tester.pumpWidget(MaterialApp(
+  final description = FormDescription.fromDataForm(form);
+  Widget app = MaterialApp(
     home: Scaffold(
       body: SingleChildScrollView(
         child: FormRendererView(
-          form: FormDescription.fromDataForm(form),
+          form: describe == null ? description : describe(description),
           entityId: entityId,
           initialValues: initialValues,
           onValuesChanged: onValuesChanged,
@@ -94,7 +100,11 @@ Future<FakeLink> pumpForm(
         ),
       ),
     ),
-  ));
+  );
+  // An application's widget registry (widgetLibrary.md WG12.2), as
+  // runCyrodracsApp puts it above the app
+  if (widgets != null) app = WidgetRegistryScope(registry: widgets, child: app);
+  await tester.pumpWidget(app);
   // settle false: only the first frame is drawn (the form's first
   // evaluation not answered yet, when [delay] holds it back)
   if (settle) await tester.pumpAndSettle();

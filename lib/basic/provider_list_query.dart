@@ -7,7 +7,10 @@ import '../app_config_editor/app_config_service.dart';
 import '../core/form_data_source.dart';
 import '../core/list_source.dart';
 
+/// The binding of the core's [ListQuery]: asks a provider's list over GraphQL
+/// (`providerList`).
 class GraphQlListQuery implements ListQuery {
+  /// Creates the query; it holds no state.
   const GraphQlListQuery();
 
   @override

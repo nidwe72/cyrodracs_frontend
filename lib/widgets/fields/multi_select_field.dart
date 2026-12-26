@@ -7,8 +7,10 @@ import 'field_model.dart';
 /// one checkbox per option (stored values that are no longer options stay
 /// in it), confirmed with OK. The dialog's Cancel is `dialog.cancel`.
 class MultiSelectField extends FieldWidget<List<String>> {
+  /// Creates a multi-select on [model] with [options].
   const MultiSelectField({super.key, required super.model, required super.label, required this.options});
 
+  /// The options offered.
   final List<String> options;
 
   @override

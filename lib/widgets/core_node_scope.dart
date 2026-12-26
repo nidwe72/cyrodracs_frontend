@@ -9,8 +9,10 @@ import '../core/events.dart';
 
 /// Makes [node] the nearest core node of everything below it.
 class CoreNodeScope extends InheritedWidget {
+  /// Makes [node] the nearest core node of [child].
   const CoreNodeScope({super.key, required this.node, required super.child});
 
+  /// The core node events from below are emitted on.
   final CoreNode node;
 
   /// The nearest core node above [context], or null. Registers no

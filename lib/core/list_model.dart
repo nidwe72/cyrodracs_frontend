@@ -3,7 +3,9 @@
 
 import 'notifier.dart';
 
+/// A list of items with search, page and total (WG4.1).
 class ListModel<T> with CoreNotifier {
+  /// Creates a list model with [items], a [search] text, a [page] and a [total] that defaults to the item count.
   ListModel({List<T> items = const [], String search = '', int page = 0, int? total})
       : _items = List.of(items),
         _search = search,
@@ -38,8 +40,10 @@ class ListModel<T> with CoreNotifier {
   /// How many items match the search over all pages.
   int get total => _total;
 
+  /// How many items the current page holds.
   int get length => _items.length;
 
+  /// The item at [index] of the current page.
   T operator [](int index) => _items[index];
 
   /// Replaces the items (an answer arrived); [total] defaults to their count.
@@ -55,12 +59,14 @@ class ListModel<T> with CoreNotifier {
     notifyListeners();
   }
 
+  /// Appends [item] and counts it in the total.
   void add(T item) {
     _items.add(item);
     _total++;
     notifyListeners();
   }
 
+  /// Removes the item at [index] and takes it off the total.
   void removeAt(int index) {
     _items.removeAt(index);
     _total--;

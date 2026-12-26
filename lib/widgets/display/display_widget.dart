@@ -13,6 +13,7 @@ import '../fields/field_ids.dart';
 
 /// A display widget: Alert, Badge, Chip, Card or status dot.
 abstract class DisplayWidget extends StatefulWidget {
+  /// Creates a display widget on [model].
   const DisplayWidget({
     super.key,
     required this.model,

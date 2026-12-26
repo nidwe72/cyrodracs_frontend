@@ -15,6 +15,7 @@ import 'models/column_filter_meta.dart';
 /// today's ElementState carries; [json] keeps the whole answer (options,
 /// label, missing, searchable, totalCount) for the binding.
 class ElementEvaluation {
+  /// Whether the element is shown.
   final bool visible;
 
   /// Result of the element's editability rule; null without a rule.
@@ -23,7 +24,9 @@ class ElementEvaluation {
   /// Whether [value] is meant (a read-only dotted element's value; then
   /// null means "empty").
   final bool hasValue;
+  /// The element's value; meant only when [hasValue] is true.
   final Object? value;
+  /// The whole answer as it arrived.
   final Map<String, Object?> json;
 
   /// The binding's own form of the answer (the app forms' ElementState),
@@ -36,6 +39,7 @@ class ElementEvaluation {
   /// App forms leave it null.
   final String? message;
 
+  /// Creates an evaluation; by default visible, without a value.
   const ElementEvaluation(
       {this.visible = true,
       this.editable,
@@ -45,6 +49,7 @@ class ElementEvaluation {
       this.detail,
       this.message});
 
+  /// Reads an evaluation from the server's answer map [json].
   factory ElementEvaluation.fromJson(Map<String, Object?> json) => ElementEvaluation(
         visible: json['visible'] as bool? ?? true,
         editable: json['editable'] as bool?,
@@ -56,6 +61,7 @@ class ElementEvaluation {
 
 /// One page of a list: candidates of a select or rows of a grid.
 class ListPage {
+  /// The items of this page, as maps.
   final List<Map<String, Object?>> items;
 
   /// All matches over all pages.
@@ -70,6 +76,7 @@ class ListPage {
   /// WG5.2), so the list may hold more than a form's select shows.
   final bool formFiltered;
 
+  /// Creates a page of [items]; [total] defaults to their count.
   ListPage(this.items, {int? total, this.unfilteredTotal, this.formFiltered = false})
       : total = total ?? items.length;
 }
@@ -77,11 +84,15 @@ class ListPage {
 /// The sort of a list by one field (`columnFilters.md` CF2): what a grid
 /// header's sort glyph says.
 class ListSort {
+  /// The field sorted by.
   final String field;
+  /// Whether the sort is ascending.
   final bool ascending;
+  /// Creates a sort by [field], ascending unless told otherwise.
   const ListSort(this.field, {this.ascending = true});
 }
 
+/// The data of a form (WG5.1): load, save, check, evaluate, candidates and rows.
 abstract interface class FormDataSource {
   /// The values of record [entityId]; null when there is none.
   Future<Map<String, Object?>?> load(Object? entityId);

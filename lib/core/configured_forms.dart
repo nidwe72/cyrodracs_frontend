@@ -19,8 +19,10 @@ import 'models/data_form_element.dart';
 /// The forms of one configuration tree ([root], the answer of the
 /// configuration query).
 class ConfiguredForms {
+  /// Creates the forms of the configuration tree [root].
   ConfiguredForms(this.root);
 
+  /// The root node of the configuration tree.
   final AppConfigNode root;
 
   /// The version of the configuration the forms come from.

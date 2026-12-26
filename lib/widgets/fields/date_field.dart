@@ -8,6 +8,7 @@ import 'picker_text_field.dart';
 /// DATE_PICKER: an ISO date `yyyy-MM-dd` picked from a calendar (1800 to
 /// 2200); a longer value is cut to its date.
 class DateField extends FieldWidget<String?> {
+  /// Creates a date field on [model].
   const DateField({super.key, required super.model, required super.label});
 
   @override

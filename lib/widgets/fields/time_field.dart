@@ -7,6 +7,7 @@ import 'picker_text_field.dart';
 /// TIME_PICKER: an ISO time `HH:mm`, independent of the browser's 12/24 h
 /// format; a date-time value shows its time.
 class TimeField extends FieldWidget<String?> {
+  /// Creates a time field on [model].
   const TimeField({super.key, required super.model, required super.label});
 
   @override

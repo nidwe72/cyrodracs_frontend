@@ -5,8 +5,10 @@ import 'field_model.dart';
 /// RADIO_GROUP: one radio button per option; a stored value that is not
 /// among the options is shown as an extra entry.
 class RadioGroupField extends FieldWidget<String?> {
+  /// Creates a radio group on [model] with [options].
   const RadioGroupField({super.key, required super.model, required super.label, required this.options});
 
+  /// The options offered, one radio button each.
   final List<String> options;
 
   @override

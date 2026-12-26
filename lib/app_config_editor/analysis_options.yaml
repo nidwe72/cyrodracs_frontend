@@ -1,0 +1,7 @@
+# Not exported by the public libraries (widgetLibrary.md WG12.2, phase
+# WB8): the root's rules without "public members documented".
+include: ../../analysis_options.yaml
+
+linter:
+  rules:
+    public_member_api_docs: false

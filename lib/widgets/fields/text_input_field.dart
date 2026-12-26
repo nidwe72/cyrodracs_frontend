@@ -7,6 +7,7 @@ import 'field_model.dart';
 /// a long text. Reports every keystroke; the form turns empty text into no
 /// value.
 class TextInputField extends FieldWidget<String?> {
+  /// Creates a text field on [model].
   const TextInputField({
     super.key,
     required super.model,
@@ -16,8 +17,11 @@ class TextInputField extends FieldWidget<String?> {
     this.alignLabelWithHint,
   });
 
+  /// The keyboard type (e-mail for INPUT_EMAIL).
   final TextInputType? keyboardType;
+  /// The number of lines; above 1 for a long text.
   final int maxLines;
+  /// Aligns the label with the hint (a long text).
   final bool? alignLabelWithHint;
 
   @override

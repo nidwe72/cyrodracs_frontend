@@ -28,11 +28,13 @@ enum ChangedBy {
 /// the user makes goes to [write] with how it was made, every time, also
 /// when it equals the current value.
 class BoundValueModel<T> extends ValueModel<T> {
+  /// Creates a view that reads through [read] and writes through [write].
   BoundValueModel({required T Function() read, required this.write, super.readOnly})
       : _read = read,
         super(read());
 
   final T Function() _read;
+  /// Takes a change the user makes, with how it was made.
   final void Function(T value, ChangedBy? how) write;
 
   @override
@@ -55,6 +57,7 @@ void writeField<T>(ValueModel<T> model, T value, {ChangedBy? how}) {
 
 /// A field widget: a value model and a label.
 abstract class FieldWidget<T> extends StatefulWidget {
+  /// Creates a field on [model] with [label].
   const FieldWidget({super.key, required this.model, required this.label});
 
   /// The value, read-only flag and message (widgetLibrary.md WG4.1).

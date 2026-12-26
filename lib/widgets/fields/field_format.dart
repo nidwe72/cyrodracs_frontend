@@ -26,6 +26,7 @@ String? timePart(String? s) {
   return t.length >= 5 ? t.substring(0, 5) : t;
 }
 
+/// The time of an ISO time or date-time text; null when there is none.
 TimeOfDay? parseTime(String? s) {
   final t = timePart(s);
   if (t == null) return null;

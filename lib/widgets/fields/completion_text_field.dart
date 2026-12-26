@@ -8,9 +8,13 @@ import 'field_model.dart';
 /// field ([segment]), whether it ends a path ([leaf]) and the attribute's
 /// type, shown on the right.
 class FieldCompletion {
+  /// The text the proposal puts into the field.
   final String segment;
+  /// Whether the proposal ends a path.
   final bool leaf;
+  /// The attribute's type, shown on the right.
   final String javaType;
+  /// Creates a proposal of [segment].
   const FieldCompletion(this.segment, {this.leaf = true, this.javaType = ''});
 
   /// From a list item (`segment`, `leaf`, `javaType`).
@@ -30,6 +34,7 @@ class FieldCompletion {
 /// before (phase WB5b keeps its look); the list is there whenever a
 /// completion matches. Parts: `<base>.completion.<segment>`.
 class CompletionTextField extends FieldWidget<String?> {
+  /// Creates a text with completions on [model].
   const CompletionTextField({
     super.key,
     required super.model,
@@ -39,8 +44,12 @@ class CompletionTextField extends FieldWidget<String?> {
     this.testIdBase,
   });
 
+  /// The proposals; those whose segment contains the typed text are listed.
   final List<FieldCompletion> completions;
+  /// Shown before the text while there are completions (the entity, as
+  /// `Contact.`).
   final String? prefix;
+  /// The base test ID the parts are named from.
   final String? testIdBase;
 
   @override

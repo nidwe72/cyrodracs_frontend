@@ -8,6 +8,7 @@ import 'display_widget.dart';
 /// icon, the label as its title and the value's text. Shown only while
 /// the value has text: an Alert without a message takes no space.
 class AlertWidget extends DisplayWidget {
+  /// Creates an Alert on [model].
   const AlertWidget({
     super.key,
     required super.model,

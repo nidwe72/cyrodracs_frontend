@@ -39,6 +39,7 @@ const actionIcons = <String, IconData>{
 /// the caller's, as for any widget (WG9.2); a confirmation's buttons are
 /// `dialog.cancel` and `dialog.confirm`.
 class ActionButton extends StatefulWidget {
+  /// Creates the button of [action].
   const ActionButton({
     super.key,
     required this.action,
@@ -48,7 +49,9 @@ class ActionButton extends StatefulWidget {
     this.iconSize = AppTheme.iconSize,
   });
 
+  /// The action the button shows and runs.
   final ActionModel action;
+  /// How the button is drawn (elevated, outlined, text, icon).
   final ActionButtonKind kind;
 
   /// Drawn in the destructive colour (Delete, Discard).
@@ -58,6 +61,7 @@ class ActionButton extends StatefulWidget {
   /// Off by default: the form's buttons keep their look while they work.
   final bool showRunning;
 
+  /// The size of the button's icon.
   final double iconSize;
 
   @override

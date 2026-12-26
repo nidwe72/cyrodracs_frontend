@@ -5,6 +5,7 @@ import 'field_model.dart';
 
 /// TOGGLE: a switch with the label before it.
 class ToggleField extends FieldWidget<bool> {
+  /// Creates a toggle on [model].
   const ToggleField({super.key, required super.model, required super.label});
 
   @override

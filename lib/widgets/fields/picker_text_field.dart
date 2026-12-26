@@ -4,14 +4,22 @@ import 'package:flutter/material.dart';
 /// read-only, opens the picker when tapped, with a clear button while it
 /// holds a value. [enabled] false: no picker, no clear button.
 class PickerTextField extends StatelessWidget {
+  /// The field label.
   final String label;
+  /// The controller holding the shown text.
   final TextEditingController controller;
+  /// The icon that opens the picker.
   final IconData icon;
+  /// Opens the picker.
   final VoidCallback onPick;
+  /// Clears the value.
   final VoidCallback onClear;
+  /// False: no picker, no clear button.
   final bool? enabled;
+  /// The error shown under the field.
   final String? errorText;
 
+  /// Creates the picker's text field.
   const PickerTextField({
     super.key,
     required this.label,

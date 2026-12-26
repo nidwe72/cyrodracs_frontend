@@ -6,21 +6,30 @@ import 'package:flutter/material.dart';
 /// This class covers custom styling that ThemeData cannot express.
 abstract final class AppTheme {
   // -- Spacing scale --
+  /// Extra small spacing step.
   static const double spacingXs = 4;
+  /// Small spacing step.
   static const double spacingSm = 8;
+  /// Medium spacing step.
   static const double spacingMd = 16;
+  /// Large spacing step.
   static const double spacingLg = 24;
 
   // -- Icon sizing --
+  /// The size of action icons.
   static const double iconSize = 18;
 
   // -- Table row striping --
+  /// The background of striped table rows.
   static const Color tableStripeColor = Color(0xFFF8F9FA);
 
   // -- Panel header (GRID and reusable for future embedded panels) --
+  /// The background of a panel header.
   static const Color panelHeaderBackground = Color(0xFFF1F3F5);
+  /// The padding of a panel header.
   static const EdgeInsets panelHeaderPadding =
       EdgeInsets.symmetric(horizontal: 16, vertical: 10);
+  /// The title style of a panel header.
   static const TextStyle panelHeaderTitle = TextStyle(
     fontWeight: FontWeight.w600,
     fontSize: 14,
@@ -28,6 +37,7 @@ abstract final class AppTheme {
   );
 
   // -- Table column headers --
+  /// The style of table column headers.
   static const TextStyle tableHeaderStyle = TextStyle(
     fontWeight: FontWeight.w600,
     fontSize: 13,
@@ -35,6 +45,7 @@ abstract final class AppTheme {
   );
 
   // -- Borders --
+  /// The border of a panel.
   static const BorderSide panelBorder = BorderSide(color: Color(0xFFDEE2E6));
 
   /// Builds an action icon (edit, delete, etc.) as a compact InkWell.

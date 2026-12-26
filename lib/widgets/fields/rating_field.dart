@@ -7,8 +7,10 @@ import 'field_model.dart';
 /// clears the rating (null, FB2 `dataForms.md` DF1.3). No value or 0 shows
 /// no star.
 class RatingField extends FieldWidget<int?> {
+  /// Creates a rating of up to [max] stars on [model].
   const RatingField({super.key, required super.model, required super.label, required this.max});
 
+  /// The number of stars.
   final int max;
 
   @override

@@ -11,6 +11,7 @@ import 'locked_value.dart';
 /// `<base>.search`, `<base>.option`, `<base>.more`. Read-only: the label as
 /// a locked value.
 class SearchableSelectField extends FieldWidget<Map<String, dynamic>?> {
+  /// Creates a searchable select on [model]; candidates from [fetchPage].
   const SearchableSelectField({
     super.key,
     required super.model,
@@ -20,6 +21,7 @@ class SearchableSelectField extends FieldWidget<Map<String, dynamic>?> {
     this.testIdBase,
   });
 
+  /// Fetches a page of candidates for a search text.
   final CandidatePageFetcher fetchPage;
 
   /// The element's code (the search widget's column key).

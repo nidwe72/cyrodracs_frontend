@@ -6,7 +6,9 @@
 import 'notifier.dart';
 import 'text.dart';
 
+/// A user action: what a button or menu entry draws and runs (WG11.1).
 class ActionModel with CoreNotifier {
+  /// Creates an action with its [label], optional [icon], enabled state (or a disabled reason), confirmation and what it runs.
   ActionModel({
     required this.label,
     this.icon,
@@ -17,6 +19,7 @@ class ActionModel with CoreNotifier {
   })  : _enabled = enabled,
         _disabledReason = disabledReason;
 
+  /// The text the button or menu entry shows.
   final Text label;
 
   /// The icon's name; the binding maps it to an icon.
@@ -32,11 +35,13 @@ class ActionModel with CoreNotifier {
   Text? _disabledReason;
   bool _running = false;
 
+  /// Whether the action is enabled.
   bool get enabled => _enabled;
 
   /// Why the action is disabled (a tooltip); null when enabled.
   Text? get disabledReason => _enabled ? null : _disabledReason;
 
+  /// Whether the action is running now.
   bool get running => _running;
 
   /// Enables the action, or disables it with [reason].

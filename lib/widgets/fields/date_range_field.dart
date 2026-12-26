@@ -7,6 +7,7 @@ import 'picker_text_field.dart';
 /// DATE_RANGE_PICKER: an ISO 8601 interval `start/end`, shown as
 /// `start – end`.
 class DateRangeField extends FieldWidget<String?> {
+  /// Creates a date range field on [model].
   const DateRangeField({super.key, required super.model, required super.label});
 
   @override

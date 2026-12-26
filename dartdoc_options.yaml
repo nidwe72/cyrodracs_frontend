@@ -1,0 +1,9 @@
+# dart doc (widgetLibrary.md WG12.2, phase WB8): only the public libraries;
+# the other files in lib/ are the library's own (not exported).
+dartdoc:
+  include: [cyrodracs_frontend, cyrodracs_core, cyrodracs_widgets]
+  # dartdoc 9.0 finds no page for the core's constant displayElementTypes
+  # when it links it in the source shown for ElementDescription.isWritable
+  # (another file of the core); the constant has its entry in the core's
+  # index all the same. The only warning of this kind (checked 2026-12-26).
+  ignore: [no-canonical-found]

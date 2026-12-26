@@ -12,6 +12,7 @@
 
 /// The colour roles. Values are ARGB (`0xAARRGGBB`).
 final class ColorTokens {
+  /// Creates the colour roles; each defaults to the library's standard value.
   const ColorTokens({
     this.primary = 0xFF0D6EFD,
     this.onPrimary = 0xFFFFFFFF,
@@ -122,6 +123,7 @@ final class ColorTokens {
 
   /// The inline list under a text with completions: background and border.
   final int listBackground;
+  /// The border of the inline list.
   final int listBorder;
 
   /// The outline of a card (the Card display widget).
@@ -129,30 +131,40 @@ final class ColorTokens {
 
   /// Table heading row; a table's plain and striped rows.
   final int tableHeader;
+  /// A table's plain row.
   final int tableRow;
+  /// A table's striped row.
   final int tableStripe;
 
   /// The header strip of an embedded panel (the grid) and its border.
   final int panelHeader;
+  /// The border of an embedded panel.
   final int panelBorder;
 
   /// A grid row not saved yet, and its "pending" badge.
   final int pendingRow;
+  /// The "pending" badge of a row not saved yet.
   final int pendingBadge;
 }
 
 /// The spacing steps, in logical pixels.
 final class SpacingTokens {
+  /// Creates the spacing steps with their standard values.
   const SpacingTokens({this.extraSmall = 4, this.small = 8, this.medium = 16, this.large = 24});
 
+  /// The extra small step.
   final double extraSmall;
+  /// The small step.
   final double small;
+  /// The medium step.
   final double medium;
+  /// The large step.
   final double large;
 }
 
 /// Type sizes, in logical pixels.
 final class TypeTokens {
+  /// Creates the type sizes with their standard values.
   const TypeTokens({this.small = 12, this.table = 13, this.body = 14});
 
   /// Small text: notes, list details.
@@ -167,6 +179,7 @@ final class TypeTokens {
 
 /// Corner radii, in logical pixels.
 final class RadiusTokens {
+  /// Creates the corner radii with their standard values.
   const RadiusTokens({this.control = 0, this.small = 4});
 
   /// Buttons, inputs, cards and dialogs: square corners.
@@ -179,6 +192,7 @@ final class RadiusTokens {
 
 /// One set of design tokens.
 final class DesignTokens {
+  /// Creates a token set; each part defaults to the standard one.
   const DesignTokens({
     this.colors = const ColorTokens(),
     this.spacing = const SpacingTokens(),
@@ -186,9 +200,13 @@ final class DesignTokens {
     this.radius = const RadiusTokens(),
   });
 
+  /// The colour roles.
   final ColorTokens colors;
+  /// The spacing steps.
   final SpacingTokens spacing;
+  /// The type sizes.
   final TypeTokens type;
+  /// The corner radii.
   final RadiusTokens radius;
 
   /// The library's light set: today's values.

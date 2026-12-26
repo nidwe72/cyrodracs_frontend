@@ -5,8 +5,10 @@ import 'field_model.dart';
 /// CHECKBOX_GROUP: one checkbox per option; stored values that are no
 /// longer options stay visible.
 class CheckboxGroupField extends FieldWidget<List<String>> {
+  /// Creates a checkbox group on [model] with [options].
   const CheckboxGroupField({super.key, required super.model, required super.label, required this.options});
 
+  /// The options offered, one checkbox each.
   final List<String> options;
 
   @override

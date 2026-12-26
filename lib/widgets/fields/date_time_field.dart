@@ -7,6 +7,7 @@ import 'picker_text_field.dart';
 /// DATE_TIME_PICKER: an ISO date-time `yyyy-MM-ddTHH:mm`, picked as a date
 /// and then a time, shown with a space instead of the `T`.
 class DateTimeField extends FieldWidget<String?> {
+  /// Creates a date-time field on [model].
   const DateTimeField({super.key, required super.model, required super.label});
 
   @override

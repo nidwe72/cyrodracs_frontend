@@ -21,6 +21,14 @@ linter:
   # `// ignore_for_file: name_of_lint` syntax on the line or in the file
   # producing the lint.
   rules:
+    # Public members documented (widgetLibrary.md WG12.2, phase WB8): on in
+    # the folders whose files the public libraries export (lib/core/,
+    # lib/widgets/, lib/theme/, lib/basic/ and the files directly in lib/);
+    # the folders the public libraries do not export turn it off in their
+    # own analysis_options.yaml (lib/admin/, lib/app/, lib/app_config_editor/,
+    # lib/gallery/, lib/widgets/filters/, lib/widgets/grid/), held by
+    # test/public_api_test.dart.
+    public_member_api_docs: true
     # avoid_print: false  # Uncomment to disable the `avoid_print` rule
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
 

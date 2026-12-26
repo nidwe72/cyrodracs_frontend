@@ -16,14 +16,18 @@
 
 import 'form_data_source.dart';
 
+/// Where a list model's items come from (WG5.2, WG5.3).
 sealed class ListSource {
   const ListSource();
 }
 
 /// The choices of element [element] of configured form [form].
 class ElementCandidates extends ListSource {
+  /// The code of the configured form.
   final String form;
+  /// The key of the element in that form.
   final String element;
+  /// Creates the choices of [element] in [form].
   const ElementCandidates(this.form, this.element);
 
   @override
@@ -45,8 +49,11 @@ class ProviderList extends ListSource {
   /// provider and renderer codes may not use it.
   static const reservedPrefix = 'cy:';
 
+  /// The provider's name.
   final String name;
+  /// The renderer code that draws the provider's items.
   final String renderer;
+  /// Creates a list of provider [name] drawn by [renderer].
   const ProviderList(this.name, this.renderer);
 
   /// One of the framework's built-in lists (fixed lists, no records).
@@ -69,6 +76,7 @@ class ProviderList extends ListSource {
 abstract interface class ListQuery {
   /// The server's default page size and its cap.
   static const defaultPageSize = 25;
+  /// The largest page size the server accepts.
   static const maxPageSize = 50;
 
   /// Page [page] (from 0) of [source], narrowed by [search] (one text the

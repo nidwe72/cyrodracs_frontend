@@ -13,37 +13,66 @@ import 'list_source.dart';
 import 'models/data_form.dart';
 import 'models/data_form_element.dart';
 
+/// The description of one form element (widgetLibrary.md WG2 layer 2).
 class ElementDescription {
   /// The version of the description format.
   static const int version = 1;
 
+  /// The element's code, unique within its form.
   final String key;
+  /// The label shown with the element.
   final String label;
+  /// The element's type, which picks its widget.
   final DataFormElementType type;
+  /// The widget the renderer draws; defaults to the type's name.
   final String widget;
+  /// How an item looks; null for configured elements in v1.
   final String? renderer;
+  /// The attribute path the element is bound to; null or empty means its key.
   final String? dataBinding;
+  /// The DB id of the configuration object holding the data binding, if known.
   final int? dataBindingNodeId;
+  /// The code of the entity provider that lists the element's choices.
   final String? entityProviderRef;
+  /// The DB id of the configuration object holding the provider reference, if known.
   final int? entityProviderRefNodeId;
+  /// The code of the entity renderer that shows the element's entities.
   final String? entityRendererRef;
+  /// The DB id of the configuration object holding the renderer reference, if known.
   final int? entityRendererRefNodeId;
+  /// The fixed choices of the element, for example an enum's constants.
   final List<String> options;
+  /// The element's width in columns of the twelve-column form grid.
   final int cols;
+  /// Whether the element starts a new row in the form grid.
   final bool breakBefore;
+  /// The lowest allowed value (for example of a slider), if any.
   final double? min;
+  /// The highest allowed value (for example of a slider), if any.
   final double? max;
+  /// The number of text rows (for example of a text area), if set.
   final int? rows;
+  /// GRID only: the columns of the table.
   final List<GridTableColumn> tableColumns;
+  /// The codes of sibling elements whose change reloads this element.
   final List<String> reloadOnChangeOf;
+  /// Whether the element needs a value before the form saves.
   final bool mandatory;
+  /// May the form write this element (its stored editability)?
   final bool editable;
+  /// The code of the expression that decides editability per record, if any.
   final String? editabilityExpressionRef;
+  /// Set when the data binding names no attribute; the form shows the problem instead of a field.
   final String? bindingProblem;
+  /// GRID only: the reference of the row entity that points to the edited record.
   final String? parentReference;
+  /// GRID only: the code of the form a row opens in.
   final String? dataFormRef;
+  /// GRID only: whether the table offers "+" to add a row.
   final bool allowAdd;
+  /// GRID only: the title of the row form, for the "+" tooltip and the breadcrumb.
   final String? rowFormLabel;
+  /// Set when the configured type is unknown to the frontend: the raw value.
   final String? unknownType;
 
   /// A select offers "(none)" (configured selects always do); a coded
@@ -54,6 +83,7 @@ class ElementDescription {
   /// configured (`WARNING`); null = neutral. In JSON only when set.
   final String? tone;
 
+  /// Creates a description; [widget] defaults to the name of [type].
   ElementDescription({
     required this.key,
     required this.label,
@@ -180,6 +210,7 @@ class ElementDescription {
         tone: tone,
       );
 
+  /// The description as v1 JSON.
   Map<String, Object?> toJson() => {
         'v': version,
         'key': key,
@@ -269,29 +300,37 @@ class ElementDescription {
 
 /// A form: its code, its entity and its element descriptions (WG12.3).
 class FormDescription {
+  /// The version of the description format.
   static const int version = 1;
 
+  /// The form's code.
   final String? code;
+  /// The entity the form edits; null or empty for a form without one.
   final String? entityValue;
+  /// The descriptions of the form's elements, in order.
   final List<ElementDescription> elements;
 
+  /// Creates a form description with the given [code] and [elements].
   const FormDescription(this.code, {this.entityValue, required this.elements});
 
   /// Whether the form edits an entity (the rule of [DataForm.hasEntity]).
   bool get hasEntity => entityValue != null && entityValue!.isNotEmpty;
 
+  /// The description of a configured form: field for field.
   factory FormDescription.fromDataForm(DataForm form) => FormDescription(
         form.code,
         entityValue: form.entityValue,
         elements: [for (final e in form.elements) ElementDescription.fromDataFormElement(e)],
       );
 
+  /// Back to today's model.
   DataForm toDataForm() => DataForm(
         code: code,
         entityValue: entityValue,
         elements: [for (final e in elements) e.toDataFormElement()],
       );
 
+  /// The description as v1 JSON.
   Map<String, Object?> toJson() => {
         'v': version,
         'code': code,
@@ -299,6 +338,7 @@ class FormDescription {
         'elements': [for (final e in elements) e.toJson()],
       };
 
+  /// Reads a v1 form description. Throws a [FormatException] on another version.
   factory FormDescription.fromJson(Map<String, Object?> json) {
     final v = json['v'];
     if (v != version) throw FormatException('form description v$v, expected v$version');

@@ -8,12 +8,14 @@
 /// Turns the key of a [Text] into words (WG4.7). T1 brings the real one;
 /// until then [StubTextResolver].
 abstract interface class TextResolver {
+  /// The words for [key], with [values] filled in.
   String resolveKey(String key, Map<String, Object?> values);
 }
 
 /// The stub resolver (WG4.7): a key resolves to itself, `{name}`
 /// placeholders in it filled from the values.
 class StubTextResolver implements TextResolver {
+  /// Creates the stub resolver.
   const StubTextResolver();
 
   @override
@@ -40,9 +42,13 @@ sealed class Text {
   String resolve([TextResolver resolver = const StubTextResolver()]);
 }
 
+/// A text looked up by its key.
 class KeyText extends Text {
+  /// The key of the text.
   final String key;
+  /// The values the key's placeholders name.
   final Map<String, Object?> values;
+  /// Creates a text for [key] with [values].
   const KeyText(this.key, [this.values = const {}]);
 
   @override
@@ -64,8 +70,11 @@ class KeyText extends Text {
   String toString() => 'Text.key($key, $values)';
 }
 
+/// Words as they are, not translated.
 class LiteralText extends Text {
+  /// The words.
   final String words;
+  /// Creates a literal text of [words].
   const LiteralText(this.words);
 
   @override
@@ -81,9 +90,13 @@ class LiteralText extends Text {
   String toString() => 'Text.literal($words)';
 }
 
+/// Several texts in a row, joined by a separator.
 class CompositeText extends Text {
+  /// The texts joined.
   final List<Text> parts;
+  /// What goes between two parts.
   final String separator;
+  /// Creates a composite of [parts] joined by [separator].
   const CompositeText(this.parts, {this.separator = ''});
 
   @override

@@ -15,6 +15,7 @@ import 'token_theme.dart';
 /// name a colour themselves (checked by
 /// `test/widgets/fields/field_colors_check_test.dart`).
 class FieldColors {
+  /// The colours for widgets below the given context's theme.
   FieldColors.of(this._context);
 
   final BuildContext _context;
@@ -52,6 +53,7 @@ class FieldColors {
   /// The inline list under a text with completions (the config editor's
   /// lists, as they were drawn by hand): its background and border.
   Color get listBackground => tokenColor(_tokens.listBackground);
+  /// The border of the inline list.
   Color get listBorder => tokenColor(_tokens.listBorder);
 
   /// Quiet text: the prefix before a dotted path, a completion's icon, the
@@ -64,6 +66,7 @@ class FieldColors {
 
   /// The grid's committed rows: plain and striped.
   Color get tableRow => tokenColor(_tokens.tableRow);
+  /// The striped committed rows of the grid.
   Color get tableStripe => tokenColor(_tokens.tableStripe);
 
   // ── Display widgets (widgetLibrary.md WG8.1, phase WB6) ──────────────
@@ -107,9 +110,11 @@ class FieldColors {
 
   /// The spacing steps and type sizes of the tokens.
   SpacingTokens get spacing => TokenTheme.of(_context).spacing;
+  /// The type sizes of the tokens.
   TypeTokens get type => TokenTheme.of(_context).type;
 
   /// A grid row not saved yet, and its "pending" badge.
   Color get pendingRow => tokenColor(_tokens.pendingRow);
+  /// The "pending" badge of a row not saved yet.
   Color get pendingBadge => tokenColor(_tokens.pendingBadge);
 }

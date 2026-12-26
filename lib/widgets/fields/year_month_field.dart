@@ -7,6 +7,7 @@ import 'field_model.dart';
 /// picker. Typed text counts once it is a complete year-month (or empty);
 /// other text is marked "Use YYYY-MM" when the form validates.
 class YearMonthField extends FieldWidget<String?> {
+  /// Creates a year-month field on [model].
   const YearMonthField({super.key, required super.model, required super.label});
 
   @override

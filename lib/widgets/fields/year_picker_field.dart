@@ -19,6 +19,7 @@ import 'field_model.dart';
 /// times). Parts: `<base>.up`, `.down`, `.pick`, the grid `.years` with
 /// `.prev`, `.next`, `.decade` and `.year.<year>`.
 class YearPickerField extends FieldWidget<num?> {
+  /// Creates a year picker on [model].
   const YearPickerField({super.key, required super.model, required super.label, this.testIdBase});
 
   /// The base test ID the parts are named from (given by the renderer).

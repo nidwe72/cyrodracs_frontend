@@ -16,6 +16,7 @@ import 'dart:developer' as developer;
 
 /// The base of every event (WG11.4: apps extend it for custom events).
 abstract class CyEvent {
+  /// Creates an event; its source is set when it is emitted.
   CyEvent();
 
   /// The node that emitted the event; set by [CoreNode.emit].
@@ -33,9 +34,13 @@ abstract class CyEvent {
 
 /// A field's value changed; emitted after the model has settled (WG11.3).
 class ValueChanged extends CyEvent {
+  /// The key of the field whose value changed.
   final String key;
+  /// The value before the change.
   final Object? oldValue;
+  /// The value after the change.
   final Object? newValue;
+  /// Creates the event for field [key] with its old and new value.
   ValueChanged(this.key, {this.oldValue, this.newValue});
 
   @override
@@ -47,8 +52,10 @@ class Subscription {
   Subscription._(this._cancel);
   void Function()? _cancel;
 
+  /// Whether the registration is still active (not cancelled).
   bool get isActive => _cancel != null;
 
+  /// Cancels the registration; calling it again does nothing.
   void cancel() {
     _cancel?.call();
     _cancel = null;
@@ -63,6 +70,7 @@ class _Listener {
 
 /// A node of the logical tree (WG11.2). Controllers set the parent links.
 class CoreNode {
+  /// Creates a node with an optional [parent] and [name].
   CoreNode({this.parent, this.name});
 
   /// The next node outwards; null at the app.

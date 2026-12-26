@@ -1,6 +1,13 @@
 import 'flat_tree.dart';
 
-enum AppConfigNodeKind { instance, collection }
+/// The two kinds of [AppConfigNode].
+enum AppConfigNodeKind {
+  /// A concrete configuration object with a DB id.
+  instance,
+
+  /// A named grouping of instance children.
+  collection,
+}
 
 /// A node in the client-side AppConfig tree.
 ///
@@ -12,56 +19,92 @@ enum AppConfigNodeKind { instance, collection }
 ///   (e.g. "dataForms", "elements").  Carries [childTypeCode] (the type to create
 ///   when adding a child) and [parentId] (the DB id of the enclosing instance node).
 class AppConfigNode {
+  /// The node's label: an instance's code or a collection's name.
   final String label;
+  /// Whether the node is an instance or a collection.
   final AppConfigNodeKind kind;
 
   // instance-node fields
+  /// The DB id of an instance node.
   final int? id;
+  /// The type code of an instance node (`DataForm`).
   final String? typeCode;
+  /// The rendered type value of a DataFormElement.
   final String? typeValue;       // rendered enum value on DataFormElement
+  /// The DB id of the DataFormElementType child object.
   final int? typeNodeId;         // DB id of the DataFormElementType child object
+  /// The entity attribute path of a DataFormElement.
   final String? dataBinding;     // entity attribute path on DataFormElement
+  /// The DB id of the DataBinding child object.
   final int? dataBindingNodeId;  // DB id of the DataBinding child object
+  /// The rendered entity value of a DataForm.
   final String? entityValue;     // rendered enum value on DataForm (DataFormEntityType)
+  /// The DB id of the DataFormEntityType child object.
   final int? entityNodeId;       // DB id of the DataFormEntityType child object
+  /// The EntityProvider code a DataFormElement refers to.
   final String? entityProviderRef;     // EntityProvider code ref on DataFormElement
+  /// The DB id of the child object holding [entityProviderRef].
   final int? entityProviderRefNodeId;
+  /// The EntityRenderer code a DataFormElement refers to.
   final String? entityRendererRef;     // EntityRenderer code ref on DataFormElement
+  /// The DB id of the child object holding [entityRendererRef].
   final int? entityRendererRefNodeId;
+  /// The Mustache template of an EntityRenderer.
   final String? template;              // Mustache template on EntityRenderer
+  /// The DB id of the child object holding [template].
   final int? templateNodeId;
+  /// The Expression code an EntityProvider filters by.
   final String? filterInjectableRef;   // Expression code ref on EntityProvider
+  /// The DB id of the child object holding [filterInjectableRef].
   final int? filterInjectableRefNodeId;
+  /// The Expression code of a FilterNode.
   final String? filterExpressionRef;   // Expression code ref on a FilterNode
   /// Root only: version of the live configuration (`AppConfig.version`,
   /// "startId:counter"); changes with every configuration change.
   final String? configVersion;
 
   // DataFormElement fields
+  /// The codes of sibling elements whose change reloads this element.
   final List<String> reloadOnChangeOf;  // sibling element codes that trigger reload
+  /// Whether the field is required on save.
   final bool mandatory;                  // field is required on save
+  /// May a form write the field (editability)?
   final bool editable;                   // may a form write the field (editability)
+  /// Set when the data binding names no attribute.
   final String? bindingProblem;          // set when the binding names no attribute
   /// SELECT/RADIO_GROUP bound to an enum: the enum's constants, from the
   /// server (FC2, `dataForms.md`); empty otherwise.
   final List<String> options;
+  /// GRID only: the row entity's reference to the edited record.
   final String? parentReference;         // GRID: the row's reference to the edited record (G9)
+  /// A DataForm's title for people.
   final String? formLabel;               // DataForm: title for people (G9c)
+  /// The Expression code that decides editability per record.
   final String? editabilityExpressionRef;   // Expression deciding editability per record
+  /// The Expression code that decides visibility.
   final String? visibilityExpressionRef;     // Expression code ref for visibility
+  /// The DB id of the child object holding [visibilityExpressionRef].
   final int? visibilityExpressionRefNodeId;
+  /// The Expression code of the element's validity rule.
   final String? validityExpressionRef;       // Expression code ref of the ValidityRule (FC1)
   /// Display elements: the DisplayTone (`WARNING`), null = neutral
   /// (widgetLibrary.md WG8.1).
   final String? toneValue;
 
   // ViewNode fields
+  /// The display label of a ViewNode.
   final String? viewNodeLabel;         // display label on ViewNode
+  /// The DB id of the child object holding [viewNodeLabel].
   final int? viewNodeLabelNodeId;
+  /// The DataForm code a ViewNode opens.
   final String? dataFormRef;           // DataForm code ref on ViewNode
+  /// The DB id of the child object holding [dataFormRef].
   final int? dataFormRefNodeId;
+  /// Whether a list view offers "+" to add a record; default true.
   final bool allowAdd;                 // "+" on a list view (V5), default true
+  /// The content identifier of a static page.
   final String? viewContent;           // content identifier on STATIC_PAGE
+  /// The DB id of the child object holding [viewContent].
   final int? viewContentNodeId;
 
   // TableColumn / GridTableColumn — CF3.4.5 admin opt-out for the
@@ -69,21 +112,30 @@ class AppConfigNode {
   // restrictByVisibleRowsNodeId is currently always null because the
   // backend SDL hides *NodeId suffix fields (see JavaSchemaGenerator);
   // the save flow falls back to addNode each time.
+  /// A table column's visible-rows restriction flag; default true.
   final bool restrictByVisibleRows;
   // ContextBinding: the element it fills (target), where the value comes
   // from (source), and the form the target belongs to (the GRID's row
   // form, for the choices).
+  /// A ContextBinding's target: the element it fills.
   final String? contextTarget;
+  /// A ContextBinding's source: where the value comes from.
   final String? contextSource;
+  /// The code of the form the ContextBinding's target belongs to.
   final String? contextTargetFormRef;
+  /// The DB id of the child object holding [restrictByVisibleRows]; currently always null.
   final int? restrictByVisibleRowsNodeId;
 
   // collection-node fields
+  /// A collection's type code for new children (`DataForm`).
   final String? childTypeCode; // typeCode of children, e.g. "DataForm"
+  /// A collection's enclosing instance node DB id.
   final int? parentId;         // DB id of the enclosing instance node
 
+  /// The node's children.
   final List<AppConfigNode> children;
 
+  /// Creates a node; only [label], [kind] and [children] are required.
   const AppConfigNode({
     required this.label,
     required this.kind,
@@ -134,7 +186,9 @@ class AppConfigNode {
     this.parentId,
   });
 
+  /// Whether this is an instance node.
   bool get isInstance => kind == AppConfigNodeKind.instance;
+  /// Whether this is a collection node.
   bool get isCollection => kind == AppConfigNodeKind.collection;
 
   /// True for instance nodes that may be deleted (everything except the root AppConfig).
@@ -197,12 +251,14 @@ class AppConfigNode {
   bool get isSortField => typeCode == 'SortField';
 
 
+  /// True for ContextBinding nodes.
   bool get isContextBinding => typeCode == 'ContextBinding';
 
   // ---------------------------------------------------------------------------
   // JSON parsing
   // ---------------------------------------------------------------------------
 
+  /// Builds the whole tree from the backend's AppConfig JSON.
   static AppConfigNode fromJson(Map<String, dynamic> json) {
     final rootId = (json['id'] as num).toInt();
     final rootCode = json['code'] as String;
@@ -666,6 +722,7 @@ class AppConfigNode {
     return null;
   }
 
+  /// The element [elementCode] of the form with DB id [formId], or null.
   AppConfigNode? findDataFormElement(int formId, String elementCode) {
     for (final child in children) {
       if (child.isCollection && child.label == 'dataForms') {

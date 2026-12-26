@@ -4,6 +4,7 @@ import 'field_model.dart';
 
 /// INPUT_PASSWORD: hidden text with a button that shows it.
 class PasswordField extends FieldWidget<String?> {
+  /// Creates a password field on [model].
   const PasswordField({super.key, required super.model, required super.label});
 
   @override

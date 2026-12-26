@@ -7,6 +7,7 @@ import 'display_widget.dart';
 /// colour before the value's text, under the field label. No value: the
 /// dot alone.
 class StatusDotWidget extends DisplayWidget {
+  /// Creates a status dot on [model].
   const StatusDotWidget({
     super.key,
     required super.model,
