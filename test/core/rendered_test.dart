@@ -39,7 +39,7 @@ void main() {
     final v = read('''
       {"plain": "Jazz Nights · 2026 · free",
        "filled": {"v": 1, "kind": "EntityRenderer", "code": "eventCaption",
-                  "children": ["Jazz Nights · 2026", {"kind": "Alert", "children": ["free"]}]}}''');
+                  "children": ["Jazz Nights · 2026", {"kind": "Gauge", "children": ["free"]}]}}''');
     expect(v.filled!.onlyKnownKinds, isFalse);
     expect(v.text, 'Jazz Nights · 2026 · free');
     expect(v.drawableTree, isNull, reason: 'the fallback is for the whole tree');

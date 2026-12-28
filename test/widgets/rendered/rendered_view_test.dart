@@ -155,7 +155,7 @@ void main() {
       'filled': {
         'v': 1,
         'kind': 'EntityRenderer',
-        'layout': {'kind': 'GridLayout'},
+        'layout': {'kind': 'FormLayout'},
         'children': [
           'a',
           {
@@ -179,5 +179,39 @@ void main() {
     });
     expect(spacers.drawableTree, isNull);
     expect(spacers.text, 'a');
+  });
+
+  test('step 2a kinds are known; an unknown kind inside a Group still falls back for the whole tree', () {
+    Map<String, Object?> value(Object inner) => {
+          'plain': 'Organiser · Berger & Söhne',
+          'filled': {
+            'v': 1,
+            'kind': 'EntityRenderer',
+            'children': [
+              {
+                'kind': 'Group',
+                'code': 'g',
+                'frame': 'card',
+                'collapsible': 'no',
+                'children': [
+                  {
+                    'kind': 'GroupContent',
+                    'code': 'g_content',
+                    'layout': {'kind': 'GridLayout', 'columns': 2, 'spacing': 'none', 'margins': 'none'},
+                    'children': [
+                      {'kind': 'cell', 'row': 0, 'column': 0, 'span': 2, 'children': [inner]},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        };
+    expect(RenderedValue.fromJson(value('Berger & Söhne')).drawableTree, isNotNull);
+    expect(RenderedValue.fromJson(value({'kind': 'Separator', 'code': 's', 'children': <Object>[]})).drawableTree,
+        isNotNull);
+    final unknown = RenderedValue.fromJson(value({'kind': 'Gauge', 'children': ['80 %']}));
+    expect(unknown.drawableTree, isNull);
+    expect(unknown.text, 'Organiser · Berger & Söhne');
   });
 }

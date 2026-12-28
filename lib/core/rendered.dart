@@ -83,13 +83,20 @@ final class FilledNode extends FilledChild {
   /// Box). Any other kind
   /// comes from a newer server, and the whole tree is drawn as the plain
   /// string (RN8, stable format).
+  ///
+  /// Phase R2A (renderables.md RN14) adds the composites Group and Alert
+  /// with their slot kinds GroupTitle, GroupContent, AlertTitle and
+  /// AlertContent, the Separator and the transport node `cell` of a
+  /// GridLayout (lower case: not a configured kind, RN8).
   static const Set<String> knownKinds = {
     'EntityRenderer', 'Badge', 'Chip', 'StatusDot', 'Box', 'Stretch', 'Spacing', 'Each', 'EachEmpty', //
+    'Group', 'GroupTitle', 'GroupContent', 'Alert', 'AlertTitle', 'AlertContent', 'Separator', 'cell', //
   };
 
   /// The layouts this library draws (the `kind` of a container's value
-  /// `layout`, phase 1b-2); another one is treated like an unknown kind.
-  static const Set<String> knownLayouts = {'HBoxLayout', 'VBoxLayout'};
+  /// `layout`, phase 1b-2; GridLayout since phase R2A); another one is
+  /// treated like an unknown kind.
+  static const Set<String> knownLayouts = {'HBoxLayout', 'VBoxLayout', 'GridLayout'};
 
   /// The spacer kinds (RN2.3): they hold no words.
   static const Set<String> spacerKinds = {'Stretch', 'Spacing'};

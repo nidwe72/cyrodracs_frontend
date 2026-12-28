@@ -65,7 +65,7 @@ void main() {
       'plain': 'Jazz Nights · 2026 · free',
       'filled': {
         'v': 1, 'kind': 'EntityRenderer', 'code': 'eventCaption',
-        'children': ['Jazz Nights · 2026', {'kind': 'Alert', 'code': 'free', 'tone': 'SUCCESS', 'children': ['free']}],
+        'children': ['Jazz Nights · 2026', {'kind': 'Gauge', 'code': 'free', 'tone': 'SUCCESS', 'children': ['free']}],
       },
     },
   };

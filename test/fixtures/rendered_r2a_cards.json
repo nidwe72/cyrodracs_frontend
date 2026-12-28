@@ -1,0 +1,867 @@
+{
+ "contactCard#1@PAGE": {
+  "plain": "Austrian Chess Federation (since 1920) · Founded: 1920 · Website: https://chess.example.at · Email: office@chess-federation.example.at · Partner",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "contactCard",
+   "layout": {
+    "kind": "VBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "start"
+   },
+   "children": [
+    {
+     "kind": "Box",
+     "code": "header",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": false
+     },
+     "children": [
+      "Austrian Chess Federation (since 1920)"
+     ]
+    },
+    {
+     "kind": "Separator",
+     "code": "s1",
+     "spacing": "none",
+     "direction": "horizontal",
+     "children": []
+    },
+    {
+     "kind": "Group",
+     "code": "organisation",
+     "frame": "card",
+     "tone": "PRIMARY",
+     "collapsible": "no",
+     "children": [
+      {
+       "kind": "GroupTitle",
+       "code": "organisation_title",
+       "layout": {
+        "kind": "HBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "center",
+        "wrap": false
+       },
+       "children": [
+        "Organisation"
+       ]
+      },
+      {
+       "kind": "GroupContent",
+       "code": "organisation_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        {
+         "kind": "Box",
+         "code": "foundedRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Founded: 1920"
+         ]
+        },
+        {
+         "kind": "Box",
+         "code": "websiteRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Website: https://chess.example.at"
+         ]
+        },
+        {
+         "kind": "Box",
+         "code": "emailRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Email: office@chess-federation.example.at"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "Separator",
+     "code": "s2",
+     "spacing": "none",
+     "direction": "horizontal",
+     "children": []
+    },
+    {
+     "kind": "Each",
+     "code": "tags",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": true
+     },
+     "children": [
+      {
+       "kind": "Chip",
+       "code": "chip",
+       "tone": "NEUTRAL",
+       "children": [
+        "Partner"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "contactCard#1@CELL": {
+  "plain": "Austrian Chess Federation (since 1920) · Founded: 1920 · Website: https://chess.example.at · Email: office@chess-federation.example.at · Partner",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "contactCard",
+   "layout": {
+    "kind": "VBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "start"
+   },
+   "children": [
+    {
+     "kind": "Box",
+     "code": "header",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": false
+     },
+     "children": [
+      "Austrian Chess Federation (since 1920)"
+     ]
+    },
+    {
+     "kind": "Group",
+     "code": "organisation",
+     "melted": true,
+     "children": [
+      {
+       "kind": "GroupContent",
+       "code": "organisation_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        {
+         "kind": "Box",
+         "code": "foundedRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Founded: 1920"
+         ]
+        },
+        {
+         "kind": "Box",
+         "code": "websiteRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Website: https://chess.example.at"
+         ]
+        },
+        {
+         "kind": "Box",
+         "code": "emailRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Email: office@chess-federation.example.at"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "Each",
+     "code": "tags",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": true
+     },
+     "children": [
+      {
+       "kind": "Chip",
+       "code": "chip",
+       "tone": "NEUTRAL",
+       "children": [
+        "Partner"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "contactCard#3@PAGE": {
+  "plain": "Chess Club Graz (since 1898) · Founded: 1898 · Part of: Austrian Chess Federation · Member",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "contactCard",
+   "layout": {
+    "kind": "VBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "start"
+   },
+   "children": [
+    {
+     "kind": "Box",
+     "code": "header",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": false
+     },
+     "children": [
+      "Chess Club Graz (since 1898)"
+     ]
+    },
+    {
+     "kind": "Separator",
+     "code": "s1",
+     "spacing": "none",
+     "direction": "horizontal",
+     "children": []
+    },
+    {
+     "kind": "Group",
+     "code": "organisation",
+     "frame": "card",
+     "tone": "PRIMARY",
+     "collapsible": "no",
+     "children": [
+      {
+       "kind": "GroupTitle",
+       "code": "organisation_title",
+       "layout": {
+        "kind": "HBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "center",
+        "wrap": false
+       },
+       "children": [
+        "Organisation"
+       ]
+      },
+      {
+       "kind": "GroupContent",
+       "code": "organisation_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        {
+         "kind": "Box",
+         "code": "foundedRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Founded: 1898"
+         ]
+        },
+        {
+         "kind": "Box",
+         "code": "partOfRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Part of: Austrian Chess Federation"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "Separator",
+     "code": "s2",
+     "spacing": "none",
+     "direction": "horizontal",
+     "children": []
+    },
+    {
+     "kind": "Each",
+     "code": "tags",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": true
+     },
+     "children": [
+      {
+       "kind": "Chip",
+       "code": "chip",
+       "tone": "NEUTRAL",
+       "children": [
+        "Member"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "contactCard#3@CELL": {
+  "plain": "Chess Club Graz (since 1898) · Founded: 1898 · Part of: Austrian Chess Federation · Member",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "contactCard",
+   "layout": {
+    "kind": "VBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "start"
+   },
+   "children": [
+    {
+     "kind": "Box",
+     "code": "header",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": false
+     },
+     "children": [
+      "Chess Club Graz (since 1898)"
+     ]
+    },
+    {
+     "kind": "Group",
+     "code": "organisation",
+     "melted": true,
+     "children": [
+      {
+       "kind": "GroupContent",
+       "code": "organisation_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        {
+         "kind": "Box",
+         "code": "foundedRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Founded: 1898"
+         ]
+        },
+        {
+         "kind": "Box",
+         "code": "partOfRow",
+         "layout": {
+          "kind": "HBoxLayout",
+          "spacing": "small",
+          "margins": "none",
+          "alignment": "center",
+          "wrap": false
+         },
+         "children": [
+          "Part of: Austrian Chess Federation"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "Each",
+     "code": "tags",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": true
+     },
+     "children": [
+      {
+       "kind": "Chip",
+       "code": "chip",
+       "tone": "NEUTRAL",
+       "children": [
+        "Member"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "contactCard#20@PAGE": {
+  "plain": "Leitner, Lukas · no tags · No address yet",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "contactCard",
+   "layout": {
+    "kind": "VBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "start"
+   },
+   "children": [
+    {
+     "kind": "Box",
+     "code": "header",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": false
+     },
+     "children": [
+      "Leitner, Lukas"
+     ]
+    },
+    {
+     "kind": "Separator",
+     "code": "s1",
+     "spacing": "none",
+     "direction": "horizontal",
+     "children": []
+    },
+    {
+     "kind": "Each",
+     "code": "tags",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": true
+     },
+     "children": [
+      {
+       "kind": "EachEmpty",
+       "code": "tags_empty",
+       "layout": {
+        "kind": "HBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "center",
+        "wrap": false
+       },
+       "children": [
+        "no tags"
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "Alert",
+     "code": "noAddress",
+     "tone": "WARNING",
+     "children": [
+      {
+       "kind": "AlertContent",
+       "code": "noAddress_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        "No address yet"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "contactCard#20@CELL": {
+  "plain": "Leitner, Lukas · no tags · No address yet",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "contactCard",
+   "layout": {
+    "kind": "VBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "start"
+   },
+   "children": [
+    {
+     "kind": "Box",
+     "code": "header",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": false
+     },
+     "children": [
+      "Leitner, Lukas"
+     ]
+    },
+    {
+     "kind": "Each",
+     "code": "tags",
+     "layout": {
+      "kind": "HBoxLayout",
+      "spacing": "small",
+      "margins": "none",
+      "alignment": "center",
+      "wrap": true
+     },
+     "children": [
+      {
+       "kind": "EachEmpty",
+       "code": "tags_empty",
+       "layout": {
+        "kind": "HBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "center",
+        "wrap": false
+       },
+       "children": [
+        "no tags"
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "Alert",
+     "code": "noAddress",
+     "tone": "WARNING",
+     "melted": true,
+     "children": [
+      {
+       "kind": "AlertContent",
+       "code": "noAddress_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        "No address yet"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "eventWithOrganiserGroup#2@PAGE": {
+  "plain": "Summer party · 2026 · Berger & Söhne",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "eventWithOrganiserGroup",
+   "layout": {
+    "kind": "HBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "center",
+    "wrap": false
+   },
+   "children": [
+    "Summer party · 2026",
+    {
+     "kind": "Group",
+     "code": "organiser",
+     "frame": "card",
+     "collapsible": "closed",
+     "children": [
+      {
+       "kind": "GroupTitle",
+       "code": "organiser_title",
+       "layout": {
+        "kind": "HBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "center",
+        "wrap": false
+       },
+       "children": [
+        "Organiser"
+       ]
+      },
+      {
+       "kind": "GroupContent",
+       "code": "organiser_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        "Berger & Söhne"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "eventWithOrganiserGroup#2@CELL": {
+  "plain": "Summer party · 2026 · Berger & Söhne",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "eventWithOrganiserGroup",
+   "layout": {
+    "kind": "HBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "center",
+    "wrap": false
+   },
+   "children": [
+    "Summer party · 2026",
+    {
+     "kind": "Group",
+     "code": "organiser",
+     "melted": true,
+     "children": [
+      {
+       "kind": "GroupContent",
+       "code": "organiser_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        "Berger & Söhne"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "eventWithOrganiserGroup#7@PAGE": {
+  "plain": "Autumn hike · 2024 · Alpine Hiking Association · No date yet",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "eventWithOrganiserGroup",
+   "layout": {
+    "kind": "HBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "center",
+    "wrap": false
+   },
+   "children": [
+    "Autumn hike · 2024",
+    {
+     "kind": "Group",
+     "code": "organiser",
+     "frame": "card",
+     "collapsible": "closed",
+     "children": [
+      {
+       "kind": "GroupTitle",
+       "code": "organiser_title",
+       "layout": {
+        "kind": "HBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "center",
+        "wrap": false
+       },
+       "children": [
+        "Organiser"
+       ]
+      },
+      {
+       "kind": "GroupContent",
+       "code": "organiser_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        "Alpine Hiking Association"
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "Alert",
+     "code": "noDate",
+     "tone": "WARNING",
+     "children": [
+      {
+       "kind": "AlertContent",
+       "code": "noDate_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        "No date yet"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "eventWithOrganiserGroup#7@CELL": {
+  "plain": "Autumn hike · 2024 · Alpine Hiking Association · No date yet",
+  "filled": {
+   "v": 1,
+   "kind": "EntityRenderer",
+   "code": "eventWithOrganiserGroup",
+   "layout": {
+    "kind": "HBoxLayout",
+    "spacing": "small",
+    "margins": "none",
+    "alignment": "center",
+    "wrap": false
+   },
+   "children": [
+    "Autumn hike · 2024",
+    {
+     "kind": "Group",
+     "code": "organiser",
+     "melted": true,
+     "children": [
+      {
+       "kind": "GroupContent",
+       "code": "organiser_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        "Alpine Hiking Association"
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "Alert",
+     "code": "noDate",
+     "tone": "WARNING",
+     "melted": true,
+     "children": [
+      {
+       "kind": "AlertContent",
+       "code": "noDate_content",
+       "layout": {
+        "kind": "VBoxLayout",
+        "spacing": "small",
+        "margins": "none",
+        "alignment": "start"
+       },
+       "children": [
+        "No date yet"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
