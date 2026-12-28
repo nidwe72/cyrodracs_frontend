@@ -37,11 +37,14 @@ void main() {
 
   testWidgets('a tree with a Badge: runs and the badge side by side', (tester) async {
     await pump(tester, RenderedView.fromJson(jazz));
-    expect(find.text('Jazz · '), findsOneWidget);
-    expect(find.text('2026'), findsOneWidget);
+    // a cell: the whole line is one text (fix 4a of R2B), the badge inside it keeps its look
+    final line = find.textContaining('Jazz · ');
+    expect(line, findsOneWidget);
+    expect(find.textContaining('2026'), findsOneWidget);
     expect(find.descendant(of: find.byType(ToneBadgeBox), matching: find.text('free')), findsOneWidget);
-    final run = tester.widget<Text>(find.text('Jazz · '));
+    final run = tester.widget<Text>(line);
     expect(run.maxLines, 1, reason: 'cell: one line');
+    expect(run.overflow, TextOverflow.ellipsis, reason: 'only the end is cut');
     expect(run.style, isNull, reason: 'runs keep the ambient style');
   });
 
@@ -155,7 +158,7 @@ void main() {
       'filled': {
         'v': 1,
         'kind': 'EntityRenderer',
-        'layout': {'kind': 'FormLayout'},
+        'layout': {'kind': 'FlowLayout'},
         'children': [
           'a',
           {

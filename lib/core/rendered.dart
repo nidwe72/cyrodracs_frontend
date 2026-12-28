@@ -88,15 +88,20 @@ final class FilledNode extends FilledChild {
   /// with their slot kinds GroupTitle, GroupContent, AlertTitle and
   /// AlertContent, the Separator and the transport node `cell` of a
   /// GridLayout (lower case: not a configured kind, RN8).
+  ///
+  /// Phase R2B adds the leaves Icon and Image and the transport nodes `run`
+  /// (a text run with roles, its value `spans`, RN8, P84 A) and `row` (a
+  /// child of a FormLayout, its `label`, `empty`, `spanBothColumns`).
   static const Set<String> knownKinds = {
     'EntityRenderer', 'Badge', 'Chip', 'StatusDot', 'Box', 'Stretch', 'Spacing', 'Each', 'EachEmpty', //
     'Group', 'GroupTitle', 'GroupContent', 'Alert', 'AlertTitle', 'AlertContent', 'Separator', 'cell', //
+    'Icon', 'Image', 'run', 'row', //
   };
 
   /// The layouts this library draws (the `kind` of a container's value
   /// `layout`, phase 1b-2; GridLayout since phase R2A); another one is
   /// treated like an unknown kind.
-  static const Set<String> knownLayouts = {'HBoxLayout', 'VBoxLayout', 'GridLayout'};
+  static const Set<String> knownLayouts = {'HBoxLayout', 'VBoxLayout', 'GridLayout', 'FormLayout'};
 
   /// The spacer kinds (RN2.3): they hold no words.
   static const Set<String> spacerKinds = {'Stretch', 'Spacing'};
@@ -120,6 +125,17 @@ final class FilledNode extends FilledChild {
 
   /// The text runs of this node joined, blocks left out.
   String get runText => [for (final c in children) if (c is FilledRun) c.text].join();
+
+  /// A `run` node's spans (RN8, P84 A; phase R2B): each span's text and its
+  /// role (`title`, `caption`; null: body); empty for any other node.
+  List<({String text, String? role})> get spans {
+    final raw = values['spans'];
+    if (raw is! List) return const [];
+    return [
+      for (final s in raw)
+        if (s is Map && s['text'] is String) (text: s['text'] as String, role: s['role'] is String ? s['role'] as String : null),
+    ];
+  }
 
   /// True when a child is a block other than a spacer (RN8: one run with
   /// spacers at most is only text).

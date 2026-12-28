@@ -165,7 +165,7 @@ final class SpacingTokens {
 /// Type sizes, in logical pixels.
 final class TypeTokens {
   /// Creates the type sizes with their standard values.
-  const TypeTokens({this.small = 12, this.table = 13, this.body = 14});
+  const TypeTokens({this.small = 12, this.table = 13, this.body = 14, this.title = 16});
 
   /// Small text: notes, list details.
   final double small;
@@ -175,6 +175,10 @@ final class TypeTokens {
 
   /// Body text in forms and panel titles.
   final double body;
+
+  /// The text role `title` of a renderer (renderables.md RN14.7): a card's
+  /// heading, a Group's title. Fits a 44 px grid row on one line.
+  final double title;
 }
 
 /// Corner radii, in logical pixels.

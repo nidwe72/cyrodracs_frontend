@@ -9,6 +9,7 @@ import 'package:cyrodracs_frontend/core/rendered.dart';
 import 'package:cyrodracs_frontend/core/tokens.dart';
 import 'package:cyrodracs_frontend/theme/token_theme.dart';
 import 'package:cyrodracs_frontend/widgets/grid/trina_grid_theme.dart';
+import 'package:cyrodracs_frontend/widgets/rendered/icon_names.dart';
 import 'package:cyrodracs_frontend/widgets/rendered/rendered_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -35,6 +36,15 @@ import 'package:trina_grid/trina_grid.dart';
 /// looks review: the reduced contact cards and the event exactly as the
 /// demo's server goldens send them, `test/fixtures/rendered_r2a_cards.json`,
 /// copied from `cyrodracs_demo/src/test/resources/renderer/r2a-goldens.json`).
+/// Step 2b (phase R2B): `rendered/forms.png` (FormLayout with "–", a Ref
+/// row, spanBothColumns), `rendered/images.png` (sizes, shapes, keepSpace,
+/// broken and refused links), `rendered/roles.png` (title and caption in
+/// one run, icons with tone and alt text, a title on a tone),
+/// `rendered/cell_2b.png` (44 px cells after fix 4a: the full cards as one
+/// flowing line, a title in a cell, chips cut at the edge; replaces
+/// `cell_2a.png`) and `rendered/gallery_2b.png` (the looks review, with the
+/// full cards of the server goldens and the icon list; replaces
+/// `gallery_2a.png`).
 /// Hand-written transport JSON in the shape of the server's Filled JSON.
 /// Fonts and theme as in `gallery_golden_test.dart`. Update: `flutter test
 /// --update-goldens test/goldens/rendered_view_golden_test.dart`.
@@ -301,8 +311,8 @@ void main() {
     final long = tester.widget<Text>(find.textContaining('Konzerthaus'));
     expect(long.maxLines, 1);
     expect(long.overflow, TextOverflow.ellipsis);
-    // the VBox in a cell: one line
-    expect(tester.getTopLeft(find.text('Autumn hike')).dy, tester.getTopLeft(find.text('Alpine Hiking Association')).dy);
+    // the VBox in a cell: one line, one flowing text (fix 4a of R2B)
+    expect(find.textContaining(RegExp('Autumn hike.*Alpine Hiking Association')), findsOneWidget);
     expect(find.text('Jazz Nights · 2026 · 80 %'), findsOneWidget, reason: 'unknown kind: the plain string');
     await expectLater(picture(tester, key), matchesGoldenFile('rendered/cell_1b.png'));
   });
@@ -328,7 +338,8 @@ void main() {
     final vip = find.text('Volunteer');
     expect(tester.getTopLeft(vip.first).dy, greaterThan(tester.getTopLeft(find.text('Supplier').first).dy));
     expect(tester.getTopLeft(vip.last).dy, closeTo(tester.getTopLeft(find.text('Supplier').last).dy, 1));
-    expect(find.text('no tags'), findsNWidgets(2));
+    expect(find.text('no tags'), findsOneWidget, reason: 'the page; in the cell it is part of the line');
+    expect(find.textContaining('no tags'), findsNWidgets(3), reason: 'the page, the caption and the cell line');
     await expectLater(picture(tester, key), matchesGoldenFile('rendered/each.png'));
   });
 
@@ -487,21 +498,6 @@ void main() {
           as Map<String, Object?>)
       .map((k, v) => MapEntry(k, v as Map<String, Object?>));
 
-  final cellCasesOf2a = <Map<String, Object?>>[
-    cards['eventWithOrganiserGroup#2@CELL']!,
-    cards['eventWithOrganiserGroup#7@CELL']!,
-    cards['contactCard#1@CELL']!,
-    cards['contactCard#3@CELL']!,
-    cards['contactCard#20@CELL']!,
-    tree('gridInCell', [
-      {
-        'kind': 'Box',
-        'code': 'facts',
-        'layout': gridLayout(2, spacing: 'none'),
-        'children': [cell(0, 0, 1, ['Founded: 1898']), cell(0, 1, 1, ['Part of: Austrian Chess Federation'])],
-      },
-    ], plain: 'Founded: 1898 · Part of: Austrian Chess Federation'),
-  ];
 
   testWidgets('GridLayout: weights, spans, re-flow, separators (page)', (tester) async {
     const key = ValueKey('grid2a');
@@ -541,27 +537,196 @@ void main() {
     await expectLater(picture(tester, key), matchesGoldenFile('rendered/alerts.png'));
   });
 
-  testWidgets('44 px cells: a melted Group and Alert, a card on one line (server goldens)', (tester) async {
-    tester.view.physicalSize = const Size(720, 600);
+  // ---- step 2b (phase R2B): roles, icons, images, forms; cells after fix 4a ----
+
+  Map<String, Object?> run(List<List<String?>> spans) => {
+        'kind': 'run',
+        'spans': [
+          for (final sp in spans) {'text': sp[0], if (sp[1] != null) 'role': sp[1]},
+        ],
+      };
+  Map<String, Object?> icon(String name, {String size = 'icon', String? tone, String? alt}) => {
+        'kind': 'Icon',
+        'code': name,
+        'icon': name,
+        'size': size,
+        if (tone != null) 'tone': tone,
+        if (alt != null) 'alt': alt,
+        'children': <Object>[],
+      };
+  Map<String, Object?> image(String code,
+          {String? url, String size = 'small', String shape = 'square', bool empty = false, String alt = ''}) =>
+      {
+        'kind': 'Image',
+        'code': code,
+        if (url != null) 'url': url,
+        'size': size,
+        'shape': shape,
+        'fit': 'contain',
+        if (empty) 'empty': true,
+        'alt': alt,
+        'children': <Object>[],
+      };
+  Map<String, Object?> row(String? label, List<Object> children, {bool empty = false, bool both = false}) => {
+        'kind': 'row',
+        if (label != null) 'label': label,
+        if (both) 'spanBothColumns': true,
+        if (empty) 'empty': true,
+        'children': children,
+      };
+  Map<String, Object?> formBox(List<Object> rows) =>
+      {'kind': 'Box', 'code': 'facts', 'layout': {'kind': 'FormLayout', 'spacing': 'small'}, 'children': rows};
+
+  final formCases = <String, Map<String, Object?>>{
+    'FormLayout (Chess Club Graz): a label column, "–" for Website and Email (they draw nothing)': tree('graz', [
+      formBox([
+        row('Founded', ['1898']),
+        row('Website', [], empty: true),
+        row('Email', [], empty: true),
+        row('Part of', ['Austrian Chess Federation']),
+      ]),
+    ], layout: vbox(), plain: 'Founded: 1898 · Part of: Austrian Chess Federation'),
+    'FormLayout: a Ref row with a chip, a separator and a row with spanBothColumns (no label)': tree('both', [
+      formBox([
+        row('Part of', ['Austrian Chess Federation', leaf('Badge', 'PRIMARY', 'umbrella')]),
+        row('Tags', [leaf('Chip', 'NEUTRAL', 'Member'), leaf('Chip', 'NEUTRAL', 'Partner')]),
+        row(null, [separator()], both: true),
+        row(null, ['A long note across both columns: the club meets every Tuesday at the Sporgasse.'], both: true),
+      ]),
+    ], layout: vbox()),
+  };
+
+  final imageCases = <String, Map<String, Object?>>{
+    'Image sizes icon 24, small 40, medium 96 (a load error shows the placeholder)': tree('sizes', [
+      image('a', url: 'https://img.example.invalid/a.png', size: 'icon'),
+      image('b', url: 'https://img.example.invalid/b.png'),
+      image('c', url: 'https://img.example.invalid/c.png', size: 'medium'),
+    ]),
+    'Shapes square, rounded, circle; keepSpace (empty source): a grey box': tree('shapes', [
+      image('a', empty: true, size: 'medium'),
+      image('b', empty: true, size: 'medium', shape: 'rounded'),
+      image('c', empty: true, size: 'medium', shape: 'circle'),
+    ]),
+    'In a list line: keepSpace keeps names aligned; a refused URL (http:) is the placeholder': tree('line', [
+      box('l1', hbox(), [image('a', empty: true), 'Leitner, Lukas']),
+      box('l2', hbox(), [image('b'), 'Berger & Söhne (refused http: link)']),
+    ], layout: vbox()),
+  };
+
+  final roleCases = <String, Map<String, Object?>>{
+    'One run: the name as title, "(since 1920)" as caption, on one baseline': tree('since', [
+      icon('business'),
+      run([['Austrian Chess Federation', 'title'], [' (since 1920)', 'caption']]),
+    ], plain: 'Austrian Chess Federation (since 1920)'),
+    'Body between title and caption; an icon with a tone and one with alt text': tree('mixed', [
+      run([['Summer party', 'title'], [' · ', null], ['2026', 'caption']]),
+      icon('event', tone: 'PRIMARY'),
+      icon('warning', tone: 'WARNING', alt: 'no date'),
+    ]),
+    'A title role in an Alert keeps the tone\'s "on" colour': tree('alertTitle', [
+      {
+        'kind': 'Alert',
+        'code': 'a',
+        'tone': 'PRIMARY',
+        'children': [
+          slot('AlertTitle', 'a_title', [run([['Organisation', 'title']])]),
+          slot('AlertContent', 'a_content', ['Founded 1920']),
+        ],
+      },
+    ], layout: vbox()),
+  };
+
+  final cellCasesOf2b = <Map<String, Object?>>[
+    cards['eventWithOrganiserGroup#2@CELL']!,
+    cards['eventWithOrganiserGroup#7@CELL']!,
+    cards['contactCard#1@CELL']!,
+    cards['contactCard#3@CELL']!,
+    cards['contactCard#20@CELL']!,
+    tree('titleInCell', [icon('business'), run([['Austrian Chess Federation', 'title'], [' (since 1920)', 'caption']])],
+        plain: 'Austrian Chess Federation (since 1920)'),
+    tree('shortWithChips', ['Berger, Karl', each('tags', [chip('VIP'), chip('Board'), chip('Partner'), chip('Press'),
+      chip('Supplier'), chip('Member')])], plain: 'Berger, Karl · VIP, Board, Partner, Press, Supplier, Member'),
+    tree('imageInCell', [image('p', empty: true), 'Leitner, Lukas'], plain: 'Leitner, Lukas'),
+    tree('gridInCell', [
+      {
+        'kind': 'Box',
+        'code': 'facts',
+        'layout': gridLayout(2, spacing: 'none'),
+        'children': [cell(0, 0, 1, ['Founded: 1898']), cell(0, 1, 1, ['Part of: Austrian Chess Federation'])],
+      },
+    ], plain: 'Founded: 1898 · Part of: Austrian Chess Federation'),
+  ];
+
+  testWidgets('FormLayout: label column, "–", a Ref row, spanBothColumns (page)', (tester) async {
+    const key = ValueKey('forms');
+    await pumpPage(tester, Container(key: key, color: Colors.white, padding: const EdgeInsets.all(12),
+        child: casesSection(formCases)));
+    expect(tester.takeException(), isNull);
+    expect(find.text('–'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('empty'), findsNWidgets(2), reason: 'screen readers hear "empty"');
+    // the labels line up: the values start in one column
+    expect(tester.getTopLeft(find.text('1898')).dx, tester.getTopLeft(find.text('Austrian Chess Federation').first).dx);
+    expect(tester.getTopLeft(find.textContaining('A long note')).dx,
+        lessThan(tester.getTopLeft(find.text('Member')).dx), reason: 'spanBothColumns starts at the label column');
+    await expectLater(picture(tester, key), matchesGoldenFile('rendered/forms.png'));
+  });
+
+  testWidgets('Image: sizes, shapes, keepSpace, broken and refused links (page)', (tester) async {
+    const key = ValueKey('images');
+    await pumpPage(tester, Container(key: key, color: Colors.white, padding: const EdgeInsets.all(12),
+        child: casesSection(imageCases)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.broken_image_outlined), findsNWidgets(4), reason: 'three load errors, one refused URL');
+    expect(tester.getSize(find.byType(RenderedImage).at(2)), const Size(96, 96));
+    expect(tester.getTopLeft(find.text('Leitner, Lukas')).dx,
+        tester.getTopLeft(find.text('Berger & Söhne (refused http: link)')).dx, reason: 'keepSpace keeps names aligned');
+    await expectLater(picture(tester, key), matchesGoldenFile('rendered/images.png'));
+  });
+
+  testWidgets('text roles in one run, icons, a title on a tone (page)', (tester) async {
+    const key = ValueKey('roles');
+    await pumpPage(tester, Container(key: key, color: Colors.white, padding: const EdgeInsets.all(12),
+        child: casesSection(roleCases)));
+    expect(tester.takeException(), isNull);
+    final since = tester.widget<Text>(find.textContaining('Federation (since 1920)'));
+    final spans = (since.textSpan! as TextSpan).children!.cast<TextSpan>();
+    expect(spans.map((s) => s.style?.fontSize), [16, 12], reason: 'title token 16, caption small 12');
+    expect(find.byIcon(Icons.business), findsOneWidget);
+    expect(find.bySemanticsLabel('no date'), findsOneWidget, reason: 'an icon with alt text is read');
+    await expectLater(picture(tester, key), matchesGoldenFile('rendered/roles.png'));
+  });
+
+  testWidgets('44 px cells after fix 4a: one flowing line per card, "…" only at the end (server goldens)',
+      (tester) async {
+    tester.view.physicalSize = const Size(720, 700);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    const key = ValueKey('cell2a');
+    const key = ValueKey('cell2b');
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: theme(),
-      home: Scaffold(body: Align(alignment: Alignment.topLeft, child: cellSection(key, cellCasesOf2a))),
+      home: Scaffold(body: Align(alignment: Alignment.topLeft, child: cellSection(key, cellCasesOf2b))),
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'no overflow');
     expect(find.text('Organiser'), findsNothing, reason: 'melted: no title');
-    expect(tester.getCenter(find.text('Autumn hike · 2024')).dy,
-        closeTo(tester.getCenter(find.text('No date yet')).dy, 2), reason: 'one line');
+    expect(find.textContaining(RegExp('Autumn hike · 2024.*Alpine Hiking Association.*No date yet')), findsOneWidget,
+        reason: 'event 7: one text with the melted Group and Alert');
+    final federation = tester.widget<Text>(find.textContaining(RegExp(r'Austrian Chess Federation \(since 1920\).*Founded 1920')));
+    expect(federation.overflow, TextOverflow.ellipsis, reason: 'one text, cut only at its end (fix 4a)');
     expect(find.byIcon(Icons.warning_amber), findsNWidgets(2), reason: 'the melted Alerts keep their tone icon');
-    await expectLater(picture(tester, key), matchesGoldenFile('rendered/cell_2a.png'));
+    // a title fits the 44 px row on one line
+    final title = find.textContaining('Federation (since 1920)').last;
+    expect(tester.getSize(title).height, lessThanOrEqualTo(44));
+    // short text: the chips follow it and are cut at the cell's edge (1b-4)
+    expect(tester.getTopLeft(find.text('Member').last).dx, greaterThan(420), reason: 'beyond the edge, clipped');
+    await expectLater(picture(tester, key), matchesGoldenFile('rendered/cell_2b.png'));
   });
 
-  testWidgets('the gallery of step 2a (looks review): server cards, grid, groups, alerts', (tester) async {
-    const key = ValueKey('gallery2a');
+  testWidgets('the gallery of step 2b (looks review): full cards, cells, forms, images, roles, icons', (tester) async {
+    const key = ValueKey('gallery2b');
     Widget heading(String text) => Padding(
           padding: const EdgeInsets.only(top: 8, bottom: 8),
           child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -573,6 +738,19 @@ void main() {
             frame(RenderedView.fromJson(cards[k], context: RenderContext.page)),
           ]),
         );
+    Widget iconTable() => SizedBox(
+          width: 420,
+          child: Wrap(spacing: 4, runSpacing: 4, children: [
+            for (final name in rendererIcons.keys)
+              SizedBox(
+                width: 80,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  RenderedView.fromJson(tree(name, [icon(name)]), context: RenderContext.page),
+                  Text(name, style: const TextStyle(fontSize: 9, color: Color(0xFF6C757D)), overflow: TextOverflow.ellipsis),
+                ]),
+              ),
+          ]),
+        );
     await pumpPage(
       tester,
       Container(
@@ -581,29 +759,34 @@ void main() {
         padding: const EdgeInsets.all(16),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            heading('Reduced contact cards and the event, as the server sends them'),
+            heading('The full contact cards and the event, as the server sends them'),
             for (final k in ['contactCard#1@PAGE', 'contactCard#3@PAGE', 'contactCard#20@PAGE',
               'eventWithOrganiserGroup#7@PAGE']) card(k),
-            heading('The same in 44 px list cells (context cell)'),
-            cellSection(const ValueKey('gallery2aGrid'), cellCasesOf2a),
+            heading('44 px list cells (context cell), after fix 4a'),
+            cellSection(const ValueKey('gallery2bGrid'), cellCasesOf2b),
           ]),
           const SizedBox(width: 32),
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            heading('Group frames'),
-            casesSection(groupCases),
+            heading('FormLayout (read-only)'),
+            casesSection(formCases),
+            heading('Text roles and icons'),
+            casesSection(roleCases),
           ]),
           const SizedBox(width: 32),
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            heading('Alert tones'),
-            casesSection(alertCases),
-            heading('GridLayout and Separator'),
-            casesSection(gridCases),
+            heading('Image'),
+            casesSection(imageCases),
+            heading('The icon list (59 names)'),
+            iconTable(),
           ]),
         ]),
       ),
-      size: const Size(1500, 1500),
+      size: const Size(1700, 1700),
     );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await expectLater(picture(tester, key), matchesGoldenFile('rendered/gallery_2a.png'));
+    await expectLater(picture(tester, key), matchesGoldenFile('rendered/gallery_2b.png'));
   });
 }
+
