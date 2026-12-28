@@ -1,8 +1,9 @@
 // What the server's render service sends for one rendered value
 // (renderables.md RN8, the JSON built in phase 1a-3, drawn from 1a-4): the
 // plain string always, the Filled tree only when it is more than text
-// (R16 B). Pure Dart (widgetLibrary.md WG3.1); the widget that draws it is
-// `lib/widgets/rendered/rendered_text.dart`.
+// (R16 B). Pure Dart (widgetLibrary.md WG3.1); the widgets that draw it are
+// `lib/widgets/rendered/rendered_text.dart` (text) and
+// `lib/widgets/rendered/rendered_view.dart` (a tree with blocks, from 1b-1).
 //
 // ```json
 // {"plain": "Jazz Nights · 2026"}
@@ -22,8 +23,13 @@ enum RenderContext {
   cell,
 
   /// A plain-text place (RN7.2): a select entry, a title, a breadcrumb;
-  /// the text as the pieces give it.
+  /// the text as the pieces give it. A plain place never draws a tree.
   plain,
+
+  /// A place with room (renderables.md RN4, RN14.4): a card, a detail
+  /// view, the renderer playground, the editor preview. Layouts are drawn
+  /// as configured and texts may wrap.
+  page,
 }
 
 /// A child of a [FilledNode]: a [FilledRun] (text) or a [FilledNode]
@@ -71,10 +77,10 @@ final class FilledNode extends FilledChild {
   /// The children in order: text runs and blocks.
   final List<FilledChild> children;
 
-  /// The kinds this library draws itself. Step 1a has no blocks, so only
-  /// the root; any other kind comes from a newer server and is drawn as
-  /// the plain string (RN8, stable format).
-  static const Set<String> knownKinds = {'EntityRenderer'};
+  /// The kinds this library draws itself: the root and the display leaves
+  /// of phase 1b-1. Any other kind comes from a newer server, and the whole
+  /// tree is drawn as the plain string (RN8, stable format).
+  static const Set<String> knownKinds = {'EntityRenderer', 'Badge', 'Chip', 'StatusDot'};
 
   /// True when this node and everything below it is of a kind in
   /// [knownKinds].
@@ -83,6 +89,12 @@ final class FilledNode extends FilledChild {
 
   /// The text runs of this node joined, blocks left out.
   String get runText => [for (final c in children) if (c is FilledRun) c.text].join();
+
+  /// True when a child is a block (a node), not only text runs.
+  bool get hasBlocks => children.any((c) => c is FilledNode);
+
+  /// The value [key] as a string, or null when it is missing or not a string.
+  String? stringValue(String key) => switch (values[key]) { final String s => s, _ => null };
 
   /// Reads a node from its JSON; null when it is not a node of the shape
   /// (no `kind`, children that are neither strings nor nodes).
@@ -144,12 +156,22 @@ final class RenderedValue {
     return RenderedValue(plain is String ? plain : '', filled: filled);
   }
 
-  /// The text the browser draws in step 1a: the filled tree's runs when
-  /// there is a tree of known kinds only, else [plain] (no tree, or a kind
-  /// from a newer server, RN8). An empty tree gives an empty text.
+  /// The text the browser draws as text: the filled tree's runs when
+  /// there is a tree of text runs only, else [plain] (no tree, a tree with
+  /// blocks, or a kind from a newer server, RN8). An empty tree gives an
+  /// empty text.
   String get text {
     final tree = filled;
-    if (tree == null || !tree.onlyKnownKinds) return plain;
+    if (tree == null || !tree.onlyKnownKinds || tree.hasBlocks) return plain;
     return tree.runText;
+  }
+
+  /// The tree to draw: [filled] when it holds a block and only kinds this
+  /// library knows, else null (draw [text]; the fallback is for the whole
+  /// tree, RN8).
+  FilledNode? get drawableTree {
+    final tree = filled;
+    if (tree == null || !tree.onlyKnownKinds || !tree.hasBlocks) return null;
+    return tree;
   }
 }

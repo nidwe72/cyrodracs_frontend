@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// button, checking marker, …) and the form grid. The filter inputs and the
 /// Trina grid files (`lib/widgets/filters/`, the rest of `lib/widgets/grid/`)
 /// were not moved in T0; their direct colours follow later.
-const _scopeFolders = ['lib/widgets/fields', 'lib/widgets/display'];
+const _scopeFolders = ['lib/widgets/fields', 'lib/widgets/display', 'lib/widgets/rendered'];
 const _scopeFlatFolders = ['lib/widgets'];
 const _scopeFiles = ['lib/widgets/grid/form_grid.dart'];
 

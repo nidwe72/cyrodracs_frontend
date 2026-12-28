@@ -39,9 +39,10 @@ void main() {
     final v = read('''
       {"plain": "Jazz Nights · 2026 · free",
        "filled": {"v": 1, "kind": "EntityRenderer", "code": "eventCaption",
-                  "children": ["Jazz Nights · 2026", {"kind": "Badge", "children": ["free"]}]}}''');
+                  "children": ["Jazz Nights · 2026", {"kind": "Alert", "children": ["free"]}]}}''');
     expect(v.filled!.onlyKnownKinds, isFalse);
     expect(v.text, 'Jazz Nights · 2026 · free');
+    expect(v.drawableTree, isNull, reason: 'the fallback is for the whole tree');
     expect(read('{"plain": "p", "filled": {"v": 1, "kind": "Sparkle", "children": ["x"]}}').text, 'p');
   });
 
@@ -49,6 +50,24 @@ void main() {
     final v = read('{"plain": "a b", "filled": {"v": 1, "kind": "EntityRenderer", "children": ["a ", "b"]}}');
     expect(v.filled!.onlyKnownKinds, isTrue);
     expect(v.text, 'a b');
+  });
+
+  test('a tree with a known block (phase 1b-1): drawn as a tree; as text the plain string', () {
+    final v = read('''
+      {"plain": "Jazz · free · 2026",
+       "filled": {"v": 1, "kind": "EntityRenderer",
+                  "children": ["Jazz · ", {"kind": "Badge", "code": "free", "tone": "SUCCESS", "children": ["free"]},
+                               "2026"]}}''');
+    expect(v.filled!.onlyKnownKinds, isTrue);
+    expect(v.filled!.hasBlocks, isTrue);
+    expect(v.drawableTree, same(v.filled));
+    expect(v.text, 'Jazz · free · 2026', reason: 'blocks never vanish from a text: the plain string');
+    expect((v.filled!.children[1] as FilledNode).stringValue('tone'), 'SUCCESS');
+    for (final kind in ['Badge', 'Chip', 'StatusDot']) {
+      expect(FilledNode.knownKinds, contains(kind));
+    }
+    expect(read('{"plain": "a", "filled": {"v": 1, "kind": "EntityRenderer", "children": ["a"]}}').drawableTree, isNull,
+        reason: 'text only: drawn as text');
   });
 
   test('empty tree: empty text', () {

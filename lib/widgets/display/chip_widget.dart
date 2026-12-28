@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/field_colors.dart';
 import 'display_widget.dart';
+import 'tone_marks.dart';
 
 /// Chips (widgetLibrary.md WG8.1): one rounded chip outlined in the
 /// tone's colour per item of a list value (one for any other value), each
@@ -36,14 +37,7 @@ class ChipWidget extends DisplayWidget {
                 for (var i = 0; i < texts.length; i++)
                   state.part(
                     'chip.$i',
-                    Container(
-                      decoration: ShapeDecoration(
-                        color: colors.surface,
-                        shape: StadiumBorder(side: BorderSide(color: colors.toneFill(tone), width: 1.5)),
-                      ),
-                      padding: EdgeInsets.symmetric(horizontal: colors.spacing.small + 4, vertical: 4),
-                      child: Text(texts[i], style: TextStyle(color: colors.text, fontSize: colors.type.body)),
-                    ),
+                    ToneChipBox(tone: tone, child: Text(texts[i], style: ToneChipBox.textStyle(context))),
                   ),
               ]),
       ),

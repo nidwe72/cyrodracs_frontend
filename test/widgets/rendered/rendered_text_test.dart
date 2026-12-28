@@ -36,7 +36,7 @@ void main() {
           'filled': {
             'v': 1,
             'kind': 'EntityRenderer',
-            'children': ['Jazz Nights', {'kind': 'Badge', 'children': ['free']}],
+            'children': ['Jazz Nights', {'kind': 'Alert', 'children': ['free']}],
           },
         }));
     expect(t.data, 'Jazz Nights · free');
