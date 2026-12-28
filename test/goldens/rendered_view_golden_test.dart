@@ -22,7 +22,9 @@ import 'package:trina_grid/trina_grid.dart';
 /// 44 px grid cell, boxes horizontal and vertical with stretch, spacing and
 /// hints (page), boxes in a cell on one line, the unknown-kind fallback, and
 /// the gallery of all of them (`rendered/gallery_1b.png`, the picture of the
-/// looks review).
+/// looks review); Each (phase 1b-4, `rendered/each.png`): chips that wrap,
+/// lines in a VBox, show as text, "+n more", the empty slot, and the same in
+/// 44 px cells.
 /// Hand-written transport JSON in the shape of the server's Filled JSON.
 /// Fonts and theme as in `gallery_golden_test.dart`. Update: `flutter test
 /// --update-goldens test/goldens/rendered_view_golden_test.dart`.
@@ -157,7 +159,7 @@ void main() {
           ),
       ]);
 
-  final cellCases = <Map<String, Object?>>[
+  final cellCasesOf1b = <Map<String, Object?>>[
     tree('eventCaption', ['Jazz Nights · 2026', leaf('Badge', 'SUCCESS', 'free')], plain: 'Jazz Nights · 2026 · free'),
     tree('contactCell', ['Berger & Söhne', leaf('Chip', 'PRIMARY', 'organisation'), leaf('StatusDot', 'SUCCESS', 'active')],
         plain: 'Berger & Söhne · organisation · active'),
@@ -176,7 +178,55 @@ void main() {
         plain: 'Jazz Nights · 2026 · 80 %'),
   ];
 
-  Widget cellSection(Key key) {
+  Map<String, Object?> each(String code, List<Object> children, {Map<String, Object?>? layout}) => {
+        'kind': 'Each',
+        'code': code,
+        'layout': layout ?? {...hbox(), 'wrap': true},
+        'children': children,
+      };
+  Map<String, Object?> chip(String word) => leaf('Chip', 'NEUTRAL', word);
+  final noTags = {'kind': 'EachEmpty', 'code': 'tags_empty', 'layout': hbox(), 'children': ['no tags']};
+  final manyTags = [for (final t in ['VIP', 'Board', 'Partner', 'Press', 'Supplier', 'Member', 'Volunteer']) chip(t)];
+
+  final eachCases = <String, Map<String, Object?>>{
+    'Each of chips (contact 12): name, then the tags in a row': tree('contactTags', [
+      'Berger, Karl',
+      each('tags', [chip('VIP'), chip('Board')]),
+    ], plain: 'Berger, Karl · VIP, Board'),
+    'Each of seven chips in a narrow card: the row wraps': tree('wrap', [
+      each('tags', manyTags),
+    ], plain: 'VIP, Board, Partner, Press, Supplier, Member, Volunteer'),
+    'Each of address lines in a VBox (contact 1)': tree('contactAddresses', [
+      'Austrian Chess Federation',
+      each('addresses', ['Schachgasse 1, Wien', 'Postfach 12, Wien'], layout: vbox(spacing: 'extraSmall')),
+    ], layout: vbox(), plain: 'Austrian Chess Federation · Schachgasse 1, Wien, Postfach 12, Wien'),
+    'Each shown as text, max 2: one run with "+n more"': tree('asText', [
+      'Berger, Karl · ',
+      each('tags', ['VIP, Board +5 more']),
+    ], plain: 'Berger, Karl · VIP, Board +5 more'),
+    'Each of chips, max 2: the rest as words': tree('more', [
+      each('tags', [chip('VIP'), chip('Board'), '+5 more']),
+    ], plain: 'VIP, Board +5 more'),
+    'Empty list (contact 20): the empty slot "no tags"': tree('empty', [
+      'Leitner, Lukas',
+      each('tags', [noTags]),
+    ], plain: 'Leitner, Lukas · no tags'),
+  };
+
+  Widget eachSection() => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        for (final e in eachCases.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              caption(e.key),
+              frame(RenderedView.fromJson(e.value, context: RenderContext.page),
+                  width: e.key.contains('narrow') ? 240 : 420),
+            ]),
+          ),
+      ]);
+
+  Widget cellSection(Key key, [List<Map<String, Object?>>? cases]) {
+    final cellCases = cases ?? cellCasesOf1b;
     TrinaColumn column(String field) => TrinaColumn(
           title: field,
           field: field,
@@ -245,6 +295,31 @@ void main() {
     expect(tester.getTopLeft(find.text('Autumn hike')).dy, tester.getTopLeft(find.text('Alpine Hiking Association')).dy);
     expect(find.text('Jazz Nights · 2026 · 80 %'), findsOneWidget, reason: 'unknown kind: the plain string');
     await expectLater(picture(tester, key), matchesGoldenFile('rendered/cell_1b.png'));
+  });
+
+  testWidgets('Each: chips that wrap, lines, text, +n more, the empty slot (page and cell)', (tester) async {
+    const key = ValueKey('each');
+    await pumpPage(
+      tester,
+      Container(
+        key: key,
+        color: Colors.white,
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          eachSection(),
+          caption('The same in 44 px list cells (context cell): one line'),
+          cellSection(const ValueKey('eachGrid'), eachCases.values.toList()),
+        ]),
+      ),
+      size: const Size(900, 1100),
+    );
+    expect(tester.takeException(), isNull, reason: 'no overflow');
+    // page: the seven chips wrap onto a second line in the narrow card; in a cell they stay on one line
+    final vip = find.text('Volunteer');
+    expect(tester.getTopLeft(vip.first).dy, greaterThan(tester.getTopLeft(find.text('Supplier').first).dy));
+    expect(tester.getTopLeft(vip.last).dy, closeTo(tester.getTopLeft(find.text('Supplier').last).dy, 1));
+    expect(find.text('no tags'), findsNWidgets(2));
+    await expectLater(picture(tester, key), matchesGoldenFile('rendered/each.png'));
   });
 
   testWidgets('the gallery of all new pieces (looks review of 1b)', (tester) async {

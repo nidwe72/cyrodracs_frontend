@@ -78,11 +78,13 @@ final class FilledNode extends FilledChild {
   final List<FilledChild> children;
 
   /// The kinds this library draws itself: the root, the display leaves of
-  /// phase 1b-1 and the Box with its spacers of phase 1b-2. Any other kind
+  /// phase 1b-1, the Box with its spacers of phase 1b-2 and the Each with its
+  /// empty slot EachEmpty of phase 1b-4 (containers with a layout, like a
+  /// Box). Any other kind
   /// comes from a newer server, and the whole tree is drawn as the plain
   /// string (RN8, stable format).
   static const Set<String> knownKinds = {
-    'EntityRenderer', 'Badge', 'Chip', 'StatusDot', 'Box', 'Stretch', 'Spacing', //
+    'EntityRenderer', 'Badge', 'Chip', 'StatusDot', 'Box', 'Stretch', 'Spacing', 'Each', 'EachEmpty', //
   };
 
   /// The layouts this library draws (the `kind` of a container's value

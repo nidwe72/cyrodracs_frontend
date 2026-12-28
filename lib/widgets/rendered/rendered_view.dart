@@ -16,7 +16,10 @@ import 'rendered_text.dart';
 ///   default side by side, RN1), text runs as [Text] in the ambient style,
 ///   the display leaves Badge, Chip and StatusDot in the looks of today's
 ///   form display elements (`lib/widgets/display/tone_marks.dart`), Boxes
-///   with their HBox/VBoxLayout, Stretch and Spacing (phase 1b-2).
+///   with their HBox/VBoxLayout, Stretch and Spacing (phase 1b-2); an Each
+///   and its empty slot EachEmpty (phase 1b-4) are containers drawn like a
+///   Box: the items (chips, lines or one text run, "+2 more" as a run) by
+///   the Each's layout, by default a row that wraps on a page.
 /// * Context [RenderContext.cell]: one line, every layout drawn as a row
 ///   (RN4); a run that is too long ends in "…" (the blocks keep their
 ///   size). Context [RenderContext.page]: layouts as configured, runs may
@@ -77,6 +80,9 @@ class FilledPainter {
   final bool boundedWidth;
 
   bool get _cell => renderContext == RenderContext.cell;
+
+  /// Blocks that hold runs and may shrink in a bounded row like a run.
+  static const _containerKinds = {'Box', 'Each', 'EachEmpty'};
 
   /// The token step of a named size (RN4); unknown names are none.
   double size(Object? name) {
@@ -209,7 +215,7 @@ class FilledPainter {
       final stretch = c.hints?['stretch'];
       if (stretch is int && stretch > 0 && flexible) return Expanded(flex: stretch, child: w);
     }
-    final shrinks = c is FilledRun || (c is FilledNode && c.kind == 'Box');
+    final shrinks = c is FilledRun || (c is FilledNode && _containerKinds.contains(c.kind));
     return shrinks && flexible ? Flexible(child: w) : w;
   }
 
@@ -235,6 +241,14 @@ class FilledPainter {
           ? SizedBox(width: size(n.values['size']))
           : SizedBox(height: size(n.values['size'])),
       'Stretch' => const SizedBox.shrink(),
+      // a cell: chips that do not fit are cut at the cell's end (decided while building 1b-4); runs still end in "…"
+      'Each' when _cell && n.children.any((c) => c is FilledNode) => ClipRect(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            child: container(n, bounded: false),
+          ),
+        ),
       _ => container(n, bounded: bounded),
     };
   }
