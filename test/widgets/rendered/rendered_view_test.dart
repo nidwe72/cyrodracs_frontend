@@ -107,4 +107,77 @@ void main() {
     expect(find.byType(RenderedText), findsOneWidget);
     expect(find.text('Jazz Nights · 2026'), findsOneWidget);
   });
+
+  testWidgets('boxes (1b-2): VBox as a column on a page, one line in a cell; spacers', (tester) async {
+    const card = {
+      'plain': 'Jazz · 2026 · free',
+      'filled': {
+        'v': 1,
+        'kind': 'EntityRenderer',
+        'layout': {'kind': 'VBoxLayout', 'spacing': 'small', 'margins': 'none', 'alignment': 'start'},
+        'children': [
+          'Jazz',
+          {'kind': 'Spacing', 'size': 'large', 'children': <Object>[]},
+          {
+            'kind': 'Box',
+            'layout': {
+              'kind': 'HBoxLayout',
+              'spacing': 'small',
+              'margins': 'none',
+              'alignment': 'center',
+              'wrap': false
+            },
+            'children': [
+              '2026',
+              {'kind': 'Stretch', 'children': <Object>[]},
+              {
+                'kind': 'Badge',
+                'tone': 'SUCCESS',
+                'children': ['free']
+              },
+            ],
+          },
+        ],
+      },
+    };
+    await pump(tester, RenderedView.fromJson(card, context: RenderContext.page));
+    expect(tester.getTopLeft(find.text('Jazz')).dy, lessThan(tester.getTopLeft(find.text('2026')).dy));
+    expect(tester.widgetList<Flex>(find.byType(Flex)).any((f) => f.direction == Axis.vertical), isTrue);
+    await pump(tester, RenderedView.fromJson(card));
+    expect(tester.getCenter(find.text('Jazz')).dy, closeTo(tester.getCenter(find.text('2026')).dy, 2),
+        reason: 'a cell is one line');
+    expect(tester.takeException(), isNull);
+  });
+
+  test('an unknown layout falls back; a run with spacers is only text', () {
+    final unknownLayout = RenderedValue.fromJson(const {
+      'plain': 'a · b',
+      'filled': {
+        'v': 1,
+        'kind': 'EntityRenderer',
+        'layout': {'kind': 'GridLayout'},
+        'children': [
+          'a',
+          {
+            'kind': 'Badge',
+            'children': ['b']
+          }
+        ],
+      },
+    });
+    expect(unknownLayout.drawableTree, isNull);
+    final spacers = RenderedValue.fromJson(const {
+      'plain': 'a',
+      'filled': {
+        'v': 1,
+        'kind': 'EntityRenderer',
+        'children': [
+          'a',
+          {'kind': 'Stretch', 'children': <Object>[]}
+        ],
+      },
+    });
+    expect(spacers.drawableTree, isNull);
+    expect(spacers.text, 'a');
+  });
 }

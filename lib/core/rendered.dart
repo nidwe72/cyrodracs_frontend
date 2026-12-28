@@ -77,21 +77,44 @@ final class FilledNode extends FilledChild {
   /// The children in order: text runs and blocks.
   final List<FilledChild> children;
 
-  /// The kinds this library draws itself: the root and the display leaves
-  /// of phase 1b-1. Any other kind comes from a newer server, and the whole
-  /// tree is drawn as the plain string (RN8, stable format).
-  static const Set<String> knownKinds = {'EntityRenderer', 'Badge', 'Chip', 'StatusDot'};
+  /// The kinds this library draws itself: the root, the display leaves of
+  /// phase 1b-1 and the Box with its spacers of phase 1b-2. Any other kind
+  /// comes from a newer server, and the whole tree is drawn as the plain
+  /// string (RN8, stable format).
+  static const Set<String> knownKinds = {
+    'EntityRenderer', 'Badge', 'Chip', 'StatusDot', 'Box', 'Stretch', 'Spacing', //
+  };
+
+  /// The layouts this library draws (the `kind` of a container's value
+  /// `layout`, phase 1b-2); another one is treated like an unknown kind.
+  static const Set<String> knownLayouts = {'HBoxLayout', 'VBoxLayout'};
+
+  /// The spacer kinds (RN2.3): they hold no words.
+  static const Set<String> spacerKinds = {'Stretch', 'Spacing'};
 
   /// True when this node and everything below it is of a kind in
-  /// [knownKinds].
+  /// [knownKinds], with a layout (if it has one) in [knownLayouts].
   bool get onlyKnownKinds =>
-      knownKinds.contains(kind) && children.every((c) => c is FilledRun || (c as FilledNode).onlyKnownKinds);
+      knownKinds.contains(kind) &&
+      (layout == null || knownLayouts.contains(layout!['kind'])) &&
+      children.every((c) => c is FilledRun || (c as FilledNode).onlyKnownKinds);
+
+  /// A container's value `layout` (its layout's kind and settings, RN4,
+  /// RN8), or null when it has none.
+  Map<String, Object?>? get layout => _map(values['layout']);
+
+  /// A block's value `hints` for its parent's layout (stretch, alignment,
+  /// RN4), or null when it has none.
+  Map<String, Object?>? get hints => _map(values['hints']);
+
+  static Map<String, Object?>? _map(Object? v) => v is Map ? {for (final e in v.entries) '${e.key}': e.value} : null;
 
   /// The text runs of this node joined, blocks left out.
   String get runText => [for (final c in children) if (c is FilledRun) c.text].join();
 
-  /// True when a child is a block (a node), not only text runs.
-  bool get hasBlocks => children.any((c) => c is FilledNode);
+  /// True when a child is a block other than a spacer (RN8: one run with
+  /// spacers at most is only text).
+  bool get hasBlocks => children.any((c) => c is FilledNode && !spacerKinds.contains(c.kind));
 
   /// The value [key] as a string, or null when it is missing or not a string.
   String? stringValue(String key) => switch (values[key]) { final String s => s, _ => null };
