@@ -82,6 +82,11 @@ class AppConfigNode {
   final String? parentReference;         // GRID: the row's reference to the edited record (G9)
   /// A DataForm's title for people.
   final String? formLabel;               // DataForm: title for people (G9c)
+  /// A DataForm's whole tree as the server sends it (`dataForms.tree`,
+  /// renderables.md RN15.9, JSON version 1); null when the answer has none
+  /// (a server before 0.8.0, a test fixture). The web app's forms are read
+  /// from it ([ConfiguredForms], RN15.10); the editor still edits [children].
+  final Map<String, dynamic>? formTree;
   /// The Expression code that decides editability per record.
   final String? editabilityExpressionRef;   // Expression deciding editability per record
   /// The Expression code that decides visibility.
@@ -169,6 +174,7 @@ class AppConfigNode {
     this.options = const [],
     this.parentReference,
     this.formLabel,
+    this.formTree,
     this.editabilityExpressionRef,
     this.visibilityExpressionRef,
     this.visibilityExpressionRefNodeId,
@@ -395,6 +401,7 @@ class AppConfigNode {
         id: formId,
         typeCode: 'DataForm',
         formLabel: form['label'] as String?,
+        formTree: form['tree'] is Map ? (form['tree'] as Map).cast<String, dynamic>() : null,
         entityValue: form['entity'] as String?,
         entityNodeId: (form['entityNodeId'] as num?)?.toInt(),
         children: [

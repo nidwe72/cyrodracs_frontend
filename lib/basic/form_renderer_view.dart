@@ -687,12 +687,27 @@ class _FormRendererViewState extends State<FormRendererView> {
     return state.visible;
   }
 
+  /// The form's tree (renderables.md RN15.10, phase 3-4): Form → content
+  /// slot → its layout → the input fields and tables. A FormLayout stacks
+  /// the fields in a form, full width, one below the other, each drawing
+  /// its own label (P103 A): the rows of [_buildRows]. A layout this
+  /// library does not draw in forms yet is drawn as a FormLayout.
+  List<Widget> _buildContent(FormContentDescription content) {
+    switch (content.layout.kind) {
+      case FormLayoutDescription.formLayout:
+      default:
+        return _buildRows(content.children);
+    }
+  }
+
   /// Rows as configured (breakBefore), without the hidden elements. Rows
   /// and columns are keyed by element, so an element that appears or
   /// disappears never rebuilds the others (they keep focus and cursor).
-  List<Widget> _buildRows() {
+  /// With the defaults (no break, 12 columns) every field takes a whole
+  /// row: the stacked FormLayout.
+  List<Widget> _buildRows(List<ElementDescription> pieces) {
     final groups = <List<ElementDescription>>[];
-    for (final e in widget.form.elements) {
+    for (final e in pieces) {
       if (groups.isEmpty || e.breakBefore) groups.add([]);
       groups.last.add(e);
     }
@@ -1130,7 +1145,7 @@ class _FormRendererViewState extends State<FormRendererView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (widget.header != null) widget.header!,
-                ..._buildRows(),
+                ..._buildContent(widget.form.content),
                 if (panel) ...[
                   // the last field's message place is most of the gap
                   // The save error or the caller's error, red above the

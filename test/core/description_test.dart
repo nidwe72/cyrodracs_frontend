@@ -112,7 +112,7 @@ void main() {
       ElementDescription(key: 'visible', label: 'Visible', type: DataFormElementType.toggle),
     ]);
     final json = form.toJson();
-    expect(json['v'], 1);
+    expect(json['v'], 2, reason: 'a form description is a tree since v2');
     expect(FormDescription.fromJson(json).elements.map((e) => (e.widget, e.renderer)),
         [('select', 'elementType'), ('toggle', null)]);
   });

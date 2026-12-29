@@ -1,8 +1,15 @@
-// Element and form descriptions v1 (widgetLibrary.md WG2 layer 2, WG12.3):
-// plain objects, serialisable as JSON. v1 is today's DataFormElement field
-// for field plus `v` (= 1), `widget` and `renderer`. Loading a DataForm
-// into descriptions is a 1:1 mapping ([FormDescription.fromDataForm],
-// [ElementDescription.fromDataFormElement]) with a round-trip test.
+// Element and form descriptions (widgetLibrary.md WG2 layer 2, WG12.3):
+// plain objects, serialisable as JSON. An element description (v1) is
+// today's DataFormElement field for field plus `v` (= 1), `widget` and
+// `renderer`. A form description is a tree since v2 (renderables.md
+// RN15.10, phase 3-4): the form, its content slot, the slot's layout (a
+// FormLayout, which stacks the fields in a form, P103 A) and the slot's
+// pieces, the input fields and tables as element descriptions. A v1 form
+// description (a flat element list, as code-written forms and apps build
+// it) is read as a form with one content slot and one FormLayout.
+// Loading a DataForm into descriptions is a 1:1 mapping
+// ([FormDescription.fromDataForm], [ElementDescription.fromDataFormElement])
+// with a round-trip test.
 //
 // widget: the widget the renderer draws; for configured elements the
 // element type's name (`entitySelect`). renderer: how an item looks
@@ -298,20 +305,84 @@ class ElementDescription {
   }
 }
 
-/// A form: its code, its entity and its element descriptions (WG12.3).
+/// The layout of a form's content slot (renderables.md RN15.5, RN15.10):
+/// today always a FormLayout, which stacks the fields in a form, full width,
+/// one below the other (P103 A); each input field draws its own label.
+class FormLayoutDescription {
+  /// The layout's kind; `FormLayout` is the only one drawn in forms so far.
+  final String kind;
+
+  /// Creates a layout description of [kind].
+  const FormLayoutDescription([this.kind = formLayout]);
+
+  /// The kind of the stacking form layout (the content slot's default).
+  static const String formLayout = 'FormLayout';
+
+  /// The layout as JSON.
+  Map<String, Object?> toJson() => {'kind': kind};
+
+  /// Reads a layout; a missing one is the FormLayout.
+  factory FormLayoutDescription.fromJson(Object? json) =>
+      FormLayoutDescription(json is Map && json['kind'] is String ? json['kind'] as String : formLayout);
+}
+
+/// The content slot of a form (renderables.md RN15.2): its layout and its
+/// pieces in order. The pieces drawn in forms so far are input fields and
+/// tables, each an [ElementDescription] (a table has the type GRID).
+class FormContentDescription {
+  /// The slot's code (`contactForm_content`), if known.
+  final String? code;
+  /// The layout that places the pieces.
+  final FormLayoutDescription layout;
+  /// The pieces, in order.
+  final List<ElementDescription> children;
+
+  /// Creates a content slot; the layout defaults to the FormLayout.
+  const FormContentDescription({this.code, this.layout = const FormLayoutDescription(), required this.children});
+
+  /// The slot as JSON.
+  Map<String, Object?> toJson() => {
+        'code': code,
+        'layout': layout.toJson(),
+        'children': [for (final e in children) e.toJson()],
+      };
+
+  /// Reads a slot.
+  factory FormContentDescription.fromJson(Map<String, Object?> json) => FormContentDescription(
+        code: json['code'] as String?,
+        layout: FormLayoutDescription.fromJson(json['layout']),
+        children: [
+          for (final e in (json['children'] as List?) ?? const [])
+            ElementDescription.fromJson((e as Map).cast<String, Object?>()),
+        ],
+      );
+}
+
+/// A form (WG12.3), a tree since v2 (renderables.md RN15.10): its code, its
+/// entity and its content slot with the layout and the element descriptions.
 class FormDescription {
-  /// The version of the description format.
-  static const int version = 1;
+  /// The version of the description format: 2, the tree. Version 1 (a flat
+  /// element list) is still read ([FormDescription.fromJson]).
+  static const int version = 2;
 
   /// The form's code.
   final String? code;
   /// The entity the form edits; null or empty for a form without one.
   final String? entityValue;
-  /// The descriptions of the form's elements, in order.
-  final List<ElementDescription> elements;
+  /// The content slot: the layout and the pieces.
+  final FormContentDescription content;
 
-  /// Creates a form description with the given [code] and [elements].
-  const FormDescription(this.code, {this.entityValue, required this.elements});
+  /// Creates a form description with the given [code] and [elements] (the
+  /// v1 shape): one content slot whose FormLayout stacks the elements.
+  FormDescription(this.code, {this.entityValue, required List<ElementDescription> elements})
+      : content = FormContentDescription(code: code == null ? null : '${code}_content', children: elements);
+
+  /// Creates a form description from its tree.
+  const FormDescription.tree(this.code, {this.entityValue, required this.content});
+
+  /// The descriptions of the form's input fields and tables, in tree order
+  /// (the content slot's pieces).
+  List<ElementDescription> get elements => content.children;
 
   /// Whether the form edits an entity (the rule of [DataForm.hasEntity]).
   bool get hasEntity => entityValue != null && entityValue!.isNotEmpty;
@@ -330,25 +401,39 @@ class FormDescription {
         elements: [for (final e in elements) e.toDataFormElement()],
       );
 
-  /// The description as v1 JSON.
+  /// The description as v2 JSON (the tree).
   Map<String, Object?> toJson() => {
         'v': version,
         'code': code,
         'entityValue': entityValue,
-        'elements': [for (final e in elements) e.toJson()],
+        'content': content.toJson(),
       };
 
-  /// Reads a v1 form description. Throws a [FormatException] on another version.
+  /// Reads a form description: v2 (the tree) or v1 (a flat element list,
+  /// read as one content slot with a FormLayout). Throws a
+  /// [FormatException] on another version.
   factory FormDescription.fromJson(Map<String, Object?> json) {
     final v = json['v'];
-    if (v != version) throw FormatException('form description v$v, expected v$version');
-    return FormDescription(
-      json['code'] as String?,
-      entityValue: json['entityValue'] as String?,
-      elements: [
-        for (final e in (json['elements'] as List?) ?? const [])
-          ElementDescription.fromJson((e as Map).cast<String, Object?>()),
-      ],
+    final code = json['code'] as String?;
+    final entityValue = json['entityValue'] as String?;
+    if (v == 1) {
+      return FormDescription(
+        code,
+        entityValue: entityValue,
+        elements: [
+          for (final e in (json['elements'] as List?) ?? const [])
+            ElementDescription.fromJson((e as Map).cast<String, Object?>()),
+        ],
+      );
+    }
+    if (v != version) throw FormatException('form description v$v, expected v1 or v$version');
+    final content = json['content'];
+    return FormDescription.tree(
+      code,
+      entityValue: entityValue,
+      content: content is Map
+          ? FormContentDescription.fromJson(content.cast<String, Object?>())
+          : const FormContentDescription(children: []),
     );
   }
 }

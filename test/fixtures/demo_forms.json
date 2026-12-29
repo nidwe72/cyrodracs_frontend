@@ -1,0 +1,6261 @@
+{
+ "appConfig": {
+  "id": 1,
+  "code": "default",
+  "version": "4a53a835:1",
+  "dataForms": [
+   {
+    "id": 420,
+    "code": "contactForm",
+    "entity": "CONTACT",
+    "label": "Contact",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 420,
+     "code": "contactForm",
+     "entity": "CONTACT",
+     "label": "Contact",
+     "ids": {
+      "entity": 421,
+      "label": 422
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1849,
+      "code": "contactForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 423,
+        "code": "kind",
+        "editor": "RADIO_GROUP",
+        "binding": "kind",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 424,
+         "binding": 425,
+         "mandatory": 426,
+         "editable": 427
+        },
+        "options": [
+         "PERSON",
+         "ORGANISATION"
+        ]
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 428,
+        "code": "firstName",
+        "editor": "INPUT_STRING",
+        "binding": "firstName",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 429,
+         "binding": 430,
+         "editable": 431
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 433,
+         "code": "firstName_visibility",
+         "expressionRef": "isPerson",
+         "negate": false,
+         "ids": {
+          "expressionRef": 434
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 435,
+        "code": "lastName",
+        "editor": "INPUT_STRING",
+        "binding": "lastName",
+        "mandatory": true,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 436,
+         "binding": 437,
+         "mandatory": 438,
+         "editable": 439
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 441,
+         "code": "lastName_visibility",
+         "expressionRef": "isPerson",
+         "negate": false,
+         "ids": {
+          "expressionRef": 442
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 443,
+        "code": "birthDate",
+        "editor": "DATE_PICKER",
+        "binding": "birthDate",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 444,
+         "binding": 445,
+         "editable": 446
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 448,
+         "code": "birthDate_visibility",
+         "expressionRef": "isPerson",
+         "negate": false,
+         "ids": {
+          "expressionRef": 449
+         }
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 450,
+         "code": "birthDate_validity",
+         "expressionRef": "birthDateNotInFuture",
+         "ids": {
+          "expressionRef": 451
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 452,
+        "code": "nationality",
+        "editor": "ENTITY_SELECT",
+        "binding": "nationality",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "allCountries",
+        "entityRendererRef": "countryCaption",
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 453,
+         "binding": 454,
+         "editable": 457,
+         "entityProviderRef": 455,
+         "entityRendererRef": 456
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 459,
+         "code": "nationality_visibility",
+         "expressionRef": "isPerson",
+         "negate": false,
+         "ids": {
+          "expressionRef": 460
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 461,
+        "code": "organisation",
+        "editor": "INPUT_STRING",
+        "binding": "organisationName",
+        "mandatory": true,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 462,
+         "binding": 463,
+         "mandatory": 464,
+         "editable": 465
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 467,
+         "code": "organisation_visibility",
+         "expressionRef": "isOrganisation",
+         "negate": false,
+         "ids": {
+          "expressionRef": 468
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 469,
+        "code": "partOf",
+        "editor": "ENTITY_SELECT",
+        "binding": "partOf",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "organisations",
+        "entityRendererRef": "contactName",
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 470,
+         "binding": 471,
+         "editable": 474,
+         "entityProviderRef": 472,
+         "entityRendererRef": 473
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 476,
+         "code": "partOf_visibility",
+         "expressionRef": "isOrganisation",
+         "negate": false,
+         "ids": {
+          "expressionRef": 477
+         }
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 478,
+         "code": "partOf_validity",
+         "expressionRef": "partOfNoCycle",
+         "ids": {
+          "expressionRef": 479
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 480,
+        "code": "founded",
+        "editor": "YEAR_PICKER",
+        "binding": "foundedYear",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 481,
+         "binding": 482,
+         "editable": 483
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 485,
+         "code": "founded_visibility",
+         "expressionRef": "isOrganisation",
+         "negate": false,
+         "ids": {
+          "expressionRef": 486
+         }
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 487,
+         "code": "founded_validity",
+         "expressionRef": "foundedYearValid",
+         "ids": {
+          "expressionRef": 488
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 489,
+        "code": "closed",
+        "editor": "YEAR_PICKER",
+        "binding": "closedYear",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 490,
+         "binding": 491,
+         "editable": 492
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 494,
+         "code": "closed_visibility",
+         "expressionRef": "isOrganisation",
+         "negate": false,
+         "ids": {
+          "expressionRef": 495
+         }
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 496,
+         "code": "closed_validity",
+         "expressionRef": "closedYearValid",
+         "ids": {
+          "expressionRef": 497
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 498,
+        "code": "website",
+        "editor": "INPUT_STRING",
+        "binding": "website",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "ids": {
+         "editor": 499,
+         "binding": 500,
+         "editable": 501
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 503,
+         "code": "website_visibility",
+         "expressionRef": "isOrganisation",
+         "negate": false,
+         "ids": {
+          "expressionRef": 504
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 505,
+        "code": "email",
+        "editor": "INPUT_EMAIL",
+        "binding": "email",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 506,
+         "binding": 507,
+         "editable": 508
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 509,
+         "code": "email_validity",
+         "expressionRef": "emailValid",
+         "ids": {
+          "expressionRef": 510
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 511,
+        "code": "newsletter",
+        "editor": "TOGGLE",
+        "binding": "newsletter",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 512,
+         "binding": 513,
+         "editable": 514
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 515,
+        "code": "active",
+        "editor": "CHECKBOX",
+        "binding": "active",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 516,
+         "binding": 517,
+         "editable": 518
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 519,
+        "code": "note",
+        "editor": "TEXTAREA",
+        "binding": "note",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 520,
+         "binding": 521,
+         "editable": 522
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 523,
+        "code": "created",
+        "editor": "DATE_TIME_PICKER",
+        "binding": "createdAt",
+        "mandatory": false,
+        "editable": false,
+        "ids": {
+         "editor": 524,
+         "binding": 525,
+         "editable": 526
+        }
+       },
+       {
+        "kind": "Table",
+        "id": 527,
+        "code": "addresses",
+        "entityProviderRef": "allAddresses",
+        "editable": true,
+        "dataFormRef": "addressForm",
+        "allowAdd": true,
+        "parentReference": "contact",
+        "ids": {
+         "entityProviderRef": 529,
+         "editable": 530,
+         "dataFormRef": 532,
+         "parentReference": 531
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 533,
+          "code": "col_type",
+          "key": "type",
+          "header": "Type",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 534,
+           "header": 535
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 536,
+          "code": "col_street",
+          "key": "street",
+          "header": "Street",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 537,
+           "header": 538
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 539,
+          "code": "col_city",
+          "key": "city",
+          "header": "City",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 540,
+           "header": 541
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 542,
+          "code": "col_country",
+          "key": "country",
+          "header": "Country",
+          "entityRendererRef": "countryCaption",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 543,
+           "header": 544,
+           "entityRendererRef": 545
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 546,
+          "code": "col_fromYear",
+          "key": "fromYear",
+          "header": "From",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 547,
+           "header": 548
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 549,
+          "code": "col_toYear",
+          "key": "toYear",
+          "header": "To",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 550,
+           "header": 551
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 552,
+        "code": "phones",
+        "editable": true,
+        "dataFormRef": "phoneNumberForm",
+        "allowAdd": true,
+        "parentReference": "contact",
+        "ids": {
+         "editable": 554,
+         "dataFormRef": 556,
+         "parentReference": 555
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 557,
+          "code": "col_type",
+          "key": "type",
+          "header": "Type",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 558,
+           "header": 559
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 560,
+          "code": "col_number",
+          "key": "number",
+          "header": "Number",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 561,
+           "header": 562
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 563,
+          "code": "col_country_callingCode",
+          "key": "country.callingCode",
+          "header": "Calling code",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 564,
+           "header": 565
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 566,
+          "code": "col_preferred",
+          "key": "preferred",
+          "header": "Preferred",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 567,
+           "header": 568
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 569,
+        "code": "jobs",
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "dataFormRef": "employmentForm",
+        "allowAdd": true,
+        "parentReference": "employee",
+        "ids": {
+         "editable": 571,
+         "dataFormRef": 576,
+         "parentReference": 575
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 573,
+         "code": "jobs_visibility",
+         "expressionRef": "showJobs",
+         "negate": false,
+         "ids": {
+          "expressionRef": 574
+         }
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 577,
+          "code": "col_employer",
+          "key": "employer",
+          "header": "Employer",
+          "entityRendererRef": "contactName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 578,
+           "header": 579,
+           "entityRendererRef": 580
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 581,
+          "code": "col_jobTitle",
+          "key": "jobTitle",
+          "header": "Job title",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 582,
+           "header": 583
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 584,
+          "code": "col_type",
+          "key": "type",
+          "header": "Type",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 585,
+           "header": 586
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 587,
+          "code": "col_fromMonth",
+          "key": "fromMonth",
+          "header": "From",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 588,
+           "header": 589
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 590,
+          "code": "col_toMonth",
+          "key": "toMonth",
+          "header": "To",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 591,
+           "header": 592
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 593,
+        "code": "staff",
+        "entityProviderRef": "allEmployments",
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "dataFormRef": "employmentForm",
+        "allowAdd": true,
+        "parentReference": "employer",
+        "ids": {
+         "entityProviderRef": 595,
+         "editable": 596,
+         "dataFormRef": 601,
+         "parentReference": 600
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 598,
+         "code": "staff_visibility",
+         "expressionRef": "showStaff",
+         "negate": false,
+         "ids": {
+          "expressionRef": 599
+         }
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 602,
+          "code": "col_employee",
+          "key": "employee",
+          "header": "Employee",
+          "entityRendererRef": "contactName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 603,
+           "header": 604,
+           "entityRendererRef": 605
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 606,
+          "code": "col_employee_nationality",
+          "key": "employee.nationality",
+          "header": "Nationality",
+          "entityRendererRef": "countryCaption",
+          "restrictByVisibleRows": false,
+          "ids": {
+           "key": 607,
+           "header": 608,
+           "entityRendererRef": 609,
+           "restrictByVisibleRows": 610
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 611,
+          "code": "col_jobTitle",
+          "key": "jobTitle",
+          "header": "Job title",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 612,
+           "header": 613
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 614,
+          "code": "col_type",
+          "key": "type",
+          "header": "Type",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 615,
+           "header": 616
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 617,
+          "code": "col_workplace",
+          "key": "workplace",
+          "header": "Workplace",
+          "entityRendererRef": "addressCaption",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 618,
+           "header": 619,
+           "entityRendererRef": 620
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 621,
+          "code": "col_workloadPercent",
+          "key": "workloadPercent",
+          "header": "Workload %",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 622,
+           "header": 623
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 624,
+        "code": "members",
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "dataFormRef": "contactForm",
+        "allowAdd": false,
+        "parentReference": "partOf",
+        "ids": {
+         "editable": 626,
+         "dataFormRef": 631,
+         "allowAdd": 632,
+         "parentReference": 630
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 628,
+         "code": "members_visibility",
+         "expressionRef": "showMembers",
+         "negate": false,
+         "ids": {
+          "expressionRef": 629
+         }
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 633,
+          "code": "col_name",
+          "key": "name",
+          "header": "Name",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 634,
+           "header": 635
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 636,
+          "code": "col_foundedYear",
+          "key": "foundedYear",
+          "header": "Founded",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 637,
+           "header": 638
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 639,
+        "code": "series",
+        "editable": true,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "dataFormRef": "eventSeriesForm",
+        "allowAdd": true,
+        "parentReference": "organiser",
+        "ids": {
+         "editable": 641,
+         "dataFormRef": 646,
+         "parentReference": 645
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 643,
+         "code": "series_visibility",
+         "expressionRef": "showSeries",
+         "negate": false,
+         "ids": {
+          "expressionRef": 644
+         }
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 647,
+          "code": "col_name",
+          "key": "name",
+          "header": "Name",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 648,
+           "header": 649
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 650,
+        "code": "tags",
+        "editable": true,
+        "dataFormRef": "contactTagForm",
+        "allowAdd": true,
+        "parentReference": "contact",
+        "ids": {
+         "editable": 652,
+         "dataFormRef": 654,
+         "parentReference": 653
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 655,
+          "code": "col_tag",
+          "key": "tag",
+          "header": "Tag",
+          "entityRendererRef": "tagName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 656,
+           "header": 657,
+           "entityRendererRef": 658
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 659,
+          "code": "col_note",
+          "key": "note",
+          "header": "Note",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 660,
+           "header": 661
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 662,
+        "code": "registrations",
+        "entityProviderRef": "allRegistrations",
+        "editable": false,
+        "reloadOnChangeOf": [
+         "kind"
+        ],
+        "allowAdd": true,
+        "parentReference": "attendee",
+        "ids": {
+         "entityProviderRef": 664,
+         "editable": 665,
+         "parentReference": 669
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 667,
+         "code": "registrations_visibility",
+         "expressionRef": "isPerson",
+         "negate": false,
+         "ids": {
+          "expressionRef": 668
+         }
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 670,
+          "code": "col_event",
+          "key": "event",
+          "header": "Event",
+          "entityRendererRef": "eventCaption",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 671,
+           "header": 672,
+           "entityRendererRef": 673
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 674,
+          "code": "col_event_series_organiser",
+          "key": "event.series.organiser",
+          "header": "Organiser",
+          "entityRendererRef": "contactName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 675,
+           "header": 676,
+           "entityRendererRef": 677
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 678,
+          "code": "col_paid",
+          "key": "paid",
+          "header": "Paid",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 679,
+           "header": 680
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 681,
+          "code": "col_rating",
+          "key": "rating",
+          "header": "Rating",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 682,
+           "header": 683
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 423,
+      "code": "kind",
+      "type": "RADIO_GROUP",
+      "dataBinding": "kind",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [
+       "PERSON",
+       "ORGANISATION"
+      ],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 428,
+      "code": "firstName",
+      "type": "INPUT_STRING",
+      "dataBinding": "firstName",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isPerson"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 435,
+      "code": "lastName",
+      "type": "INPUT_STRING",
+      "dataBinding": "lastName",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isPerson"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 443,
+      "code": "birthDate",
+      "type": "DATE_PICKER",
+      "dataBinding": "birthDate",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isPerson"
+      },
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "birthDateNotInFuture"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 452,
+      "code": "nationality",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "nationality",
+      "entityProviderRef": "allCountries",
+      "entityRendererRef": "countryCaption",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isPerson"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 461,
+      "code": "organisation",
+      "type": "INPUT_STRING",
+      "dataBinding": "organisationName",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isOrganisation"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 469,
+      "code": "partOf",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "partOf",
+      "entityProviderRef": "organisations",
+      "entityRendererRef": "contactName",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isOrganisation"
+      },
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "partOfNoCycle"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 480,
+      "code": "founded",
+      "type": "YEAR_PICKER",
+      "dataBinding": "foundedYear",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isOrganisation"
+      },
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "foundedYearValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 489,
+      "code": "closed",
+      "type": "YEAR_PICKER",
+      "dataBinding": "closedYear",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isOrganisation"
+      },
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "closedYearValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 498,
+      "code": "website",
+      "type": "INPUT_STRING",
+      "dataBinding": "website",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isOrganisation"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 505,
+      "code": "email",
+      "type": "INPUT_EMAIL",
+      "dataBinding": "email",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "emailValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 511,
+      "code": "newsletter",
+      "type": "TOGGLE",
+      "dataBinding": "newsletter",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 515,
+      "code": "active",
+      "type": "CHECKBOX",
+      "dataBinding": "active",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 519,
+      "code": "note",
+      "type": "TEXTAREA",
+      "dataBinding": "note",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 523,
+      "code": "created",
+      "type": "DATE_TIME_PICKER",
+      "dataBinding": "createdAt",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 527,
+      "code": "addresses",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allAddresses",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "contact",
+      "dataFormRef": "addressForm",
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 533,
+        "code": "col_type",
+        "key": "type",
+        "header": "Type",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 536,
+        "code": "col_street",
+        "key": "street",
+        "header": "Street",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 539,
+        "code": "col_city",
+        "key": "city",
+        "header": "City",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 542,
+        "code": "col_country",
+        "key": "country",
+        "header": "Country",
+        "entityRendererRef": "countryCaption",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 546,
+        "code": "col_fromYear",
+        "key": "fromYear",
+        "header": "From",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 549,
+        "code": "col_toYear",
+        "key": "toYear",
+        "header": "To",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 552,
+      "code": "phones",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "contact",
+      "dataFormRef": "phoneNumberForm",
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 557,
+        "code": "col_type",
+        "key": "type",
+        "header": "Type",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 560,
+        "code": "col_number",
+        "key": "number",
+        "header": "Number",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 563,
+        "code": "col_country_callingCode",
+        "key": "country.callingCode",
+        "header": "Calling code",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 566,
+        "code": "col_preferred",
+        "key": "preferred",
+        "header": "Preferred",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 569,
+      "code": "jobs",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "employee",
+      "dataFormRef": "employmentForm",
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "showJobs"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 577,
+        "code": "col_employer",
+        "key": "employer",
+        "header": "Employer",
+        "entityRendererRef": "contactName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 581,
+        "code": "col_jobTitle",
+        "key": "jobTitle",
+        "header": "Job title",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 584,
+        "code": "col_type",
+        "key": "type",
+        "header": "Type",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 587,
+        "code": "col_fromMonth",
+        "key": "fromMonth",
+        "header": "From",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 590,
+        "code": "col_toMonth",
+        "key": "toMonth",
+        "header": "To",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 593,
+      "code": "staff",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allEmployments",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "employer",
+      "dataFormRef": "employmentForm",
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "showStaff"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 602,
+        "code": "col_employee",
+        "key": "employee",
+        "header": "Employee",
+        "entityRendererRef": "contactName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 606,
+        "code": "col_employee_nationality",
+        "key": "employee.nationality",
+        "header": "Nationality",
+        "entityRendererRef": "countryCaption",
+        "restrictByVisibleRows": false
+       },
+       {
+        "id": 611,
+        "code": "col_jobTitle",
+        "key": "jobTitle",
+        "header": "Job title",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 614,
+        "code": "col_type",
+        "key": "type",
+        "header": "Type",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 617,
+        "code": "col_workplace",
+        "key": "workplace",
+        "header": "Workplace",
+        "entityRendererRef": "addressCaption",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 621,
+        "code": "col_workloadPercent",
+        "key": "workloadPercent",
+        "header": "Workload %",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 624,
+      "code": "members",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "partOf",
+      "dataFormRef": "contactForm",
+      "allowAdd": false,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "showMembers"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 633,
+        "code": "col_name",
+        "key": "name",
+        "header": "Name",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 636,
+        "code": "col_foundedYear",
+        "key": "foundedYear",
+        "header": "Founded",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 639,
+      "code": "series",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "organiser",
+      "dataFormRef": "eventSeriesForm",
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "showSeries"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 647,
+        "code": "col_name",
+        "key": "name",
+        "header": "Name",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 650,
+      "code": "tags",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "contact",
+      "dataFormRef": "contactTagForm",
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 655,
+        "code": "col_tag",
+        "key": "tag",
+        "header": "Tag",
+        "entityRendererRef": "tagName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 659,
+        "code": "col_note",
+        "key": "note",
+        "header": "Note",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 662,
+      "code": "registrations",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allRegistrations",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "attendee",
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "kind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isPerson"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 670,
+        "code": "col_event",
+        "key": "event",
+        "header": "Event",
+        "entityRendererRef": "eventCaption",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 674,
+        "code": "col_event_series_organiser",
+        "key": "event.series.organiser",
+        "header": "Organiser",
+        "entityRendererRef": "contactName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 678,
+        "code": "col_paid",
+        "key": "paid",
+        "header": "Paid",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 681,
+        "code": "col_rating",
+        "key": "rating",
+        "header": "Rating",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 684,
+    "code": "addressForm",
+    "entity": "ADDRESS",
+    "label": "Address",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 684,
+     "code": "addressForm",
+     "entity": "ADDRESS",
+     "label": "Address",
+     "ids": {
+      "entity": 685,
+      "label": 686
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1850,
+      "code": "addressForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 687,
+        "code": "contact",
+        "editor": "ENTITY_SELECT",
+        "binding": "contact",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "allContacts",
+        "entityRendererRef": "contactName",
+        "ids": {
+         "editor": 688,
+         "binding": 689,
+         "mandatory": 692,
+         "editable": 693,
+         "entityProviderRef": 690,
+         "entityRendererRef": 691
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 694,
+        "code": "type",
+        "editor": "SELECT",
+        "binding": "type",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 695,
+         "binding": 696,
+         "mandatory": 697,
+         "editable": 698
+        },
+        "options": [
+         "HOME",
+         "WORK",
+         "POSTAL",
+         "OTHER"
+        ]
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 699,
+        "code": "street",
+        "editor": "INPUT_STRING",
+        "binding": "street",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 700,
+         "binding": 701,
+         "editable": 702
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 703,
+        "code": "postalCode",
+        "editor": "INPUT_STRING",
+        "binding": "postalCode",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 704,
+         "binding": 705,
+         "editable": 706
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 707,
+        "code": "city",
+        "editor": "INPUT_STRING",
+        "binding": "city",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 708,
+         "binding": 709,
+         "mandatory": 710,
+         "editable": 711
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 712,
+        "code": "country",
+        "editor": "ENTITY_SELECT",
+        "binding": "country",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "allCountries",
+        "entityRendererRef": "countryCaption",
+        "ids": {
+         "editor": 713,
+         "binding": 714,
+         "mandatory": 717,
+         "editable": 718,
+         "entityProviderRef": 715,
+         "entityRendererRef": 716
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 719,
+        "code": "from",
+        "editor": "YEAR_PICKER",
+        "binding": "fromYear",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "contact"
+        ],
+        "ids": {
+         "editor": 720,
+         "binding": 721,
+         "editable": 722
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 724,
+         "code": "from_validity",
+         "expressionRef": "addressFromYearValid",
+         "ids": {
+          "expressionRef": 725
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 726,
+        "code": "to",
+        "editor": "YEAR_PICKER",
+        "binding": "toYear",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 727,
+         "binding": 728,
+         "editable": 729
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 730,
+         "code": "to_validity",
+         "expressionRef": "addressToYearValid",
+         "ids": {
+          "expressionRef": 731
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 732,
+        "code": "primary",
+        "editor": "CHECKBOX",
+        "binding": "primaryAddress",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 733,
+         "binding": 734,
+         "editable": 735
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 736,
+        "code": "latitude",
+        "editor": "INPUT_NUMBER",
+        "binding": "latitude",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 737,
+         "binding": 738,
+         "editable": 739
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 740,
+         "code": "latitude_validity",
+         "expressionRef": "latitudeValid",
+         "ids": {
+          "expressionRef": 741
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 742,
+        "code": "longitude",
+        "editor": "INPUT_NUMBER",
+        "binding": "longitude",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 743,
+         "binding": 744,
+         "editable": 745
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 746,
+         "code": "longitude_validity",
+         "expressionRef": "longitudeValid",
+         "ids": {
+          "expressionRef": 747
+         }
+        }
+       },
+       {
+        "kind": "Table",
+        "id": 748,
+        "code": "employees",
+        "entityProviderRef": "allEmployments",
+        "editable": false,
+        "allowAdd": true,
+        "parentReference": "workplace",
+        "ids": {
+         "entityProviderRef": 750,
+         "editable": 751,
+         "parentReference": 752
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 753,
+          "code": "col_employee",
+          "key": "employee",
+          "header": "Employee",
+          "entityRendererRef": "contactName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 754,
+           "header": 755,
+           "entityRendererRef": 756
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 757,
+          "code": "col_jobTitle",
+          "key": "jobTitle",
+          "header": "Job title",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 758,
+           "header": 759
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 687,
+      "code": "contact",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "contact",
+      "entityProviderRef": "allContacts",
+      "entityRendererRef": "contactName",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 694,
+      "code": "type",
+      "type": "SELECT",
+      "dataBinding": "type",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [
+       "HOME",
+       "WORK",
+       "POSTAL",
+       "OTHER"
+      ],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 699,
+      "code": "street",
+      "type": "INPUT_STRING",
+      "dataBinding": "street",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 703,
+      "code": "postalCode",
+      "type": "INPUT_STRING",
+      "dataBinding": "postalCode",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 707,
+      "code": "city",
+      "type": "INPUT_STRING",
+      "dataBinding": "city",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 712,
+      "code": "country",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "country",
+      "entityProviderRef": "allCountries",
+      "entityRendererRef": "countryCaption",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 719,
+      "code": "from",
+      "type": "YEAR_PICKER",
+      "dataBinding": "fromYear",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "contact"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "addressFromYearValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 726,
+      "code": "to",
+      "type": "YEAR_PICKER",
+      "dataBinding": "toYear",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "addressToYearValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 732,
+      "code": "primary",
+      "type": "CHECKBOX",
+      "dataBinding": "primaryAddress",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 736,
+      "code": "latitude",
+      "type": "INPUT_NUMBER",
+      "dataBinding": "latitude",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "latitudeValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 742,
+      "code": "longitude",
+      "type": "INPUT_NUMBER",
+      "dataBinding": "longitude",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "longitudeValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 748,
+      "code": "employees",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allEmployments",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "workplace",
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 753,
+        "code": "col_employee",
+        "key": "employee",
+        "header": "Employee",
+        "entityRendererRef": "contactName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 757,
+        "code": "col_jobTitle",
+        "key": "jobTitle",
+        "header": "Job title",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 760,
+    "code": "phoneNumberForm",
+    "entity": "PHONE_NUMBER",
+    "label": "Phone number",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 760,
+     "code": "phoneNumberForm",
+     "entity": "PHONE_NUMBER",
+     "label": "Phone number",
+     "ids": {
+      "entity": 761,
+      "label": 762
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1851,
+      "code": "phoneNumberForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 763,
+        "code": "contact",
+        "editor": "ENTITY_SELECT",
+        "binding": "contact",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "allContacts",
+        "entityRendererRef": "contactName",
+        "ids": {
+         "editor": 764,
+         "binding": 765,
+         "mandatory": 768,
+         "editable": 769,
+         "entityProviderRef": 766,
+         "entityRendererRef": 767
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 770,
+        "code": "type",
+        "editor": "RADIO_GROUP",
+        "binding": "type",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 771,
+         "binding": 772,
+         "mandatory": 773,
+         "editable": 774
+        },
+        "options": [
+         "MOBILE",
+         "LANDLINE",
+         "FAX"
+        ]
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 775,
+        "code": "country",
+        "editor": "ENTITY_SELECT",
+        "binding": "country",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "allCountries",
+        "entityRendererRef": "countryCaption",
+        "ids": {
+         "editor": 776,
+         "binding": 777,
+         "editable": 780,
+         "entityProviderRef": 778,
+         "entityRendererRef": 779
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 781,
+        "code": "callingCode",
+        "editor": "INPUT_STRING",
+        "binding": "country.callingCode",
+        "mandatory": false,
+        "editable": false,
+        "reloadOnChangeOf": [
+         "country"
+        ],
+        "ids": {
+         "editor": 782,
+         "binding": 783,
+         "editable": 784
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 786,
+        "code": "number",
+        "editor": "INPUT_STRING",
+        "binding": "number",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 787,
+         "binding": 788,
+         "mandatory": 789,
+         "editable": 790
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 791,
+         "code": "number_validity",
+         "expressionRef": "phoneNumberValid",
+         "ids": {
+          "expressionRef": 792
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 793,
+        "code": "preferred",
+        "editor": "CHECKBOX",
+        "binding": "preferred",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 794,
+         "binding": 795,
+         "editable": 796
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 763,
+      "code": "contact",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "contact",
+      "entityProviderRef": "allContacts",
+      "entityRendererRef": "contactName",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 770,
+      "code": "type",
+      "type": "RADIO_GROUP",
+      "dataBinding": "type",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [
+       "MOBILE",
+       "LANDLINE",
+       "FAX"
+      ],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 775,
+      "code": "country",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "country",
+      "entityProviderRef": "allCountries",
+      "entityRendererRef": "countryCaption",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 781,
+      "code": "callingCode",
+      "type": "INPUT_STRING",
+      "dataBinding": "country.callingCode",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "country"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 786,
+      "code": "number",
+      "type": "INPUT_STRING",
+      "dataBinding": "number",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "phoneNumberValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 793,
+      "code": "preferred",
+      "type": "CHECKBOX",
+      "dataBinding": "preferred",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 797,
+    "code": "countryForm",
+    "entity": "COUNTRY",
+    "label": "Country",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 797,
+     "code": "countryForm",
+     "entity": "COUNTRY",
+     "label": "Country",
+     "ids": {
+      "entity": 798,
+      "label": 799
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1852,
+      "code": "countryForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 800,
+        "code": "code",
+        "editor": "INPUT_STRING",
+        "binding": "code",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 801,
+         "binding": 802,
+         "mandatory": 803,
+         "editable": 804
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 805,
+         "code": "code_validity",
+         "expressionRef": "countryCodeValid",
+         "ids": {
+          "expressionRef": 806
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 807,
+        "code": "name",
+        "editor": "INPUT_STRING",
+        "binding": "name",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 808,
+         "binding": 809,
+         "mandatory": 810,
+         "editable": 811
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 812,
+        "code": "callingCode",
+        "editor": "INPUT_STRING",
+        "binding": "callingCode",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 813,
+         "binding": 814,
+         "editable": 815
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 816,
+        "code": "euMember",
+        "editor": "CHECKBOX",
+        "binding": "euMember",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 817,
+         "binding": 818,
+         "editable": 819
+        }
+       },
+       {
+        "kind": "Table",
+        "id": 820,
+        "code": "addresses",
+        "entityProviderRef": "allAddresses",
+        "editable": false,
+        "allowAdd": true,
+        "parentReference": "country",
+        "ids": {
+         "entityProviderRef": 822,
+         "editable": 823,
+         "parentReference": 824
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 825,
+          "code": "col_contact",
+          "key": "contact",
+          "header": "Contact",
+          "entityRendererRef": "contactName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 826,
+           "header": 827,
+           "entityRendererRef": 828
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 829,
+          "code": "col_city",
+          "key": "city",
+          "header": "City",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 830,
+           "header": 831
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 832,
+        "code": "citizens",
+        "entityProviderRef": "allContacts",
+        "editable": false,
+        "allowAdd": true,
+        "parentReference": "nationality",
+        "ids": {
+         "entityProviderRef": 834,
+         "editable": 835,
+         "parentReference": 836
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 837,
+          "code": "col_name",
+          "key": "name",
+          "header": "Name",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 838,
+           "header": 839
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 800,
+      "code": "code",
+      "type": "INPUT_STRING",
+      "dataBinding": "code",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "countryCodeValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 807,
+      "code": "name",
+      "type": "INPUT_STRING",
+      "dataBinding": "name",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 812,
+      "code": "callingCode",
+      "type": "INPUT_STRING",
+      "dataBinding": "callingCode",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 816,
+      "code": "euMember",
+      "type": "CHECKBOX",
+      "dataBinding": "euMember",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 820,
+      "code": "addresses",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allAddresses",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "country",
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 825,
+        "code": "col_contact",
+        "key": "contact",
+        "header": "Contact",
+        "entityRendererRef": "contactName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 829,
+        "code": "col_city",
+        "key": "city",
+        "header": "City",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 832,
+      "code": "citizens",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allContacts",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "nationality",
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 837,
+        "code": "col_name",
+        "key": "name",
+        "header": "Name",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 840,
+    "code": "tagForm",
+    "entity": "TAG",
+    "label": "Tag",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 840,
+     "code": "tagForm",
+     "entity": "TAG",
+     "label": "Tag",
+     "ids": {
+      "entity": 841,
+      "label": 842
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1853,
+      "code": "tagForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 843,
+        "code": "name",
+        "editor": "INPUT_STRING",
+        "binding": "name",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 844,
+         "binding": 845,
+         "mandatory": 846,
+         "editable": 847
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 848,
+        "code": "description",
+        "editor": "TEXTAREA",
+        "binding": "description",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 849,
+         "binding": 850,
+         "editable": 851
+        }
+       },
+       {
+        "kind": "Table",
+        "id": 852,
+        "code": "contacts",
+        "editable": true,
+        "dataFormRef": "contactTagForm",
+        "allowAdd": false,
+        "parentReference": "tag",
+        "ids": {
+         "editable": 854,
+         "dataFormRef": 856,
+         "allowAdd": 857,
+         "parentReference": 855
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 858,
+          "code": "col_contact",
+          "key": "contact",
+          "header": "Contact",
+          "entityRendererRef": "contactName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 859,
+           "header": 860,
+           "entityRendererRef": 861
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 862,
+          "code": "col_note",
+          "key": "note",
+          "header": "Note",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 863,
+           "header": 864
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 843,
+      "code": "name",
+      "type": "INPUT_STRING",
+      "dataBinding": "name",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 848,
+      "code": "description",
+      "type": "TEXTAREA",
+      "dataBinding": "description",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 852,
+      "code": "contacts",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "tag",
+      "dataFormRef": "contactTagForm",
+      "allowAdd": false,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 858,
+        "code": "col_contact",
+        "key": "contact",
+        "header": "Contact",
+        "entityRendererRef": "contactName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 862,
+        "code": "col_note",
+        "key": "note",
+        "header": "Note",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 865,
+    "code": "contactTagForm",
+    "entity": "CONTACT_2_TAG",
+    "label": "Tag on contact",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 865,
+     "code": "contactTagForm",
+     "entity": "CONTACT_2_TAG",
+     "label": "Tag on contact",
+     "ids": {
+      "entity": 866,
+      "label": 867
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1854,
+      "code": "contactTagForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 868,
+        "code": "contact",
+        "editor": "ENTITY_SELECT",
+        "binding": "contact",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "allContacts",
+        "entityRendererRef": "contactName",
+        "ids": {
+         "editor": 869,
+         "binding": 870,
+         "mandatory": 873,
+         "editable": 874,
+         "entityProviderRef": 871,
+         "entityRendererRef": 872
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 875,
+        "code": "tag",
+        "editor": "ENTITY_SELECT",
+        "binding": "tag",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "allTags",
+        "entityRendererRef": "tagName",
+        "ids": {
+         "editor": 876,
+         "binding": 877,
+         "mandatory": 880,
+         "editable": 881,
+         "entityProviderRef": 878,
+         "entityRendererRef": 879
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 882,
+        "code": "note",
+        "editor": "INPUT_STRING",
+        "binding": "note",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 883,
+         "binding": 884,
+         "editable": 885
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 868,
+      "code": "contact",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "contact",
+      "entityProviderRef": "allContacts",
+      "entityRendererRef": "contactName",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 875,
+      "code": "tag",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "tag",
+      "entityProviderRef": "allTags",
+      "entityRendererRef": "tagName",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 882,
+      "code": "note",
+      "type": "INPUT_STRING",
+      "dataBinding": "note",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 886,
+    "code": "employmentForm",
+    "entity": "EMPLOYMENT",
+    "label": "Employment",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 886,
+     "code": "employmentForm",
+     "entity": "EMPLOYMENT",
+     "label": "Employment",
+     "ids": {
+      "entity": 887,
+      "label": 888
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1855,
+      "code": "employmentForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 889,
+        "code": "employee",
+        "editor": "ENTITY_SELECT",
+        "binding": "employee",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "persons",
+        "entityRendererRef": "contactName",
+        "ids": {
+         "editor": 890,
+         "binding": 891,
+         "mandatory": 894,
+         "editable": 895,
+         "entityProviderRef": 892,
+         "entityRendererRef": 893
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 896,
+        "code": "employer",
+        "editor": "ENTITY_SELECT",
+        "binding": "employer",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "organisations",
+        "entityRendererRef": "contactName",
+        "ids": {
+         "editor": 897,
+         "binding": 898,
+         "mandatory": 901,
+         "editable": 902,
+         "entityProviderRef": 899,
+         "entityRendererRef": 900
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 903,
+        "code": "employerWebsite",
+        "editor": "INPUT_STRING",
+        "binding": "employer.website",
+        "mandatory": false,
+        "editable": false,
+        "reloadOnChangeOf": [
+         "employer"
+        ],
+        "ids": {
+         "editor": 904,
+         "binding": 905,
+         "editable": 906
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 908,
+        "code": "workplace",
+        "editor": "ENTITY_SELECT",
+        "binding": "workplace",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "addressesOfEmployer",
+        "entityRendererRef": "addressCaption",
+        "reloadOnChangeOf": [
+         "employer"
+        ],
+        "ids": {
+         "editor": 909,
+         "binding": 910,
+         "editable": 913,
+         "entityProviderRef": 911,
+         "entityRendererRef": 912
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 915,
+         "code": "workplace_visibility",
+         "expressionRef": "employerSelected",
+         "negate": false,
+         "ids": {
+          "expressionRef": 916
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 917,
+        "code": "jobTitle",
+        "editor": "INPUT_STRING",
+        "binding": "jobTitle",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 918,
+         "binding": 919,
+         "mandatory": 920,
+         "editable": 921
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 922,
+        "code": "type",
+        "editor": "SELECT",
+        "binding": "type",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 923,
+         "binding": 924,
+         "mandatory": 925,
+         "editable": 926
+        },
+        "options": [
+         "EMPLOYEE",
+         "FREELANCER",
+         "INTERN",
+         "VOLUNTEER"
+        ]
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 927,
+        "code": "from",
+        "editor": "DATE_PICKER__YEAR_MONTH",
+        "binding": "fromMonth",
+        "mandatory": true,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "employer"
+        ],
+        "ids": {
+         "editor": 928,
+         "binding": 929,
+         "mandatory": 930,
+         "editable": 931
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 933,
+         "code": "from_validity",
+         "expressionRef": "employmentFromValid",
+         "ids": {
+          "expressionRef": 934
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 935,
+        "code": "to",
+        "editor": "DATE_PICKER__YEAR_MONTH",
+        "binding": "toMonth",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 936,
+         "binding": 937,
+         "editable": 938
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 939,
+         "code": "to_validity",
+         "expressionRef": "employmentToValid",
+         "ids": {
+          "expressionRef": 940
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 941,
+        "code": "workload",
+        "editor": "SLIDER",
+        "binding": "workloadPercent",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 942,
+         "binding": 943,
+         "editable": 944
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 889,
+      "code": "employee",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "employee",
+      "entityProviderRef": "persons",
+      "entityRendererRef": "contactName",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 896,
+      "code": "employer",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "employer",
+      "entityProviderRef": "organisations",
+      "entityRendererRef": "contactName",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 903,
+      "code": "employerWebsite",
+      "type": "INPUT_STRING",
+      "dataBinding": "employer.website",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "employer"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 908,
+      "code": "workplace",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "workplace",
+      "entityProviderRef": "addressesOfEmployer",
+      "entityRendererRef": "addressCaption",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "employer"
+      ],
+      "visibilityRule": {
+       "expressionRef": "employerSelected"
+      },
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 917,
+      "code": "jobTitle",
+      "type": "INPUT_STRING",
+      "dataBinding": "jobTitle",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 922,
+      "code": "type",
+      "type": "SELECT",
+      "dataBinding": "type",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [
+       "EMPLOYEE",
+       "FREELANCER",
+       "INTERN",
+       "VOLUNTEER"
+      ],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 927,
+      "code": "from",
+      "type": "DATE_PICKER__YEAR_MONTH",
+      "dataBinding": "fromMonth",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "employer"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "employmentFromValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 935,
+      "code": "to",
+      "type": "DATE_PICKER__YEAR_MONTH",
+      "dataBinding": "toMonth",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "employmentToValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 941,
+      "code": "workload",
+      "type": "SLIDER",
+      "dataBinding": "workloadPercent",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 945,
+    "code": "eventSeriesForm",
+    "entity": "EVENT_SERIES",
+    "label": "Event series",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 945,
+     "code": "eventSeriesForm",
+     "entity": "EVENT_SERIES",
+     "label": "Event series",
+     "ids": {
+      "entity": 946,
+      "label": 947
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1856,
+      "code": "eventSeriesForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 948,
+        "code": "organiser",
+        "editor": "ENTITY_SELECT",
+        "binding": "organiser",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "organisations",
+        "entityRendererRef": "contactName",
+        "ids": {
+         "editor": 949,
+         "binding": 950,
+         "mandatory": 953,
+         "editable": 954,
+         "entityProviderRef": 951,
+         "entityRendererRef": 952
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 955,
+        "code": "name",
+        "editor": "INPUT_STRING",
+        "binding": "name",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 956,
+         "binding": 957,
+         "mandatory": 958,
+         "editable": 959
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 960,
+        "code": "description",
+        "editor": "TEXTAREA",
+        "binding": "description",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 961,
+         "binding": 962,
+         "editable": 963
+        }
+       },
+       {
+        "kind": "Table",
+        "id": 964,
+        "code": "events",
+        "editable": true,
+        "dataFormRef": "eventForm",
+        "allowAdd": true,
+        "parentReference": "series",
+        "ids": {
+         "editable": 966,
+         "dataFormRef": 968,
+         "parentReference": 967
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 969,
+          "code": "col_year",
+          "key": "year",
+          "header": "Year",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 970,
+           "header": 971
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 972,
+          "code": "col_eventDate",
+          "key": "eventDate",
+          "header": "Date",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 973,
+           "header": 974
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 975,
+          "code": "col_venue",
+          "key": "venue",
+          "header": "Venue",
+          "entityRendererRef": "addressCaption",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 976,
+           "header": 977,
+           "entityRendererRef": 978
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 979,
+          "code": "col_priceKind",
+          "key": "priceKind",
+          "header": "Price kind",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 980,
+           "header": 981
+          }
+         }
+        ]
+       },
+       {
+        "kind": "Table",
+        "id": 982,
+        "code": "registrations",
+        "entityProviderRef": "allRegistrations",
+        "editable": false,
+        "allowAdd": true,
+        "parentReference": "event.series",
+        "ids": {
+         "entityProviderRef": 984,
+         "editable": 985,
+         "parentReference": 986
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 987,
+          "code": "col_event",
+          "key": "event",
+          "header": "Event",
+          "entityRendererRef": "eventCaption",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 988,
+           "header": 989,
+           "entityRendererRef": 990
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 991,
+          "code": "col_attendee",
+          "key": "attendee",
+          "header": "Attendee",
+          "entityRendererRef": "contactName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 992,
+           "header": 993,
+           "entityRendererRef": 994
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 995,
+          "code": "col_paid",
+          "key": "paid",
+          "header": "Paid",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 996,
+           "header": 997
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 998,
+          "code": "col_rating",
+          "key": "rating",
+          "header": "Rating",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 999,
+           "header": 1000
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 948,
+      "code": "organiser",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "organiser",
+      "entityProviderRef": "organisations",
+      "entityRendererRef": "contactName",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 955,
+      "code": "name",
+      "type": "INPUT_STRING",
+      "dataBinding": "name",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 960,
+      "code": "description",
+      "type": "TEXTAREA",
+      "dataBinding": "description",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 964,
+      "code": "events",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "series",
+      "dataFormRef": "eventForm",
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 969,
+        "code": "col_year",
+        "key": "year",
+        "header": "Year",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 972,
+        "code": "col_eventDate",
+        "key": "eventDate",
+        "header": "Date",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 975,
+        "code": "col_venue",
+        "key": "venue",
+        "header": "Venue",
+        "entityRendererRef": "addressCaption",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 979,
+        "code": "col_priceKind",
+        "key": "priceKind",
+        "header": "Price kind",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     },
+     {
+      "id": 982,
+      "code": "registrations",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allRegistrations",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "event.series",
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 987,
+        "code": "col_event",
+        "key": "event",
+        "header": "Event",
+        "entityRendererRef": "eventCaption",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 991,
+        "code": "col_attendee",
+        "key": "attendee",
+        "header": "Attendee",
+        "entityRendererRef": "contactName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 995,
+        "code": "col_paid",
+        "key": "paid",
+        "header": "Paid",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 998,
+        "code": "col_rating",
+        "key": "rating",
+        "header": "Rating",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 1001,
+    "code": "eventForm",
+    "entity": "EVENT",
+    "label": "Event",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 1001,
+     "code": "eventForm",
+     "entity": "EVENT",
+     "label": "Event",
+     "ids": {
+      "entity": 1002,
+      "label": 1003
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1857,
+      "code": "eventForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 1004,
+        "code": "series",
+        "editor": "ENTITY_SELECT",
+        "binding": "series",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "allSeries",
+        "entityRendererRef": "seriesCaption",
+        "ids": {
+         "editor": 1005,
+         "binding": 1006,
+         "mandatory": 1009,
+         "editable": 1010,
+         "entityProviderRef": 1007,
+         "entityRendererRef": 1008
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1011,
+        "code": "year",
+        "editor": "YEAR_PICKER",
+        "binding": "year",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 1012,
+         "binding": 1013,
+         "mandatory": 1014,
+         "editable": 1015
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 1016,
+         "code": "year_validity",
+         "expressionRef": "eventYearValid",
+         "ids": {
+          "expressionRef": 1017
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1018,
+        "code": "date",
+        "editor": "DATE_PICKER",
+        "binding": "eventDate",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "year"
+        ],
+        "ids": {
+         "editor": 1019,
+         "binding": 1020,
+         "editable": 1021
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 1023,
+         "code": "date_validity",
+         "expressionRef": "eventDateInYear",
+         "ids": {
+          "expressionRef": 1024
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1025,
+        "code": "start",
+        "editor": "TIME_PICKER",
+        "binding": "startTime",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 1026,
+         "binding": 1027,
+         "editable": 1028
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1029,
+        "code": "end",
+        "editor": "TIME_PICKER",
+        "binding": "endTime",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 1030,
+         "binding": 1031,
+         "editable": 1032
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 1033,
+         "code": "end_validity",
+         "expressionRef": "endTimeAfterStart",
+         "ids": {
+          "expressionRef": 1034
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1035,
+        "code": "venue",
+        "editor": "ENTITY_SELECT",
+        "binding": "venue",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "venuesOfOrganiser",
+        "entityRendererRef": "addressCaption",
+        "reloadOnChangeOf": [
+         "series"
+        ],
+        "ids": {
+         "editor": 1036,
+         "binding": 1037,
+         "editable": 1040,
+         "entityProviderRef": 1038,
+         "entityRendererRef": 1039
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1042,
+        "code": "capacity",
+        "editor": "INPUT_NUMBER",
+        "binding": "capacity",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 1043,
+         "binding": 1044,
+         "editable": 1045
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 1046,
+         "code": "capacity_validity",
+         "expressionRef": "capacityValid",
+         "ids": {
+          "expressionRef": 1047
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1048,
+        "code": "priceKind",
+        "editor": "RADIO_GROUP",
+        "binding": "priceKind",
+        "mandatory": true,
+        "editable": true,
+        "ids": {
+         "editor": 1049,
+         "binding": 1050,
+         "mandatory": 1051,
+         "editable": 1052
+        },
+        "options": [
+         "FREE",
+         "FIXED",
+         "RANGE"
+        ]
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1053,
+        "code": "price",
+        "editor": "INPUT_NUMBER",
+        "binding": "price",
+        "mandatory": true,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "priceKind"
+        ],
+        "ids": {
+         "editor": 1054,
+         "binding": 1055,
+         "mandatory": 1056,
+         "editable": 1057
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 1059,
+         "code": "price_visibility",
+         "expressionRef": "hasPrice",
+         "negate": false,
+         "ids": {
+          "expressionRef": 1060
+         }
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 1061,
+         "code": "price_validity",
+         "expressionRef": "priceValid",
+         "ids": {
+          "expressionRef": 1062
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1063,
+        "code": "maxPrice",
+        "editor": "INPUT_NUMBER",
+        "binding": "maxPrice",
+        "mandatory": true,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "priceKind"
+        ],
+        "ids": {
+         "editor": 1064,
+         "binding": 1065,
+         "mandatory": 1066,
+         "editable": 1067
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 1069,
+         "code": "maxPrice_visibility",
+         "expressionRef": "isPriceRange",
+         "negate": false,
+         "ids": {
+          "expressionRef": 1070
+         }
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 1071,
+         "code": "maxPrice_validity",
+         "expressionRef": "maxPriceNotBelowPrice",
+         "ids": {
+          "expressionRef": 1072
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1073,
+        "code": "description",
+        "editor": "TEXTAREA",
+        "binding": "description",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 1074,
+         "binding": 1075,
+         "editable": 1076
+        }
+       },
+       {
+        "kind": "Table",
+        "id": 1077,
+        "code": "registrations",
+        "entityProviderRef": "allRegistrations",
+        "editable": true,
+        "dataFormRef": "registrationForm",
+        "allowAdd": true,
+        "parentReference": "event",
+        "ids": {
+         "entityProviderRef": 1079,
+         "editable": 1080,
+         "dataFormRef": 1082,
+         "parentReference": 1081
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 1083,
+          "code": "col_attendee",
+          "key": "attendee",
+          "header": "Attendee",
+          "entityRendererRef": "contactName",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 1084,
+           "header": 1085,
+           "entityRendererRef": 1086
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 1087,
+          "code": "col_registeredAt",
+          "key": "registeredAt",
+          "header": "Registered",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 1088,
+           "header": 1089
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 1090,
+          "code": "col_paid",
+          "key": "paid",
+          "header": "Paid",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 1091,
+           "header": 1092
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 1093,
+          "code": "col_rating",
+          "key": "rating",
+          "header": "Rating",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 1094,
+           "header": 1095
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 1004,
+      "code": "series",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "series",
+      "entityProviderRef": "allSeries",
+      "entityRendererRef": "seriesCaption",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1011,
+      "code": "year",
+      "type": "YEAR_PICKER",
+      "dataBinding": "year",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "eventYearValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1018,
+      "code": "date",
+      "type": "DATE_PICKER",
+      "dataBinding": "eventDate",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "year"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "eventDateInYear"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1025,
+      "code": "start",
+      "type": "TIME_PICKER",
+      "dataBinding": "startTime",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1029,
+      "code": "end",
+      "type": "TIME_PICKER",
+      "dataBinding": "endTime",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "endTimeAfterStart"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1035,
+      "code": "venue",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "venue",
+      "entityProviderRef": "venuesOfOrganiser",
+      "entityRendererRef": "addressCaption",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "series"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1042,
+      "code": "capacity",
+      "type": "INPUT_NUMBER",
+      "dataBinding": "capacity",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "capacityValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1048,
+      "code": "priceKind",
+      "type": "RADIO_GROUP",
+      "dataBinding": "priceKind",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [
+       "FREE",
+       "FIXED",
+       "RANGE"
+      ],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1053,
+      "code": "price",
+      "type": "INPUT_NUMBER",
+      "dataBinding": "price",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "priceKind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "hasPrice"
+      },
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "priceValid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1063,
+      "code": "maxPrice",
+      "type": "INPUT_NUMBER",
+      "dataBinding": "maxPrice",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "priceKind"
+      ],
+      "visibilityRule": {
+       "expressionRef": "isPriceRange"
+      },
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "maxPriceNotBelowPrice"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1073,
+      "code": "description",
+      "type": "TEXTAREA",
+      "dataBinding": "description",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1077,
+      "code": "registrations",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allRegistrations",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "event",
+      "dataFormRef": "registrationForm",
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 1083,
+        "code": "col_attendee",
+        "key": "attendee",
+        "header": "Attendee",
+        "entityRendererRef": "contactName",
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 1087,
+        "code": "col_registeredAt",
+        "key": "registeredAt",
+        "header": "Registered",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 1090,
+        "code": "col_paid",
+        "key": "paid",
+        "header": "Paid",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       },
+       {
+        "id": 1093,
+        "code": "col_rating",
+        "key": "rating",
+        "header": "Rating",
+        "entityRendererRef": null,
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 1096,
+    "code": "registrationForm",
+    "entity": "REGISTRATION",
+    "label": "Registration",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 1096,
+     "code": "registrationForm",
+     "entity": "REGISTRATION",
+     "label": "Registration",
+     "ids": {
+      "entity": 1097,
+      "label": 1098
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1858,
+      "code": "registrationForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 1099,
+        "code": "event",
+        "editor": "ENTITY_SELECT",
+        "binding": "event",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "allEvents",
+        "entityRendererRef": "eventCaption",
+        "ids": {
+         "editor": 1100,
+         "binding": 1101,
+         "mandatory": 1104,
+         "editable": 1105,
+         "entityProviderRef": 1102,
+         "entityRendererRef": 1103
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1106,
+        "code": "date",
+        "editor": "DATE_PICKER",
+        "binding": "event.eventDate",
+        "mandatory": false,
+        "editable": false,
+        "reloadOnChangeOf": [
+         "event"
+        ],
+        "ids": {
+         "editor": 1107,
+         "binding": 1108,
+         "editable": 1109
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1111,
+        "code": "attendee",
+        "editor": "ENTITY_SELECT",
+        "binding": "attendee",
+        "mandatory": true,
+        "editable": true,
+        "entityProviderRef": "persons",
+        "entityRendererRef": "contactName",
+        "ids": {
+         "editor": 1112,
+         "binding": 1113,
+         "mandatory": 1116,
+         "editable": 1117,
+         "entityProviderRef": 1114,
+         "entityRendererRef": 1115
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1118,
+        "code": "registered",
+        "editor": "DATE_TIME_PICKER",
+        "binding": "registeredAt",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 1119,
+         "binding": 1120,
+         "editable": 1121
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1122,
+        "code": "paid",
+        "editor": "CHECKBOX",
+        "binding": "paid",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 1123,
+         "binding": 1124,
+         "editable": 1125
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1126,
+        "code": "rating",
+        "editor": "RATING",
+        "binding": "rating",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "event"
+        ],
+        "ids": {
+         "editor": 1127,
+         "binding": 1128,
+         "editable": 1129
+        },
+        "editabilityRule": {
+         "kind": "EditabilityRule",
+         "id": 1131,
+         "code": "rating_editability",
+         "expressionRef": "eventIsOver",
+         "ids": {
+          "expressionRef": 1132
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1133,
+        "code": "comment",
+        "editor": "TEXTAREA",
+        "binding": "comment",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 1134,
+         "binding": 1135,
+         "editable": 1136
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 1099,
+      "code": "event",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "event",
+      "entityProviderRef": "allEvents",
+      "entityRendererRef": "eventCaption",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1106,
+      "code": "date",
+      "type": "DATE_PICKER",
+      "dataBinding": "event.eventDate",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "event"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1111,
+      "code": "attendee",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "attendee",
+      "entityProviderRef": "persons",
+      "entityRendererRef": "contactName",
+      "mandatory": true,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1118,
+      "code": "registered",
+      "type": "DATE_TIME_PICKER",
+      "dataBinding": "registeredAt",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1122,
+      "code": "paid",
+      "type": "CHECKBOX",
+      "dataBinding": "paid",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1126,
+      "code": "rating",
+      "type": "RATING",
+      "dataBinding": "rating",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "event"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": {
+       "expressionRef": "eventIsOver"
+      },
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1133,
+      "code": "comment",
+      "type": "TEXTAREA",
+      "dataBinding": "comment",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 1641,
+    "code": "contactOverviewForm",
+    "entity": "CONTACT",
+    "label": "Contact overview",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 1641,
+     "code": "contactOverviewForm",
+     "entity": "CONTACT",
+     "label": "Contact overview",
+     "ids": {
+      "entity": 1642,
+      "label": 1643
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1859,
+      "code": "contactOverviewForm_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 1644,
+        "code": "note",
+        "editor": "ALERT",
+        "binding": "note",
+        "mandatory": false,
+        "editable": false,
+        "tone": "WARNING",
+        "ids": {
+         "editor": 1645,
+         "binding": 1646,
+         "editable": 1647,
+         "tone": 1648
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1649,
+        "code": "kind",
+        "editor": "BADGE",
+        "binding": "kind",
+        "mandatory": false,
+        "editable": false,
+        "tone": "PRIMARY",
+        "ids": {
+         "editor": 1650,
+         "binding": 1651,
+         "editable": 1652,
+         "tone": 1653
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1654,
+        "code": "active",
+        "editor": "STATUS_DOT",
+        "binding": "active",
+        "mandatory": false,
+        "editable": false,
+        "tone": "SUCCESS",
+        "ids": {
+         "editor": 1655,
+         "binding": 1656,
+         "editable": 1657,
+         "tone": 1658
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1659,
+        "code": "nationality",
+        "editor": "CHIP",
+        "binding": "nationality.name",
+        "mandatory": false,
+        "editable": false,
+        "ids": {
+         "editor": 1660,
+         "binding": 1661,
+         "editable": 1662
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1663,
+        "code": "name",
+        "editor": "CARD",
+        "binding": "name",
+        "mandatory": false,
+        "editable": false,
+        "ids": {
+         "editor": 1664,
+         "binding": 1665,
+         "editable": 1666
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 1667,
+        "code": "website",
+        "editor": "INPUT_STRING",
+        "binding": "website",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 1668,
+         "binding": 1669,
+         "editable": 1670
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 1644,
+      "code": "note",
+      "type": "ALERT",
+      "dataBinding": "note",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": "WARNING",
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1649,
+      "code": "kind",
+      "type": "BADGE",
+      "dataBinding": "kind",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": "PRIMARY",
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1654,
+      "code": "active",
+      "type": "STATUS_DOT",
+      "dataBinding": "active",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": "SUCCESS",
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1659,
+      "code": "nationality",
+      "type": "CHIP",
+      "dataBinding": "nationality.name",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1663,
+      "code": "name",
+      "type": "CARD",
+      "dataBinding": "name",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 1667,
+      "code": "website",
+      "type": "INPUT_STRING",
+      "dataBinding": "website",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 100000,
+    "code": "tFields",
+    "entity": "EMPLOYMENT",
+    "label": "Framework test fields",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100000,
+     "code": "tFields",
+     "entity": "EMPLOYMENT",
+     "label": "Framework test fields",
+     "ids": {
+      "entity": 100001,
+      "label": 100002
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100904,
+      "code": "tFields_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 100010,
+        "code": "tEmployer",
+        "editor": "ENTITY_SELECT",
+        "binding": "employer",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "organisations",
+        "entityRendererRef": "contactName",
+        "ids": {
+         "editor": 100011,
+         "binding": 100012,
+         "editable": 100015,
+         "entityProviderRef": 100013,
+         "entityRendererRef": 100014
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100020,
+        "code": "tEmployerFounded",
+        "editor": "INPUT_NUMBER",
+        "binding": "employer.foundedYear",
+        "mandatory": false,
+        "editable": false,
+        "reloadOnChangeOf": [
+         "tEmployer"
+        ],
+        "ids": {
+         "editor": 100021,
+         "binding": 100022,
+         "editable": 100025
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100030,
+        "code": "tEmployerWebsite",
+        "editor": "INPUT_STRING",
+        "binding": "employer.website",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "tEmployer"
+        ],
+        "ids": {
+         "editor": 100031,
+         "binding": 100032,
+         "editable": 100035
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100040,
+        "code": "tTitle",
+        "editor": "TEXTAREA",
+        "binding": "jobTitle",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 100041,
+         "binding": 100042,
+         "editable": 100045
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 100010,
+      "code": "tEmployer",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "employer",
+      "entityProviderRef": "organisations",
+      "entityRendererRef": "contactName",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100020,
+      "code": "tEmployerFounded",
+      "type": "INPUT_NUMBER",
+      "dataBinding": "employer.foundedYear",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "tEmployer"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100030,
+      "code": "tEmployerWebsite",
+      "type": "INPUT_STRING",
+      "dataBinding": "employer.website",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "tEmployer"
+      ],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100040,
+      "code": "tTitle",
+      "type": "TEXTAREA",
+      "dataBinding": "jobTitle",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 100100,
+    "code": "tSearch",
+    "entity": null,
+    "label": "Framework test search",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100100,
+     "code": "tSearch",
+     "label": "Framework test search",
+     "ids": {
+      "label": 100102
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100905,
+      "code": "tSearch_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 100110,
+        "code": "tAnyCountry",
+        "editor": "ENTITY_SELECT",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "allCountries",
+        "entityRendererRef": "countryCaption",
+        "ids": {
+         "editor": 100111,
+         "editable": 100114,
+         "entityProviderRef": 100112,
+         "entityRendererRef": 100113
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100120,
+        "code": "tCountryBare",
+        "editor": "ENTITY_SELECT",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "allCountries",
+        "entityRendererRef": "tBareCountryCaption",
+        "ids": {
+         "editor": 100121,
+         "editable": 100124,
+         "entityProviderRef": 100122,
+         "entityRendererRef": 100123
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100130,
+        "code": "tAnyTag",
+        "editor": "ENTITY_SELECT",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "allTags",
+        "entityRendererRef": "tagName",
+        "ids": {
+         "editor": 100131,
+         "editable": 100134,
+         "entityProviderRef": 100132,
+         "entityRendererRef": 100133
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 100110,
+      "code": "tAnyCountry",
+      "type": "ENTITY_SELECT",
+      "dataBinding": null,
+      "entityProviderRef": "allCountries",
+      "entityRendererRef": "countryCaption",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100120,
+      "code": "tCountryBare",
+      "type": "ENTITY_SELECT",
+      "dataBinding": null,
+      "entityProviderRef": "allCountries",
+      "entityRendererRef": "tBareCountryCaption",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100130,
+      "code": "tAnyTag",
+      "type": "ENTITY_SELECT",
+      "dataBinding": null,
+      "entityProviderRef": "allTags",
+      "entityRendererRef": "tagName",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 100200,
+    "code": "tValidity",
+    "entity": "ADDRESS",
+    "label": "Framework test validity",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100200,
+     "code": "tValidity",
+     "entity": "ADDRESS",
+     "label": "Framework test validity",
+     "ids": {
+      "entity": 100201,
+      "label": 100202
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100906,
+      "code": "tValidity_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 100210,
+        "code": "tVType",
+        "editor": "SELECT",
+        "binding": "type",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 100211,
+         "binding": 100212,
+         "editable": 100215
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 100216,
+         "code": "tVTypeRule",
+         "expressionRef": "tTypeNotOther",
+         "ids": {
+          "expressionRef": 100217
+         }
+        },
+        "options": [
+         "HOME",
+         "WORK",
+         "POSTAL",
+         "OTHER"
+        ]
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100220,
+        "code": "tVCity",
+        "editor": "INPUT_STRING",
+        "binding": "city",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 100221,
+         "binding": 100222,
+         "editable": 100225
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100230,
+        "code": "tVStreet",
+        "editor": "INPUT_STRING",
+        "binding": "street",
+        "mandatory": false,
+        "editable": true,
+        "reloadOnChangeOf": [
+         "tVCity"
+        ],
+        "ids": {
+         "editor": 100231,
+         "binding": 100232,
+         "editable": 100235
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 100238,
+         "code": "tVStreetVisible",
+         "expressionRef": "tStreetVisibleByCity",
+         "negate": false,
+         "ids": {
+          "expressionRef": 100239
+         }
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 100236,
+         "code": "tVStreetRule",
+         "expressionRef": "tStreetCheck",
+         "ids": {
+          "expressionRef": 100237
+         }
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 100210,
+      "code": "tVType",
+      "type": "SELECT",
+      "dataBinding": "type",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [
+       "HOME",
+       "WORK",
+       "POSTAL",
+       "OTHER"
+      ],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "tTypeNotOther"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100220,
+      "code": "tVCity",
+      "type": "INPUT_STRING",
+      "dataBinding": "city",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100230,
+      "code": "tVStreet",
+      "type": "INPUT_STRING",
+      "dataBinding": "street",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [
+       "tVCity"
+      ],
+      "visibilityRule": {
+       "expressionRef": "tStreetVisibleByCity"
+      },
+      "editabilityRule": null,
+      "validityRule": {
+       "expressionRef": "tStreetCheck"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 100300,
+    "code": "tLockedPrice",
+    "entity": "EVENT",
+    "label": "Framework test locked field",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100300,
+     "code": "tLockedPrice",
+     "entity": "EVENT",
+     "label": "Framework test locked field",
+     "ids": {
+      "entity": 100301,
+      "label": 100302
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100907,
+      "code": "tLockedPrice_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 100310,
+        "code": "tCapacity",
+        "editor": "INPUT_NUMBER",
+        "binding": "capacity",
+        "mandatory": false,
+        "editable": false,
+        "ids": {
+         "editor": 100311,
+         "binding": 100312,
+         "editable": 100315
+        },
+        "validityRule": {
+         "kind": "ValidityRule",
+         "id": 100316,
+         "code": "tCapacityRule",
+         "expressionRef": "tAlwaysInvalid",
+         "ids": {
+          "expressionRef": 100317
+         }
+        },
+        "editabilityRule": {
+         "kind": "EditabilityRule",
+         "id": 100313,
+         "code": "tCapacityLocked",
+         "expressionRef": "tNeverEditable",
+         "ids": {
+          "expressionRef": 100314
+         }
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100320,
+        "code": "tDescription",
+        "editor": "TEXTAREA",
+        "binding": "description",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 100321,
+         "binding": 100322,
+         "editable": 100325
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 100310,
+      "code": "tCapacity",
+      "type": "INPUT_NUMBER",
+      "dataBinding": "capacity",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": {
+       "expressionRef": "tNeverEditable"
+      },
+      "validityRule": {
+       "expressionRef": "tAlwaysInvalid"
+      },
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100320,
+      "code": "tDescription",
+      "type": "TEXTAREA",
+      "dataBinding": "description",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 100400,
+    "code": "tFilterValues",
+    "entity": "EVENT",
+    "label": "Framework test filter values",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100400,
+     "code": "tFilterValues",
+     "entity": "EVENT",
+     "label": "Framework test filter values",
+     "ids": {
+      "entity": 100401,
+      "label": 100402
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100908,
+      "code": "tFilterValues_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 100410,
+        "code": "tVenueScalar",
+        "editor": "ENTITY_SELECT",
+        "binding": "venue",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "tVenuesByScalar",
+        "entityRendererRef": "addressCaption",
+        "ids": {
+         "editor": 100411,
+         "binding": 100412,
+         "editable": 100415,
+         "entityProviderRef": 100413,
+         "entityRendererRef": 100414
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 100410,
+      "code": "tVenueScalar",
+      "type": "ENTITY_SELECT",
+      "dataBinding": "venue",
+      "entityProviderRef": "tVenuesByScalar",
+      "entityRendererRef": "addressCaption",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 100430,
+    "code": "tListValue",
+    "entity": null,
+    "label": "Framework test list value",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100430,
+     "code": "tListValue",
+     "label": "Framework test list value",
+     "ids": {
+      "label": 100432
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100909,
+      "code": "tListValue_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 100440,
+        "code": "tTagsByList",
+        "editor": "ENTITY_SELECT",
+        "mandatory": false,
+        "editable": true,
+        "entityProviderRef": "tTagsByListValue",
+        "entityRendererRef": "tagName",
+        "ids": {
+         "editor": 100441,
+         "editable": 100444,
+         "entityProviderRef": 100442,
+         "entityRendererRef": 100443
+        }
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 100440,
+      "code": "tTagsByList",
+      "type": "ENTITY_SELECT",
+      "dataBinding": null,
+      "entityProviderRef": "tTagsByListValue",
+      "entityRendererRef": "tagName",
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     }
+    ]
+   },
+   {
+    "id": 100710,
+    "code": "tLabels",
+    "entity": "CONTACT",
+    "label": "Framework test labels",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100710,
+     "code": "tLabels",
+     "entity": "CONTACT",
+     "label": "Framework test labels",
+     "ids": {
+      "entity": 100711,
+      "label": 100712
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100910,
+      "code": "tLabels_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 100714,
+        "code": "tLabelNote",
+        "editor": "TEXTAREA",
+        "binding": "note",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 100715,
+         "binding": 100716,
+         "editable": 100717
+        }
+       },
+       {
+        "kind": "Table",
+        "id": 100720,
+        "code": "tLabelStaff",
+        "entityProviderRef": "allEmployments",
+        "editable": false,
+        "allowAdd": true,
+        "parentReference": "employer",
+        "ids": {
+         "entityProviderRef": 100722,
+         "editable": 100723,
+         "parentReference": 100724
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 100725,
+          "code": "col_employer",
+          "key": "employer",
+          "header": "Employer",
+          "entityRendererRef": "tLabel",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 100726,
+           "header": 100727,
+           "entityRendererRef": 100728
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "elements": [
+     {
+      "id": 100714,
+      "code": "tLabelNote",
+      "type": "TEXTAREA",
+      "dataBinding": "note",
+      "entityProviderRef": null,
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": true,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": null,
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [],
+      "contextBindings": []
+     },
+     {
+      "id": 100720,
+      "code": "tLabelStaff",
+      "type": "GRID",
+      "dataBinding": null,
+      "entityProviderRef": "allEmployments",
+      "entityRendererRef": null,
+      "mandatory": false,
+      "editable": false,
+      "tone": null,
+      "bindingProblem": null,
+      "options": [],
+      "parentReference": "employer",
+      "dataFormRef": null,
+      "allowAdd": true,
+      "reloadOnChangeOf": [],
+      "visibilityRule": null,
+      "editabilityRule": null,
+      "validityRule": null,
+      "tableColumns": [
+       {
+        "id": 100725,
+        "code": "col_employer",
+        "key": "employer",
+        "header": "Employer",
+        "entityRendererRef": "tLabel",
+        "restrictByVisibleRows": true
+       }
+      ],
+      "contextBindings": []
+     }
+    ]
+   }
+  ]
+ }
+}

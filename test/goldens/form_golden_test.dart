@@ -1,0 +1,99 @@
+@Tags(['golden'])
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:cyrodracs_frontend/basic/form_renderer_view.dart';
+import 'package:cyrodracs_frontend/core/configured_forms.dart';
+import 'package:cyrodracs_frontend/core/models/app_config_node.dart';
+import 'package:cyrodracs_frontend/core/tokens.dart';
+import 'package:cyrodracs_frontend/theme/token_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_graphql.dart';
+
+/// Goldens of two configured forms of the demo (renderables.md RN15.10,
+/// phase 3-4), light: `forms/contactForm.png` (input fields, selects, a
+/// radio group and the form's tables, among them the form as its own row
+/// form) and `forms/employmentForm.png` (selects, a month picker, mandatory
+/// marks, a read-only field). The forms are read by [ConfiguredForms] from
+/// the demo's answer `test/fixtures/demo_forms.json` (written by the demo
+/// test FormTreeTransportTest), a new record on a backend whose first
+/// evaluation gives the entity selects empty option lists and nothing else.
+///
+/// The pictures were taken on the library before the form description
+/// became a tree (commit 6b0008b, which read the flat elements) and are
+/// unchanged since: the tree draws the same forms (old = new, RN15.12).
+/// Fonts and theme as in `rendered_view_golden_test.dart`. Update (only for
+/// an intended change of the look): `flutter test --update-goldens
+/// test/goldens/form_golden_test.dart`.
+void main() {
+  setUpAll(() async {
+    final dir = '${Directory.current.path}/test/goldens/fonts';
+    Future<ByteData> bytes(String file) async =>
+        ByteData.sublistView(await File('$dir/$file').readAsBytes());
+    final roboto = FontLoader('Roboto');
+    for (final f in ['Roboto-Light.ttf', 'Roboto-Regular.ttf', 'Roboto-Italic.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf']) {
+      roboto.addFont(bytes(f));
+    }
+    await roboto.load();
+    await (FontLoader('MaterialIcons')..addFont(bytes('MaterialIcons-Regular.otf'))).load();
+  });
+
+  ThemeData theme() {
+    final t = tokenThemeData(DesignTokens.standard, ScreenData.fallBack());
+    const r = TextStyle(fontFamily: 'Roboto');
+    const families = TextTheme(
+      displayLarge: r, displayMedium: r, displaySmall: r,
+      headlineLarge: r, headlineMedium: r, headlineSmall: r,
+      titleLarge: r, titleMedium: r, titleSmall: r,
+      bodyLarge: r, bodyMedium: r, bodySmall: r,
+      labelLarge: r, labelMedium: r, labelSmall: r,
+    );
+    return t.copyWith(textTheme: families.merge(t.textTheme));
+  }
+
+  final config = (jsonDecode(File('test/fixtures/demo_forms.json').readAsStringSync()) as Map<String, dynamic>)['appConfig']
+      as Map<String, dynamic>;
+  final forms = ConfiguredForms(AppConfigNode.fromJson(config));
+
+  // The first evaluation gives every entity select its (empty) option list,
+  // as the server does for a plain select; nothing else
+  Map<String, dynamic>? backend(String op, Map<String, dynamic> vars) {
+    if (op != 'Evaluate') return null;
+    final code = (vars['input'] as Map)['dataFormCode'] as String;
+    return {
+      'evaluateDataForm': {
+        'elements': [
+          for (final e in forms.form(code)!.elements)
+            if (e.type.name == 'entitySelect') {'key': e.key, 'value': {'visible': true, 'options': <dynamic>[]}},
+        ],
+      },
+    };
+  }
+
+  for (final code in ['contactForm', 'employmentForm']) {
+    testWidgets('the demo form $code matches its golden (light)', (tester) async {
+      installFakeGraphQl(backend);
+      tester.view.physicalSize = const Size(1000, 3400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      const key = ValueKey('form');
+      await tester.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Container(key: key, color: Colors.white, child: FormRendererView(form: forms.form(code)!)),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await expectLater(find.byKey(key), matchesGoldenFile('forms/$code.png'));
+    });
+  }
+}

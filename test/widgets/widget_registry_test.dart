@@ -99,6 +99,7 @@ void main() {
         widgets: WidgetRegistry(renderers: {'upper': (v) => '$v'.toUpperCase()}),
         describe: (d) => FormDescription.fromJson({
           ...d.toJson(),
+          'v': 1,
           'elements': [
             for (final e in d.elements) {...e.toJson(), if (e.key == 'kind') 'renderer': 'upper'},
           ],
