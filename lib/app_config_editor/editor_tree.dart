@@ -1,9 +1,10 @@
 // The tree the configuration editor shows (renderables.md RN7.3, RN15.8;
 // parley P122 A, P126 A; phase 1b-6): today's configuration tree, with the
 // pieces of every renderer that has a tree below it, and every form that
-// is a tree shown as Form › title › content slot › its Inputs, Tables and
-// other pieces. The Inputs and Tables are the nodes of today's tree (with
-// their columns), so the detail panel edits them as before; every other
+// shown as Form › title › content slot › its Inputs, Tables and other
+// pieces. The Inputs and Tables are the nodes AppConfigNode.fromJson reads
+// from the form's tree (with their columns), so the detail panel edits them
+// as before; every other
 // piece is an [EditorNode] read from the tree JSON the server sends
 // (`entityRenderers.tree`, `dataForms.tree`).
 
@@ -109,16 +110,20 @@ AppConfigNode _renderer(AppConfigNode r, ConfigKinds? kinds) {
 
 AppConfigNode _form(AppConfigNode f, ConfigKinds? kinds) {
   final tree = f.formTree;
-  final content = tree?['content'];
-  // a flat form (before V0073) keeps today's elements list
-  if (tree == null || f.id == null || content is! Map || content['id'] == null) return f;
+  // every form is shown as its tree (the flat form editor is gone since
+  // 0.9.0, phase RFLAT); no tree, nothing below the form
+  if (tree == null || f.id == null) return f.withChildren(const []);
+  final content = tree['content'];
+  // a flat form (a database before V0073: its content slot is not stored)
+  // is shown read-only: nothing can be inserted into a slot without a row
+  final flat = content is Map && content['id'] == null;
   final elements = <int, AppConfigNode>{
     for (final coll in f.children)
       if (coll.isCollection && coll.label == 'elements')
         for (final e in coll.children)
           if (e.id != null) e.id!: e,
   };
-  final owner = EditorOwner(id: f.id!, code: f.label, form: true, entityType: f.entityValue);
+  final owner = EditorOwner(id: f.id!, code: f.label, form: true, readOnly: flat, entityType: f.entityValue);
   return f.withChildren(_below(tree, owner, kinds, elements));
 }
 

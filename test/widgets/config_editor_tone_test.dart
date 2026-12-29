@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_graphql.dart';
 import '../support/finders.dart';
+import '../support/form_trees.dart';
 
 /// The config editor's element panel offers the display types and, for
 /// them only, the tone (widgetLibrary.md WG8.2, phase WB6); a changed tone
@@ -37,7 +38,7 @@ void main() {
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    final root = AppConfigNode.fromJson(json);
+    final root = AppConfigNode.fromJson(withFormTrees(json));
     AppConfigNode? element;
     void walk(AppConfigNode n) {
       if (n.typeCode == 'DataFormElement') element = n;

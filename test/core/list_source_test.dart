@@ -12,6 +12,7 @@ import 'package:cyrodracs_frontend/core/models/data_form_element.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../fixtures/events_app.dart';
+import '../support/form_trees.dart';
 
 void main() {
   test('no configured element uses ProviderList', () {
@@ -35,7 +36,7 @@ void main() {
           },
       ],
     });
-    final root = AppConfigNode.fromJson(config);
+    final root = AppConfigNode.fromJson(withFormTrees(config));
     var selects = 0;
     for (final code in ['eventForm', 'registrationForm', 'allTypes']) {
       for (final e in ConfiguredForms(root).form(code)!.elements) {

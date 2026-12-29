@@ -8,11 +8,9 @@
 // renderables.md RN15.9, RN15.10; phase 3-4): Form → content slot →
 // FormLayout → input fields (kind DataFormElement) and tables (kind Table,
 // type GRID), in tree order; pieces of other kinds are not drawn in forms
-// yet (renderables.md RN15.3) and are left out, as the server's flat list
-// leaves them out. A form without a tree (a server before 0.8.0, a test
-// fixture) is read from its flat `elements` as before. Both give the same
-// descriptions (the library test configured_forms_tree_test on the demo's
-// forms); the tree also brings the node ids of the provider and renderer.
+// yet (renderables.md RN15.3) and are left out. Since 0.9.0 (phase RFLAT)
+// the tree is the only shape: the server's flat list `dataForms.elements`
+// is gone, and a form without a tree has no fields here.
 //
 // The mapping is the one the app view used before (WB4b1): key and label
 // are the element's code, its type resolved by
@@ -51,61 +49,12 @@ class ConfiguredForms {
     return null;
   }
 
-  /// [formNode], one of the [forms] collection's children: from its tree
-  /// when the server sent one, else from its flat elements (v1).
+  /// [formNode], one of the [forms] collection's children, from its tree
+  /// (`dataForms.tree`, version 1); without one, a form without fields.
   static FormDescription _describe(AppConfigNode forms, AppConfigNode formNode) {
     final tree = formNode.formTree;
     if (tree != null && tree['v'] == 1 && tree['kind'] == 'DataForm') return _fromTree(forms, formNode, tree);
-    final elements = <ElementDescription>[];
-    for (final c in formNode.children) {
-      if (c.isCollection && c.label == 'elements') {
-        for (final elem in c.children) {
-          elements.add(_element(forms, elem));
-        }
-      }
-    }
-    return FormDescription(formNode.label, entityValue: formNode.entityValue, elements: elements);
-  }
-
-  static ElementDescription _element(AppConfigNode forms, AppConfigNode elem) {
-    final resolved = DataFormElement.resolveType(elem.typeValue);
-    final tableColumns = <GridTableColumn>[];
-    for (final elemChild in elem.children) {
-      if (elemChild.isCollection && elemChild.label == 'tableColumns') {
-        for (final colNode in elemChild.children) {
-          tableColumns.add(GridTableColumn(
-            key: colNode.dataBinding ?? colNode.label,
-            header: colNode.viewNodeLabel ?? colNode.label,
-            entityRendererRef: colNode.entityRendererRef,
-          ));
-        }
-      }
-    }
-    return ElementDescription(
-      key: elem.label,
-      label: elem.label,
-      type: resolved.type,
-      unknownType: resolved.unknownType,
-      dataBinding: elem.dataBinding,
-      dataBindingNodeId: elem.dataBindingNodeId,
-      entityProviderRef: elem.entityProviderRef,
-      entityRendererRef: elem.entityRendererRef,
-      tableColumns: tableColumns,
-      reloadOnChangeOf: elem.reloadOnChangeOf,
-      mandatory: elem.mandatory,
-      editable: elem.editable,
-      editabilityExpressionRef: elem.editabilityExpressionRef,
-      bindingProblem: elem.bindingProblem,
-      options: elem.options,
-      parentReference: elem.parentReference,
-      dataFormRef: elem.dataFormRef,
-      allowAdd: elem.allowAdd,
-      tone: elem.toneValue,
-      rowFormLabel: elem.dataFormRef == null
-          ? null
-          : (forms.children.where((f) => f.label == elem.dataFormRef).map((f) => f.formLabel).firstOrNull ??
-              elem.dataFormRef),
-    );
+    return FormDescription(formNode.label, entityValue: formNode.entityValue, elements: const []);
   }
 
   /// The kind of an input field in the server's tree (its type code).
@@ -136,8 +85,7 @@ class ConfiguredForms {
     );
   }
 
-  /// One input field or table of the tree as an element description, field
-  /// for field as [_element] reads the flat element.
+  /// One input field or table of the tree as an element description.
   static ElementDescription _piece(AppConfigNode forms, Map<String, dynamic> n, {required bool table}) {
     final ids = n['ids'] is Map ? (n['ids'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
     int? id(String property) => (ids[property] as num?)?.toInt();

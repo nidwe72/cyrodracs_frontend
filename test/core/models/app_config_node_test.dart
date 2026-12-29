@@ -7,6 +7,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cyrodracs_frontend/core/models/app_config_node.dart';
+import '../../support/form_trees.dart';
 
 Map<String, dynamic> _cameraProducerConfig() => {
       'id': 1,
@@ -111,7 +112,7 @@ void main() {
     late AppConfigNode form;
 
     setUp(() {
-      root = AppConfigNode.fromJson(_cameraProducerConfig());
+      root = AppConfigNode.fromJson(withFormTrees(_cameraProducerConfig()));
       form = _child(_child(root, 'dataForms'), 'cameraProducer');
     });
 

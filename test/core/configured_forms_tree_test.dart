@@ -1,6 +1,8 @@
-// Forms read from their tree (renderables.md RN15.10, phase 3-4): the
-// server's `dataForms.tree` and its flat `elements` give the same form
-// descriptions, on all 18 forms of the demo (with its test configuration).
+// Forms read from their tree (renderables.md RN15.10, phases 3-4 and
+// RFLAT), on all 18 forms of the demo (with its test configuration): the
+// form descriptions and the configuration editor's nodes of the Inputs and
+// Tables both come from `dataForms.tree`, the only shape since 0.9.0 (the
+// flat `elements` are gone) and agree field for field.
 // The fixture test/fixtures/demo_forms.json is the demo's answer to the
 // forms part of the configuration fragment, written by the demo test
 // FormTreeTransportTest with -Dform.tree.fixture=<file>.
@@ -17,38 +19,10 @@ Map<String, dynamic> _fixture() =>
     (jsonDecode(File('test/fixtures/demo_forms.json').readAsStringSync()) as Map<String, dynamic>)['appConfig']
         as Map<String, dynamic>;
 
-/// The same answer without the trees: what a server before 0.8.0 sends.
-Map<String, dynamic> _withoutTrees(Map<String, dynamic> config) => {
-      ...config,
-      'dataForms': [
-        for (final f in config['dataForms'] as List) {...(f as Map<String, dynamic>)}..remove('tree'),
-      ],
-    };
-
-/// A description as JSON without the node ids the flat answer does not
-/// carry (the fragment asks for none; the tree brings them).
-Map<String, Object?> _comparable(FormDescription d) {
-  final json = d.toJson();
-  final content = (json['content'] as Map<String, Object?>);
-  return {
-    ...json,
-    'content': {
-      ...content,
-      'children': [
-        for (final e in content['children'] as List)
-          {...(e as Map<String, Object?>)}
-            ..remove('dataBindingNodeId')
-            ..remove('entityProviderRefNodeId')
-            ..remove('entityRendererRefNodeId'),
-      ],
-    },
-  };
-}
-
 void main() {
   final config = _fixture();
   final fromTree = ConfiguredForms(AppConfigNode.fromJson(config));
-  final fromList = ConfiguredForms(AppConfigNode.fromJson(_withoutTrees(config)));
+  final root = AppConfigNode.fromJson(config);
   final codes = [for (final f in config['dataForms'] as List) (f as Map)['code'] as String];
 
   test('the fixture: 18 forms, each with its tree', () {
@@ -58,17 +32,51 @@ void main() {
     }
   });
 
-  test('every demo form: the tree gives the descriptions the flat list gives', () {
+  test('the fixture has no flat element list any more', () {
+    for (final f in config['dataForms'] as List) {
+      expect((f as Map).containsKey('elements'), isFalse, reason: f['code'] as String);
+    }
+  });
+
+  test('every demo form: the descriptions and the editor nodes come from the same tree', () {
     var tables = 0;
     var fields = 0;
+    final forms = root.children.firstWhere((c) => c.isCollection && c.label == 'dataForms');
     for (final code in codes) {
       final tree = fromTree.form(code)!;
-      final list = fromList.form(code)!;
-      expect(_comparable(tree), _comparable(list), reason: code);
       expect(tree.content.layout.kind, FormLayoutDescription.formLayout, reason: code);
       expect(tree.content.code, '${code}_content');
-      for (final e in tree.elements) {
-        e.type == DataFormElementType.grid ? tables++ : fields++;
+      final formNode = forms.children.firstWhere((f) => f.label == code);
+      final nodes = formNode.children.firstWhere((c) => c.isCollection && c.label == 'elements').children;
+      expect(nodes.map((n) => n.label).toList(), tree.elements.map((e) => e.key).toList(), reason: code);
+      for (var i = 0; i < nodes.length; i++) {
+        final n = nodes[i];
+        final e = tree.elements[i];
+        final where = '$code.${e.key}';
+        expect(DataFormElement.resolveType(n.typeValue).type, e.type, reason: where);
+        expect(n.dataBinding, e.dataBinding, reason: where);
+        expect(n.dataBindingNodeId, e.dataBindingNodeId, reason: where);
+        expect(n.entityProviderRef, e.entityProviderRef, reason: where);
+        expect(n.entityProviderRefNodeId, e.entityProviderRefNodeId, reason: where);
+        expect(n.entityRendererRef, e.entityRendererRef, reason: where);
+        expect(n.mandatory, e.mandatory, reason: where);
+        expect(n.editable, e.editable, reason: where);
+        expect(n.options, e.options, reason: where);
+        expect(n.reloadOnChangeOf, e.reloadOnChangeOf, reason: where);
+        expect(n.dataFormRef, e.dataFormRef, reason: where);
+        expect(n.parentReference, e.parentReference, reason: where);
+        expect(n.allowAdd, e.allowAdd, reason: where);
+        expect(n.editabilityExpressionRef, e.editabilityExpressionRef, reason: where);
+        if (e.type == DataFormElementType.grid) {
+          tables++;
+          final columns = n.children.firstWhere((c) => c.label == 'tableColumns').children;
+          expect(columns.map((c) => c.dataBinding ?? c.label).toList(), e.tableColumns.map((c) => c.key).toList(),
+              reason: where);
+          expect(columns.every((c) => c.id != null), isTrue, reason: where);
+        } else {
+          fields++;
+          expect(n.typeNodeId, isNotNull, reason: '$where: the editor row by its node id');
+        }
       }
     }
     expect((fields, tables), (92, 16), reason: "108 elements, 16 of them tables (renderables.md RN15.16, 3-2)");
@@ -79,8 +87,6 @@ void main() {
     expect(nationality.dataBindingNodeId, isNotNull);
     expect(nationality.entityProviderRefNodeId, isNotNull);
     expect(nationality.entityRendererRefNodeId, isNotNull);
-    expect(fromList.form('contactForm')!.elements.firstWhere((e) => e.key == 'nationality').dataBindingNodeId,
-        isNull, reason: 'the flat answer carries none');
   });
 
   test('a table reads GRID, its columns, row form and its label', () {
@@ -91,7 +97,7 @@ void main() {
     expect(addresses.rowFormLabel, isNotNull);
   });
 
-  test('a piece of a kind not drawn in forms yet is left out, as the flat list leaves it out', () {
+  test('a piece of a kind not drawn in forms yet is left out', () {
     final forms = config['dataForms'] as List;
     final form = {...(forms.firstWhere((f) => (f as Map)['code'] == 'addressForm') as Map<String, dynamic>)};
     final tree = jsonDecode(jsonEncode(form['tree'])) as Map<String, dynamic>;
@@ -104,12 +110,12 @@ void main() {
     expect(d.elements.length, children.length - 1);
   });
 
-  test('a tree of another version is not read as a tree: the flat list counts', () {
+  test('a tree of another version is not read: the form has no fields', () {
     final forms = config['dataForms'] as List;
     final form = {...(forms.firstWhere((f) => (f as Map)['code'] == 'addressForm') as Map<String, dynamic>)};
     form['tree'] = {...(form['tree'] as Map<String, dynamic>), 'v': 2, 'content': {'children': []}};
     final root = AppConfigNode.fromJson({...config, 'dataForms': [form]});
-    expect(ConfiguredForms(root).form('addressForm')!.elements.length, (form['elements'] as List).length);
+    expect(ConfiguredForms(root).form('addressForm')!.elements, isEmpty);
   });
 
   test('v2 JSON round trip; v1 JSON is read as one content slot with a FormLayout', () {

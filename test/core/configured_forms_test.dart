@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../fixtures/events_app.dart';
 import '../support/form_harness.dart';
+import '../support/form_trees.dart';
 
 /// The app view's `_buildDataFormByCode` before WB4b1, unchanged.
 DataForm? _before(AppConfigNode root, String dataFormCode) {
@@ -104,7 +105,7 @@ Map<String, dynamic> _config() {
 }
 
 void main() {
-  final root = AppConfigNode.fromJson(_config());
+  final root = AppConfigNode.fromJson(withFormTrees(_config()));
 
   test('every form: the description equals the DataForm built before, field for field', () {
     for (final code in ['eventForm', 'registrationForm', 'noteForm']) {

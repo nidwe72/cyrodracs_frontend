@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../fixtures/events_app.dart';
 import 'fake_graphql.dart';
+import 'form_trees.dart';
 import 'finders.dart';
 
 /// The AppView harness (widgetLibrary.md WG7, phase WB4a-0): the whole
@@ -103,7 +104,7 @@ class AppBackend {
       // names it after its fragment
       case 'AppConfigFields':
       case '':
-        return {'appConfig': appConfig};
+        return {'appConfig': withFormTrees(appConfig)};
       case 'ColumnFilterMetadata':
         return {'columnFilterMetadata': <dynamic>[]};
       case 'ViewData':

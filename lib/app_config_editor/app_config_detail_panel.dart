@@ -742,7 +742,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   // ---------------------------------------------------------------------------
 
   Widget _buildAddForm(AppConfigNode col) {
-    final isElement = col.childTypeCode == 'DataFormElement';
+    // No "Add DataFormElement": a form's Inputs and Tables are inserted in
+    // the tree editor (the flat form editor is gone since 0.9.0, phase RFLAT).
     final isProvider = col.childTypeCode == 'EntityProvider';
     final isRenderer = col.childTypeCode == 'EntityRenderer';
     final isViewNode = col.childTypeCode == 'ViewNode';
@@ -755,13 +756,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     final isGridTableColumn = col.childTypeCode == 'GridTableColumn';
     final isFilterNode = col.childTypeCode == 'FilterNode';
     final isSortField = col.childTypeCode == 'SortField';
-    final showBinding = isElement && _parentEntityType != null;
-    final showEntitySelectRefs = isElement && _selectedType == 'ENTITY_SELECT';
 
     String title;
-    if (isElement) {
-      title = 'Add DataFormElement';
-    } else if (isProvider) {
+    if (isProvider) {
       title = 'Add EntityProvider';
     } else if (isRenderer) {
       title = 'Add EntityRenderer';
@@ -786,10 +783,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
           Text(title, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 16),
           _codeField(),
-          if (isElement) ...[
-            const SizedBox(height: 12),
-            _typeDropdown(),
-          ],
           if (isViewNode) ...[
             const SizedBox(height: 12),
             _viewNodeTypeDropdown(),
@@ -836,32 +829,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(height: 12),
             _sortDirectionDropdown(),
           ],
-          if (showBinding) ...[
-            const SizedBox(height: 12),
-            _dataBindingField(),
-          ],
-          if (col.childTypeCode == 'DataFormElement')
-            testId('configEditor.add.editable', CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              dense: true,
-              title: const Text('Editable'),
-              subtitle: Text(
-                _selectedType == 'GRID'
-                    ? _gridEditableText
-                    : _dataBindingCtrl.text.contains('.')
-                        ? 'The binding reads a related record: an edit changes that record.'
-                        : 'New fields start as not editable.',
-                style: const TextStyle(fontSize: 11)),
-              value: _editable,
-              onChanged: (v) => setState(() => _editable = v ?? false),
-            )),
-          if (showEntitySelectRefs) ...[
-            const SizedBox(height: 12),
-            _entityProviderRefDropdown(),
-            const SizedBox(height: 12),
-            _entityRendererRefDropdown(),
-          ],
           if (isProvider || isRenderer) ...[
             const SizedBox(height: 12),
             _entityDropdown(),
@@ -883,52 +850,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       setState(() => _error = 'Code must not be empty.');
       return;
     }
-    if (col.childTypeCode == 'DataFormElement') {
-      final dataBinding = _dataBindingCtrl.text.trim();
-      await _run(() async {
-        AppConfigNode? tree = await widget.service.addDataFormElement(
-          parentFormId: col.parentId!,
-          code: code,
-          typeValue: _selectedType,
-          editable: _editable,
-        );
-        // If a dataBinding was specified, persist it on the newly created element
-        if (dataBinding.isNotEmpty && tree != null) {
-          final newElem = tree.findDataFormElement(col.parentId!, code);
-          if (newElem?.id != null) {
-            tree = await widget.service.addNode(
-              parentObjectId: newElem!.id,
-              typeCode: 'DataBinding',
-              code: dataBinding,
-            );
-          }
-        }
-        // Persist entityProviderRef and entityRendererRef for ENTITY_SELECT
-        if (_selectedType == 'ENTITY_SELECT' && tree != null) {
-          final newElem = tree.findDataFormElement(col.parentId!, code);
-          if (newElem?.id != null) {
-            if (_selectedEntityProviderRef != null && _selectedEntityProviderRef!.isNotEmpty) {
-              tree = await widget.service.addNode(
-                parentObjectId: newElem!.id,
-                typeCode: 'EntityProviderRef',
-                code: _selectedEntityProviderRef!,
-              );
-            }
-            // Re-fetch to get updated tree for the second child node
-            final elemForRenderer = tree?.findDataFormElement(col.parentId!, code);
-            if (_selectedEntityRendererRef != null && _selectedEntityRendererRef!.isNotEmpty
-                && (elemForRenderer?.id ?? newElem?.id) != null) {
-              tree = await widget.service.addNode(
-                parentObjectId: (elemForRenderer?.id ?? newElem!.id),
-                typeCode: 'EntityRendererRef',
-                code: _selectedEntityRendererRef!,
-              );
-            }
-          }
-        }
-        return tree;
-      });
-    } else if (col.childTypeCode == 'EntityProvider') {
+    if (col.childTypeCode == 'EntityProvider') {
       await _run(() async {
         AppConfigNode? tree = await widget.service.addNode(
           parentObjectId: col.parentId,

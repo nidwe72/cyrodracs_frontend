@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_graphql.dart';
+import '../support/form_trees.dart';
 
 /// The config editor saves a node with one setChildValues call that names
 /// only the changed fields; an emptied field is sent as null (bug-fix
@@ -63,7 +64,7 @@ void main() {
   }
 
   testWidgets('clearing a view label sends only that field, as null', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final view = findNode(root, (n) => n.isViewNode && n.label == 'cameras');
     final link = await pump(tester, view, root);
 
@@ -81,7 +82,7 @@ void main() {
   });
 
   testWidgets('unticking mandatory and removing the visibility rule', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final element = findNode(root, (n) => n.typeCode == 'DataFormElement' && n.label == 'name');
     final link = await pump(tester, element, root);
 
@@ -104,7 +105,7 @@ void main() {
   });
 
   testWidgets('choosing a validity rule sends ValidityRule/ValidityExpressionRef', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final element = findNode(root, (n) => n.typeCode == 'DataFormElement' && n.label == 'name');
     expect(element.validityExpressionRef, isNull);
     final link = await pump(tester, element, root);
@@ -126,7 +127,7 @@ void main() {
   });
 
   test('the validity rule of an element is read from the tree', () {
-    final root = AppConfigNode.fromJson({
+    final root = AppConfigNode.fromJson(withFormTrees({
       ...tree,
       'dataForms': [
         {'id': 10, 'code': 'camera', 'entity': 'CAMERA', 'elements': [
@@ -134,12 +135,12 @@ void main() {
             'validityRule': {'expressionRef': 'isSet'}},
         ]},
       ],
-    });
+    }));
     expect(findNode(root, (n) => n.label == 'year').validityExpressionRef, 'isSet');
   });
 
   testWidgets('only mandatory changed is still saved', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final element = findNode(root, (n) => n.typeCode == 'DataFormElement' && n.label == 'name');
     final link = await pump(tester, element, root);
 
@@ -154,7 +155,7 @@ void main() {
   });
 
   test('grid columns are GridTableColumn nodes', () {
-    final root = AppConfigNode.fromJson({
+    final root = AppConfigNode.fromJson(withFormTrees({
       ...tree,
       'dataForms': [
         {'id': 10, 'code': 'camera', 'entity': 'CAMERA', 'elements': [
@@ -162,13 +163,13 @@ void main() {
             'tableColumns': [{'id': 13, 'code': 'col', 'key': 'name', 'header': 'Name'}]},
         ]},
       ],
-    });
+    }));
     final col = findNode(root, (n) => n.label == 'col');
     expect(col.typeCode, 'GridTableColumn');
   });
 
   test('a provider with a filter expression is flagged', () {
-    final root = AppConfigNode.fromJson({
+    final root = AppConfigNode.fromJson(withFormTrees({
       ...tree,
       'entityProviders': [
         {'id': 40, 'code': 'plain', 'entityType': 'CAMERA', 'sortFields': []},
@@ -177,7 +178,7 @@ void main() {
             {'id': 43, 'code': 'c', 'type': 'COMPARISON', 'expressionRef': 'isSet', 'children': []},
           ]}},
       ],
-    });
+    }));
     expect(findNode(root, (n) => n.label == 'plain').usesExpressionFilter, isFalse);
     expect(findNode(root, (n) => n.label == 'byExpr').usesExpressionFilter, isTrue);
   });

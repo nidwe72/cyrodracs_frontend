@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_graphql.dart';
+import '../support/form_trees.dart';
 
 /// The config editor's Entity drop-down offers the entity type names the
 /// backend sends (query entityTypeNames, separation S2b): in the backend's
@@ -38,7 +39,7 @@ void main() {
       {Duration? delay}) async {
     final link = installFakeGraphQl(handler);
     if (delay != null) link.delay = (_, __) => delay;
-    final root = AppConfigNode.fromJson(tree(entity));
+    final root = AppConfigNode.fromJson(withFormTrees(tree(entity)));
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: AppConfigDetailPanel(
@@ -95,7 +96,7 @@ void main() {
   testWidgets('the names are asked once and shared by later panels', (tester) async {
     final link = await pump(tester, 'CAMERA', answer);
     await tester.pumpAndSettle();
-    final root = AppConfigNode.fromJson(tree('BRAND'));
+    final root = AppConfigNode.fromJson(withFormTrees(tree('BRAND')));
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: AppConfigDetailPanel(

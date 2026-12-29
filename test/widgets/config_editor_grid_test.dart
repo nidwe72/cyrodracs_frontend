@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_graphql.dart';
+import '../support/form_trees.dart';
 
 /// A table (GRID) is edited in the config editor: its row form, "+",
 /// parent reference and context bindings (gridElement.md G9); rule
@@ -96,7 +97,7 @@ void main() {
   }
 
   testWidgets('a context binding gets its target and source', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final binding = findNode(root, (n) => n.isContextBinding);
     final link = await pump(tester, binding, root);
 
@@ -118,7 +119,7 @@ void main() {
   });
 
   testWidgets('a table offers as parent reference only references to the form\'s type', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final mounts = findNode(root, (n) => n.label == 'mounts' && n.typeCode == 'DataFormElement');
     final link = await pump(tester, mounts, root);
 
@@ -142,7 +143,7 @@ void main() {
   });
 
   testWidgets('a table names its row form and can hide "+"', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final others = findNode(root, (n) => n.label == 'others' && n.typeCode == 'DataFormElement');
     final link = await pump(tester, others, root);
 
@@ -166,7 +167,7 @@ void main() {
   });
 
   testWidgets('a table without provider takes the parent reference choices from its row form', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final others = findNode(root, (n) => n.label == 'others' && n.typeCode == 'DataFormElement');
     final link = await pump(tester, others, root);
     bool askedForRows() => link.calls.any((c) => c.operationName == 'BindingProposals'
@@ -196,7 +197,7 @@ void main() {
   });
 
   test('a table has a context bindings collection, its targets in the row form', () {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final others = findNode(root, (n) => n.label == 'others' && n.typeCode == 'DataFormElement');
     final slot = others.children.singleWhere((c) => c.isCollection && c.childTypeCode == 'ContextBinding');
     expect(slot.parentId, 13);
@@ -206,7 +207,7 @@ void main() {
   });
 
   testWidgets('rule dropdowns offer only BOOLEAN_VALUE expressions', (tester) async {
-    final root = AppConfigNode.fromJson(tree);
+    final root = AppConfigNode.fromJson(withFormTrees(tree));
     final name = findNode(root, (n) => n.label == 'name' && n.typeCode == 'DataFormElement');
     await pump(tester, name, root);
 

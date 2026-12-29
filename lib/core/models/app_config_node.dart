@@ -329,6 +329,127 @@ class AppConfigNode {
   // JSON parsing
   // ---------------------------------------------------------------------------
 
+  /// The Inputs (kind `DataFormElement`) and Tables (kind `Table`) of a
+  /// form's tree JSON (`dataForms.tree`), in tree order: the pieces of its
+  /// content slot. Other pieces (not drawn in forms yet) are left out.
+  static List<Map<String, dynamic>> formFields(Object? tree) {
+    if (tree is! Map) return const [];
+    final content = tree['content'];
+    if (content is! Map) return const [];
+    return [
+      for (final c in (content['children'] as List?) ?? const [])
+        if (c is Map && (c['kind'] == 'DataFormElement' || c['kind'] == 'Table')) c.cast<String, dynamic>(),
+    ];
+  }
+
+  /// The node of one Input or Table of a form tree (see [formFields]).
+  static AppConfigNode _fieldNode(Map<String, dynamic> n) {
+    Map<String, dynamic> map(Object? o) => o is Map ? o.cast<String, dynamic>() : const <String, dynamic>{};
+    int? idOf(Map<String, dynamic> m, String property) => (map(m['ids'])[property] as num?)?.toInt();
+    String? ruleRef(String rule) => map(n[rule])['expressionRef'] as String?;
+    final table = n['kind'] == 'Table';
+    final elemId = (n['id'] as num?)?.toInt();
+    final dataFormRef = n['dataFormRef'] as String?;
+
+    // Columns of a table
+    final gridColumnNodes = <AppConfigNode>[
+      for (final col in (n['tableColumns'] as List?) ?? const [])
+        if (col is Map)
+          AppConfigNode(
+            label: col['code'] as String,
+            kind: AppConfigNodeKind.instance,
+            id: (col['id'] as num?)?.toInt(),
+            typeCode: 'GridTableColumn',
+            dataBinding: col['key'] as String?,
+            dataBindingNodeId: idOf(col.cast<String, dynamic>(), 'key'),
+            viewNodeLabel: col['header'] as String?,
+            viewNodeLabelNodeId: idOf(col.cast<String, dynamic>(), 'header'),
+            entityRendererRef: col['entityRendererRef'] as String?,
+            entityRendererRefNodeId: idOf(col.cast<String, dynamic>(), 'entityRendererRef'),
+            restrictByVisibleRows: col['restrictByVisibleRows'] as bool? ?? true,
+            children: const [],
+          ),
+    ];
+
+    // Context bindings of a table: fill fields of its row form (G9.6)
+    final bindingNodes = <AppConfigNode>[
+      for (final b in (n['contextBindings'] as List?) ?? const [])
+        if (b is Map)
+          AppConfigNode(
+            label: b['code'] as String? ?? '',
+            kind: AppConfigNodeKind.instance,
+            id: (b['id'] as num?)?.toInt(),
+            typeCode: 'ContextBinding',
+            contextTarget: b['target'] as String?,
+            contextSource: b['source'] as String?,
+            contextTargetFormRef: dataFormRef,
+            children: [
+              if (b['target'] != null)
+                AppConfigNode(
+                  label: b['target'] as String,
+                  kind: AppConfigNodeKind.instance,
+                  typeCode: 'ContextBindingTarget',
+                  children: const [],
+                ),
+              if (b['source'] != null)
+                AppConfigNode(
+                  label: b['source'] as String,
+                  kind: AppConfigNodeKind.instance,
+                  typeCode: 'ContextBindingSource',
+                  children: const [],
+                ),
+            ],
+          ),
+    ];
+
+    return AppConfigNode(
+      label: n['code'] as String,
+      kind: AppConfigNodeKind.instance,
+      id: elemId,
+      typeCode: 'DataFormElement',
+      typeValue: table ? 'GRID' : n['editor'] as String?,
+      typeNodeId: table ? null : idOf(n, 'editor'),
+      dataBinding: n['binding'] as String?,
+      dataBindingNodeId: idOf(n, 'binding'),
+      entityProviderRef: n['entityProviderRef'] as String?,
+      entityProviderRefNodeId: idOf(n, 'entityProviderRef'),
+      entityRendererRef: n['entityRendererRef'] as String?,
+      entityRendererRefNodeId: idOf(n, 'entityRendererRef'),
+      reloadOnChangeOf: (n['reloadOnChangeOf'] as List<dynamic>?)?.cast<String>() ?? const [],
+      mandatory: n['mandatory'] as bool? ?? false,
+      editable: n['editable'] as bool? ?? false,
+      toneValue: n['tone'] as String?,
+      bindingProblem: n['bindingProblem'] as String?,
+      options: (n['options'] as List<dynamic>?)?.cast<String>() ?? const [],
+      parentReference: n['parentReference'] as String?,
+      // a table: the form of its rows, and "+" (G9c)
+      dataFormRef: dataFormRef,
+      allowAdd: n['allowAdd'] as bool? ?? true,
+      editabilityExpressionRef: ruleRef('editabilityRule'),
+      visibilityExpressionRef: ruleRef('visibilityRule'),
+      visibilityExpressionRefNodeId: idOf(map(n['visibilityRule']), 'expressionRef'),
+      validityExpressionRef: ruleRef('validityRule'),
+      children: [
+        if (table) ...[
+          AppConfigNode(
+            label: 'tableColumns',
+            kind: AppConfigNodeKind.collection,
+            childTypeCode: 'GridTableColumn',
+            parentId: elemId,
+            children: gridColumnNodes,
+          ),
+          AppConfigNode(
+            label: 'contextBindings',
+            kind: AppConfigNodeKind.collection,
+            childTypeCode: 'ContextBinding',
+            parentId: elemId,
+            children: bindingNodes,
+          ),
+        ],
+      ],
+    );
+  }
+
   /// Builds the whole tree from the backend's AppConfig JSON.
   static AppConfigNode fromJson(Map<String, dynamic> json) {
     final rootId = (json['id'] as num).toInt();
@@ -344,117 +465,13 @@ class AppConfigNode {
       final formId = (form['id'] as num).toInt();
       final formCode = form['code'] as String;
 
-      final elementsRaw =
-          (form['elements'] as List<dynamic>?) ?? [];
-      final elementNodes = <AppConfigNode>[];
-
-      for (final elemItem in elementsRaw) {
-        final elem = elemItem as Map<String, dynamic>;
-        final elemId = (elem['id'] as num?)?.toInt();
-        final elemType = elem['type'] as String?;
-
-        // Parse GridTableColumn children for GRID elements
-        final gridColumnNodes = <AppConfigNode>[];
-        final columnsRaw = (elem['tableColumns'] as List<dynamic>?) ?? [];
-        for (final col in columnsRaw) {
-          final c = col as Map<String, dynamic>;
-          gridColumnNodes.add(AppConfigNode(
-            label: c['code'] as String,
-            kind: AppConfigNodeKind.instance,
-            id: (c['id'] as num?)?.toInt(),
-            typeCode: 'GridTableColumn',
-            dataBinding: c['key'] as String?,
-            dataBindingNodeId: (c['keyNodeId'] as num?)?.toInt(),
-            viewNodeLabel: c['header'] as String?,
-            viewNodeLabelNodeId: (c['headerNodeId'] as num?)?.toInt(),
-            entityRendererRef: c['entityRendererRef'] as String?,
-            entityRendererRefNodeId: (c['entityRendererRefNodeId'] as num?)?.toInt(),
-            restrictByVisibleRows: c['restrictByVisibleRows'] as bool? ?? true,
-            children: const [],
-          ));
-        }
-
-        // Context bindings of a GRID: fill fields of its row form (G9.6)
-        final bindingNodes = <AppConfigNode>[];
-        for (final b in (elem['contextBindings'] as List<dynamic>?) ?? const []) {
-          final bm = b as Map<String, dynamic>;
-          bindingNodes.add(AppConfigNode(
-            label: bm['code'] as String? ?? '',
-            kind: AppConfigNodeKind.instance,
-            id: (bm['id'] as num?)?.toInt(),
-            typeCode: 'ContextBinding',
-            contextTarget: bm['target'] as String?,
-            contextSource: bm['source'] as String?,
-            contextTargetFormRef: elem['dataFormRef'] as String?,
-            children: [
-              if (bm['target'] != null)
-                AppConfigNode(
-                  label: bm['target'] as String,
-                  kind: AppConfigNodeKind.instance,
-                  typeCode: 'ContextBindingTarget',
-                  children: const [],
-                ),
-              if (bm['source'] != null)
-                AppConfigNode(
-                  label: bm['source'] as String,
-                  kind: AppConfigNodeKind.instance,
-                  typeCode: 'ContextBindingSource',
-                  children: const [],
-                ),
-            ],
-          ));
-        }
-
-        final elemChildren = <AppConfigNode>[];
-        if (elemType == 'GRID' || gridColumnNodes.isNotEmpty) {
-          elemChildren.add(AppConfigNode(
-            label: 'tableColumns',
-            kind: AppConfigNodeKind.collection,
-            childTypeCode: 'GridTableColumn',
-            parentId: elemId,
-            children: gridColumnNodes,
-          ));
-        }
-        if (elemType == 'GRID' || bindingNodes.isNotEmpty) {
-          elemChildren.add(AppConfigNode(
-            label: 'contextBindings',
-            kind: AppConfigNodeKind.collection,
-            childTypeCode: 'ContextBinding',
-            parentId: elemId,
-            children: bindingNodes,
-          ));
-        }
-
-        elementNodes.add(AppConfigNode(
-          label: elem['code'] as String,
-          kind: AppConfigNodeKind.instance,
-          id: elemId,
-          typeCode: 'DataFormElement',
-          typeValue: elemType,
-          typeNodeId: (elem['typeNodeId'] as num?)?.toInt(),
-          dataBinding: elem['dataBinding'] as String?,
-          dataBindingNodeId: (elem['dataBindingNodeId'] as num?)?.toInt(),
-          entityProviderRef: elem['entityProviderRef'] as String?,
-          entityProviderRefNodeId: (elem['entityProviderRefNodeId'] as num?)?.toInt(),
-          entityRendererRef: elem['entityRendererRef'] as String?,
-          entityRendererRefNodeId: (elem['entityRendererRefNodeId'] as num?)?.toInt(),
-          reloadOnChangeOf: (elem['reloadOnChangeOf'] as List<dynamic>?)?.cast<String>() ?? const [],
-          mandatory: elem['mandatory'] as bool? ?? false,
-          editable: elem['editable'] as bool? ?? false,
-          toneValue: elem['tone'] as String?,
-          bindingProblem: elem['bindingProblem'] as String?,
-          options: (elem['options'] as List<dynamic>?)?.cast<String>() ?? const [],
-          parentReference: elem['parentReference'] as String?,
-          // GRID: the form of its rows, and "+" (G9c)
-          dataFormRef: elem['dataFormRef'] as String?,
-          allowAdd: elem['allowAdd'] as bool? ?? true,
-          editabilityExpressionRef: (elem['editabilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
-          visibilityExpressionRef: (elem['visibilityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
-          visibilityExpressionRefNodeId: ((elem['visibilityRule'] as Map<String, dynamic>?)?['expressionRefNodeId'] as num?)?.toInt(),
-          validityExpressionRef: (elem['validityRule'] as Map<String, dynamic>?)?['expressionRef'] as String?,
-          children: elemChildren,
-        ));
-      }
+      // The form's Inputs and Tables, read from its tree (`dataForms.tree`;
+      // the flat list `dataForms.elements` is gone since 0.9.0, phase RFLAT):
+      // one node per piece of the content slot, with the node ids of its
+      // properties (the tree's `ids`), so the detail panel edits them as before.
+      final elementNodes = <AppConfigNode>[
+        for (final piece in formFields(form['tree'])) _fieldNode(piece),
+      ];
 
       dataFormNodes.add(AppConfigNode(
         label: formCode,
@@ -792,26 +809,6 @@ class AppConfigNode {
     for (final child in children) {
       final found = child.findChild(parentId, typeCode);
       if (found != null) return found;
-    }
-    return null;
-  }
-
-  /// The element [elementCode] of the form with DB id [formId], or null.
-  AppConfigNode? findDataFormElement(int formId, String elementCode) {
-    for (final child in children) {
-      if (child.isCollection && child.label == 'dataForms') {
-        for (final form in child.children) {
-          if (form.id == formId) {
-            for (final coll in form.children) {
-              if (coll.isCollection && coll.label == 'elements') {
-                for (final elem in coll.children) {
-                  if (elem.label == elementCode) return elem;
-                }
-              }
-            }
-          }
-        }
-      }
     }
     return null;
   }

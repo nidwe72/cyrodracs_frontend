@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_graphql.dart';
 import '../support/finders.dart';
+import '../support/form_trees.dart';
 
 /// The tree editor of renderers and forms (renderables.md RN7.3, RN15.16;
 /// mock-up mock-1b6; phase 1b-6): the pieces in the tree with the empty
@@ -101,7 +102,7 @@ void main() {
 
   group('the editor tree', () {
     test('a renderer shows its layout, pieces and the empty title slot of a group', () {
-      final tree = editorTree(AppConfigNode.fromJson(appConfig()), kinds);
+      final tree = editorTree(AppConfigNode.fromJson(withFormTrees(appConfig())), kinds);
       final card = collection(tree, 'entityRenderers').children.single;
       expect(card.children.map((c) => c.label), ['card_layout', 'title', 'box', 'city', 'organiser']);
       final organiser = card.children.last as EditorNode;
@@ -115,7 +116,7 @@ void main() {
     });
 
     test('a tree form shows its content slot with the Input of today and the other pieces', () {
-      final tree = editorTree(AppConfigNode.fromJson(appConfig()), kinds);
+      final tree = editorTree(AppConfigNode.fromJson(withFormTrees(appConfig())), kinds);
       final form = collection(tree, 'dataForms').children.single;
       expect(form.children.map((c) => c.label), ['eventForm_title', 'eventForm_content']);
       final content = form.children.last;
@@ -126,12 +127,12 @@ void main() {
     });
 
     test('a converted renderer (with a template) is edited in the tree since the switch (1b-8)', () {
-      final tree = editorTree(AppConfigNode.fromJson(appConfig(template: '{{title}}')), kinds);
+      final tree = editorTree(AppConfigNode.fromJson(withFormTrees(appConfig(template: '{{title}}'))), kinds);
       final card = collection(tree, 'entityRenderers').children.single;
       final owner = (card.children[1] as EditorNode).owner;
       expect(owner.readOnly, isFalse);
       expect(owner.converted, isTrue);
-      final drawn = editorTree(AppConfigNode.fromJson(appConfig()), kinds);
+      final drawn = editorTree(AppConfigNode.fromJson(withFormTrees(appConfig())), kinds);
       expect((collection(drawn, 'entityRenderers').children.single.children[1] as EditorNode).owner.converted, isFalse,
           reason: 'a renderer without a template is no longer converted');
     });
@@ -139,7 +140,7 @@ void main() {
 
   group('moves and inserts', () {
     TreePlace place(List<int> path) {
-      final tree = editorTree(AppConfigNode.fromJson(appConfig()), kinds);
+      final tree = editorTree(AppConfigNode.fromJson(withFormTrees(appConfig())), kinds);
       final nodes = <AppConfigNode>[tree];
       for (final i in [tree.children.indexOf(collection(tree, 'entityRenderers')), 0, ...path]) {
         nodes.add(nodes.last.children[i]);
@@ -201,7 +202,7 @@ void main() {
     Future<void> pump(WidgetTester tester, {String? template}) async {
       answer = appConfig(template: template);
       link = installFakeGraphQl((name, vars) => switch (name) {
-            'AppConfigFields' => {'appConfig': answer},
+            'AppConfigFields' => {'appConfig': withFormTrees(answer)},
             'ConfigKinds' => {'configKinds': kindsJson},
             'EditSession' => {
                 'configEditSession': {'copyTakenAt': '2026-12-29 10:00', 'undoSteps': ['move city up'], 'redoSteps': []}

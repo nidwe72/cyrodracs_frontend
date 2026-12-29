@@ -234,24 +234,6 @@ const _appConfigFields = r'''
     dataForms {
       id code entity label
       tree
-      elements {
-        id code type dataBinding
-        entityProviderRef entityRendererRef
-        mandatory
-        editable
-        tone
-        bindingProblem
-        options
-        parentReference
-        dataFormRef
-        allowAdd
-        reloadOnChangeOf
-        visibilityRule { expressionRef }
-        editabilityRule { expressionRef }
-        validityRule { expressionRef }
-        tableColumns { id code key header entityRendererRef restrictByVisibleRows }
-        contextBindings { id code target source }
-      }
     }
     entityProviders {
       id code entityType
@@ -624,29 +606,6 @@ class AppConfigService {
           'typeCode': typeCode,
           'code': code,
           if (enumValue != null) 'enumValue': enumValue,
-        },
-      },
-    );
-  }
-
-  Future<AppConfigNode?> addDataFormElement({
-    required int parentFormId,
-    required String code,
-    String? typeValue,
-    bool editable = false,
-  }) async {
-    return _mutateWithVars(
-      r'''
-        mutation AddElement($input: AddDataFormElementInput!, $edit: ConfigEditInput) {
-          addDataFormElement(input: $input, edit: $edit) { ...AppConfigFields }
-        }
-      ''',
-      {
-        'input': {
-          'parentFormId': parentFormId,
-          'code': code,
-          if (typeValue != null) 'type': typeValue,
-          'editable': editable,
         },
       },
     );
