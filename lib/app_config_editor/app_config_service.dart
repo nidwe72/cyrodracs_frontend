@@ -12,12 +12,22 @@ class BindingCompletion {
   final String? suggestedElementType;
   final String? referencedEntityType;
 
+  /// Asked for a form (formDesigner.md DS3.6): an Input of the form is
+  /// bound to this path already (✓ in the designer's Fields tab).
+  final bool bound;
+
+  /// Asked for a form: the label a new Input gets (`foundedYear` →
+  /// "Founded year", FD31 B).
+  final String? suggestedLabel;
+
   const BindingCompletion({
     required this.segment,
     required this.javaType,
     required this.leaf,
     this.suggestedElementType,
     this.referencedEntityType,
+    this.bound = false,
+    this.suggestedLabel,
   });
 
   factory BindingCompletion.fromJson(Map<String, dynamic> json) {
@@ -27,8 +37,147 @@ class BindingCompletion {
       leaf: json['leaf'] as bool,
       suggestedElementType: json['suggestedElementType'] as String?,
       referencedEntityType: json['referencedEntityType'] as String?,
+      bound: json['bound'] as bool? ?? false,
+      suggestedLabel: json['suggestedLabel'] as String?,
     );
   }
+}
+
+/// A many-to-one link of another entity type to a form's entity: a
+/// candidate for a Table (formDesigner.md DS3.6, DS4.1; `ReverseLinkProposal`).
+class ReverseLink {
+  const ReverseLink({
+    required this.suggestedCode,
+    required this.entityType,
+    required this.entityLabel,
+    required this.linkField,
+    this.forms = const [],
+    this.suggestedForm,
+    this.suggestedColumns = const [],
+    this.bound = false,
+  });
+
+  factory ReverseLink.fromJson(Map<String, dynamic> j) => ReverseLink(
+        suggestedCode: j['suggestedCode'] as String? ?? '',
+        entityType: j['entityType'] as String? ?? '',
+        entityLabel: j['entityLabel'] as String? ?? '',
+        linkField: j['linkField'] as String? ?? '',
+        forms: [for (final f in (j['forms'] as List?) ?? const []) '$f'],
+        suggestedForm: j['suggestedForm'] as String?,
+        suggestedColumns: [for (final c in (j['suggestedColumns'] as List?) ?? const []) '$c'],
+        bound: j['bound'] as bool? ?? false,
+      );
+
+  /// The new Table's code (the plural of the entity, `addresses`).
+  final String suggestedCode;
+  final String entityType;
+  final String entityLabel;
+
+  /// The link on the row entity (`contact` of `Address.contact`).
+  final String linkField;
+
+  /// The forms of the row entity; [suggestedForm] the only one, else null.
+  final List<String> forms;
+  final String? suggestedForm;
+  final List<String> suggestedColumns;
+
+  /// A Table of the form shows these rows already.
+  final bool bound;
+}
+
+/// The fields of a form's entity for the designer's Fields tab
+/// (`bindingProposals(formCode)`, formDesigner.md DS3.6).
+class FormFieldProposals {
+  const FormFieldProposals({required this.entityLabel, required this.completions, this.reverseLinks = const []});
+
+  final String entityLabel;
+  final List<BindingCompletion> completions;
+  final List<ReverseLink> reverseLinks;
+}
+
+/// One use of a code in the configuration (`ConfigUse`, formDesigner.md
+/// DS6.3): a reload entry of a piece (cleaned up with a delete), a form
+/// use (menu entry, row form), a provider, renderer or expression use.
+class ConfigUseInfo {
+  const ConfigUseInfo({
+    required this.code,
+    required this.kind,
+    this.typeCode,
+    this.nodeId,
+    this.holderId,
+    this.holderCode,
+    this.holderType,
+    this.ownerId,
+    this.ownerCode,
+    this.ownerType,
+    this.cleanedUp = false,
+  });
+
+  factory ConfigUseInfo.fromJson(Map<String, dynamic> j) => ConfigUseInfo(
+        code: j['code'] as String? ?? '',
+        kind: j['kind'] as String? ?? '',
+        typeCode: j['typeCode'] as String?,
+        nodeId: (j['nodeId'] as num?)?.toInt(),
+        holderId: (j['holderId'] as num?)?.toInt(),
+        holderCode: j['holderCode'] as String?,
+        holderType: j['holderType'] as String?,
+        ownerId: (j['ownerId'] as num?)?.toInt(),
+        ownerCode: j['ownerCode'] as String?,
+        ownerType: j['ownerType'] as String?,
+        cleanedUp: j['cleanedUp'] as bool? ?? false,
+      );
+
+  final String code;
+
+  /// FORM, PROVIDER, RENDERER, EXPRESSION or RELOAD.
+  final String kind;
+  final String? typeCode;
+  final int? nodeId;
+  final int? holderId;
+  final String? holderCode;
+  final String? holderType;
+  final int? ownerId;
+  final String? ownerCode;
+  final String? ownerType;
+
+  /// Removed together with a delete of the piece (a reload entry).
+  final bool cleanedUp;
+
+  /// "the Input firstName of contactForm" or "the menu entry contacts".
+  String get where {
+    final holder = holderCode == null ? '' : '${holderType == 'DataFormElement' ? 'Input' : holderType ?? ''} $holderCode'.trim();
+    final owner = ownerCode == null ? '' : '${ownerType == 'DataForm' ? 'form' : ownerType ?? ''} $ownerCode'.trim();
+    if (holder.isEmpty) return owner;
+    if (owner.isEmpty || holderCode == ownerCode) return holder;
+    return '$holder of $owner';
+  }
+}
+
+/// A child inserted together with its parent in one change
+/// (`InsertChildInput`, formDesigner.md DS6.2): a Table's columns.
+class InsertChild {
+  const InsertChild({required this.typeCode, required this.code, this.values = const [], this.children = const []});
+
+  final String typeCode;
+  final String code;
+  final List<ChildValueInput> values;
+  final List<InsertChild> children;
+
+  Map<String, dynamic> toJson() => {
+        'typeCode': typeCode,
+        'code': code,
+        'values': values.map((v) => v.toJson()).toList(),
+        if (children.isNotEmpty) 'children': children.map((c) => c.toJson()).toList(),
+      };
+}
+
+/// One stored record for the designer's record picker (`records`,
+/// formDesigner.md DS3.5): its id and its label (by a renderer, else "#id").
+class RecordOption {
+  const RecordOption(this.id, this.label);
+
+  final int id;
+  final String label;
 }
 
 class EntityOption {
@@ -369,6 +518,7 @@ class AppConfigService {
     required String code,
     int? position,
     List<ChildValueInput> values = const [],
+    List<InsertChild> children = const [],
   }) {
     return _mutateWithVars(
       r'''
@@ -384,6 +534,7 @@ class AppConfigService {
           'code': code,
           if (position != null) 'position': position,
           'values': values.map((v) => v.toJson()).toList(),
+          if (children.isNotEmpty) 'children': children.map((c) => c.toJson()).toList(),
         },
       },
     );
@@ -720,6 +871,83 @@ class AppConfigService {
     }
     return BindingProposalResponse.fromJson(
         result.data!['bindingProposals'] as Map<String, dynamic>);
+  }
+
+  /// The fields of form [formCode]'s entity below [prefix] with `bound`
+  /// and `suggestedLabel`, and (at the top, no prefix) the reverse links
+  /// (formDesigner.md DS3.6; the designer's Fields tab).
+  Future<FormFieldProposals> fetchFormFields(String formCode, {String prefix = ''}) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query FormBindingProposals($formCode: String, $prefix: String) {
+          bindingProposals(formCode: $formCode, prefix: $prefix) {
+            entityLabel
+            completions { segment javaType leaf suggestedElementType referencedEntityType bound suggestedLabel }
+            reverseLinks { suggestedCode entityType entityLabel linkField forms suggestedForm suggestedColumns bound }
+          }
+        }
+      '''),
+      variables: {'formCode': formCode, 'prefix': prefix},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    final m = result.data?['bindingProposals'] as Map<String, dynamic>? ?? const {};
+    return FormFieldProposals(
+      entityLabel: m['entityLabel'] as String? ?? '',
+      completions: [
+        for (final c in (m['completions'] as List?) ?? const []) BindingCompletion.fromJson((c as Map).cast<String, dynamic>()),
+      ],
+      reverseLinks: [
+        for (final r in (m['reverseLinks'] as List?) ?? const []) ReverseLink.fromJson((r as Map).cast<String, dynamic>()),
+      ],
+    );
+  }
+
+  /// Who uses [code] (formDesigner.md DS6.3, DS4.4): with [formId] the
+  /// reload entries naming that piece of the form (cleaned up with a
+  /// delete); without it the uses of a form's, provider's, renderer's or
+  /// expression's code.
+  Future<List<ConfigUseInfo>> fetchConfigUses(String code, {int? formId}) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query ConfigUses($code: String!, $formId: Int) {
+          configUses(code: $code, formId: $formId) {
+            code kind typeCode nodeId holderId holderCode holderType ownerId ownerCode ownerType cleanedUp
+          }
+        }
+      '''),
+      variables: {'code': code, if (formId != null) 'formId': formId},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    return [
+      for (final u in (result.data?['configUses'] as List?) ?? const []) ConfigUseInfo.fromJson((u as Map).cast<String, dynamic>()),
+    ];
+  }
+
+  /// The stored records of [entityType] for the designer's record picker
+  /// (formDesigner.md DS3.5), each labelled by a renderer of the entity,
+  /// else "#id"; narrowed by [search].
+  Future<List<RecordOption>> fetchRecords(String entityType, {String? search, int? size}) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query Records($entityType: String!, $search: String, $size: Int) {
+          records(entityType: $entityType, search: $search, size: $size) { totalCount items { id label } }
+        }
+      '''),
+      variables: {
+        'entityType': entityType,
+        if (search != null && search.isNotEmpty) 'search': search,
+        if (size != null) 'size': size,
+      },
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    final items = (result.data?['records'] as Map?)?['items'] as List? ?? const [];
+    return [
+      for (final i in items)
+        if ((i as Map)['id'] != null) RecordOption((i['id'] as num).toInt(), i['label'] as String? ?? '#${i['id']}'),
+    ];
   }
 
   Future<AppConfigNode?> updateDataFormElementFull({

@@ -10,6 +10,7 @@ import '../theme/field_colors.dart';
 import 'app_config_service.dart';
 import 'config_node_data_source.dart';
 import 'expression_editor_dialog.dart';
+import 'pending_edits.dart';
 
 const _kTypeValues = [
   'INPUT_STRING',
@@ -126,6 +127,15 @@ class AppConfigDetailPanel extends StatefulWidget {
   /// across tree reloads); null: the panel keeps its own.
   final ConfigFormControllers? configForms;
 
+  /// The editor's unsaved changes (FD34 B, FD30 A): the panel reports its
+  /// changes there, so leaving the piece asks Save / Discard / Stay.
+  final PendingEdits? pending;
+
+  /// Deletes the node shown in the editor's way (the designer asks who
+  /// uses a piece first, formDesigner.md DS4.4); null: the panel's own
+  /// confirmation.
+  final Future<void> Function(AppConfigNode node)? onDelete;
+
   const AppConfigDetailPanel({
     super.key,
     this.node,
@@ -134,6 +144,8 @@ class AppConfigDetailPanel extends StatefulWidget {
     required this.service,
     required this.onTreeChanged,
     this.configForms,
+    this.pending,
+    this.onDelete,
   });
 
   @override
@@ -148,6 +160,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   late TextEditingController _viewContentCtrl;
   late TextEditingController _tableColKeyCtrl;
   late TextEditingController _tableColHeaderCtrl;
+  /// An Input's label (FD31 B).
+  late TextEditingController _inputLabelCtrl;
   String _selectedType = _kTypeValues.first;
   String? _selectedEntity;
   // Entity type names for the Entity drop-down, loaded from the backend
@@ -252,6 +266,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         text: n?.dataBinding ?? '');
     _tableColHeaderCtrl = TextEditingController(
         text: n?.viewNodeLabel ?? '');
+    _inputLabelCtrl = TextEditingController(text: n?.inputLabel ?? '');
     _selectedType = n?.typeValue ?? _kTypeValues.first;
     _selectedEntity = n?.entityValue;
     _selectedEntityProviderRef = n?.entityProviderRef;
@@ -309,10 +324,21 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     if (n != null && n.isEntityRenderer && !n.hasTree && n.entityValue != null) {
       _fetchTemplateCompletions(n.entityValue!);
     }
+    // the unsaved changes follow the typed text too (FD30 A)
+    for (final c in [_codeCtrl, _dataBindingCtrl, _templateCtrl, _viewLabelCtrl, _viewContentCtrl, _tableColKeyCtrl,
+      _tableColHeaderCtrl, _inputLabelCtrl, _expressionBodyCtrl, _expressionDescCtrl, _filterFieldCtrl, _filterValueCtrl,
+      _sortFieldCtrl]) {
+      c.addListener(_report);
+    }
+    if (n != null && n.isInstance && n.id != null) {
+      widget.pending?.attach(this, piece: n.label, count: () => _changeCount, save: () => _onSave(n));
+    }
   }
 
   @override
   void dispose() {
+    widget.pending?.detach(this);
+    _inputLabelCtrl.dispose();
     _ownConfigForms?.dispose();
     _codeCtrl.dispose();
     _dataBindingCtrl.dispose();
@@ -499,6 +525,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   Widget _parentReferenceDropdown() {
     final options = {..._parentReferenceOptions, if (_parentReference != null) _parentReference!}.toList();
     return testId('configEditor.parentReference', DropdownButtonFormField<String>(
+      isExpanded: true,
       value: _parentReference,
       decoration: InputDecoration(
         labelText: 'Parent reference',
@@ -725,6 +752,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       content = _buildEditForm(n);
     }
 
+    _report();
     if (!widget.stale) return content;
     return ColorFiltered(
       colorFilter: const ColorFilter.matrix([
@@ -1163,6 +1191,18 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 16),
           _codeField(),
+          // An Input's label (FD31 B, formDesigner.md DS4.5)
+          if (n.hasTypeField && _selectedType != 'GRID') ...[
+            const SizedBox(height: 12),
+            testId('configEditor.inputLabel', TextField(
+              controller: _inputLabelCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Label',
+                helperText: 'Shown with the field; empty: the code.',
+                isDense: true,
+              ),
+            )),
+          ],
           if (n.hasEntityField || n.isEntityProvider || n.isEntityRenderer) ...[
             const SizedBox(height: 12),
             _entityDropdown(),
@@ -1246,6 +1286,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
           if (n.isContextBinding) ...[
             const SizedBox(height: 12),
             testId('configEditor.contextBinding.target', DropdownButtonFormField<String>(
+      isExpanded: true,
               value: _elementCodesOf(n.contextTargetFormRef).contains(_contextTarget) ? _contextTarget : null,
               decoration: InputDecoration(
                 labelText: 'Target element',
@@ -1260,6 +1301,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             )),
             const SizedBox(height: 12),
             testId('configEditor.contextBinding.source', DropdownButtonFormField<String>(
+      isExpanded: true,
               value: _contextSource,
               decoration: const InputDecoration(
                 labelText: 'Source',
@@ -1316,10 +1358,25 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             _parentReferenceDropdown(),
           ],
           if (n.hasTypeField) ...[
+            // The Rules section (FD10 A, formDesigner.md DS4.5)
+            const SizedBox(height: 16),
+            testId('configEditor.rules', Text('Rules', style: Theme.of(context).textTheme.titleSmall)),
+            if (n.reloadOnChangeOf.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: testId('configEditor.reloadList', Text('↻ reloads on change of ${n.reloadOnChangeOf.join(', ')}',
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+              ),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: _visibilityExpressionRefDropdown()),
+              _ruleEditButton('visibility', _selectedVisibilityExpressionRef),
+            ]),
             const SizedBox(height: 12),
-            _visibilityExpressionRefDropdown(),
-            const SizedBox(height: 12),
-            _validityExpressionRefDropdown(),
+            Row(children: [
+              Expanded(child: _validityExpressionRefDropdown()),
+              _ruleEditButton('validity', _selectedValidityExpressionRef),
+            ]),
             const SizedBox(height: 8),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -1339,7 +1396,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
           ],
           const SizedBox(height: 16),
           _errorText(),
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
             children: [
               ElevatedButton(
                 onPressed: _loading ? null : () => _onSave(n),
@@ -1406,11 +1465,14 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     );
   }
 
-  Future<void> _onSave(AppConfigNode n) async {
+  /// The changes of node [n] as one `setChildValues` call (one step, one
+  /// undo line: one piece = one unit of work, FD34 B): the new code (null:
+  /// unchanged) and the changed child values; [error] when they cannot be
+  /// saved as they are. Null: nothing changed.
+  ({String? code, List<ChildValueInput> values, String? error})? _changeSet(AppConfigNode n) {
     final code = _codeCtrl.text.trim();
     if (code.isEmpty) {
-      setState(() => _error = 'Code must not be empty.');
-      return;
+      return (code: null, values: const <ChildValueInput>[], error: 'Code must not be empty.');
     }
     final codeChanged = code != n.label;
     final typeChanged = n.hasTypeField && _selectedType != (n.typeValue ?? '');
@@ -1485,6 +1547,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     // DataFormElement validity expression ref (FC1, validity.md VR1)
     final validityExprRefChanged = n.hasTypeField
         && (_selectedValidityExpressionRef ?? '') != (n.validityExpressionRef ?? '');
+    // An Input's label (FD31 B, formDesigner.md DS4.5); a table has none
+    final labelChanged = n.hasTypeField && _selectedType != 'GRID'
+        && _inputLabelCtrl.text.trim() != (n.inputLabel ?? '');
 
     if (!codeChanged && !typeChanged && !entityChanged && !dataBindingChanged
         && !providerRefChanged && !rendererRefChanged && !templateChanged
@@ -1496,6 +1561,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && !sortFieldChanged && !sortDirectionChanged
         && !exprTypeChanged && !exprBaseClassChanged && !exprBodyChanged && !exprDescChanged
         && !filterInjectableRefChanged && !visibilityExprRefChanged && !validityExprRefChanged
+        && !labelChanged
         && !(n.isContextBinding && ((_contextTarget ?? '') != (n.contextTarget ?? '')
             || (_contextSource ?? '') != (n.contextSource ?? '')))
         && !(n.hasTypeField && (_parentReference ?? '') != (n.parentReference ?? ''))
@@ -1503,7 +1569,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && !(n.hasTypeField && (_selectedTone ?? '') != (n.toneValue ?? ''))
         && !(n.hasTypeField && _editable != n.editable)
         && !(n.hasTypeField && (_selectedEditabilityExpressionRef ?? '') != (n.editabilityExpressionRef ?? ''))) {
-      return;
+      return null;
     }
 
     // Every kind is saved with one setChildValues call: changed fields are
@@ -1522,6 +1588,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (entityChanged) values.add(ChildValueInput.enumValue('DataFormEntityType', _selectedEntity, code: '${code}_entity'));
     } else if (n.hasTypeField) {
       if (typeChanged) values.add(ChildValueInput.enumValue('DataFormElementType', _selectedType, code: '${code}_type'));
+      if (labelChanged) values.add(ChildValueInput.text('DataFormElementLabel', emptyToNull(_inputLabelCtrl.text)));
       if (dataBindingChanged) values.add(ChildValueInput.text('DataBinding', emptyToNull(dataBindingText)));
       if (providerRefChanged) values.add(ChildValueInput.text('EntityProviderRef', emptyToNull(_selectedEntityProviderRef)));
       if (rendererRefChanged) values.add(ChildValueInput.text('EntityRendererRef', emptyToNull(_selectedEntityRendererRef)));
@@ -1554,8 +1621,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       }
     } else if (n.isViewNode) {
       if (_selectedViewNodeType.isEmpty) {
-        setState(() => _error = 'A view needs a type.');
-        return;
+        return (code: null, values: const <ChildValueInput>[], error: 'A view needs a type.');
       }
       if (viewNodeTypeChanged) values.add(ChildValueInput.enumValue('ViewNodeType', _selectedViewNodeType, code: '${code}_type'));
       if (viewLabelChanged) values.add(ChildValueInput.text('ViewNodeLabel', emptyToNull(_viewLabelCtrl.text)));
@@ -1598,11 +1664,83 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       }
       if (exprDescChanged) values.add(ChildValueInput.text('ExpressionDescription', emptyToNull(_expressionDescCtrl.text)));
     }
-    await _run(() => widget.service.setChildValues(n.id!,
-        code: codeChanged ? code : null, values: values));
+    return (code: codeChanged ? code : null, values: values, error: null);
+  }
+
+  /// How many properties of the node shown are changed and not saved (for
+  /// the leave dialog and the save state, FD30 A); 0 for a node without
+  /// the hand-built panel.
+  int get _changeCount {
+    final n = widget.node;
+    if (n == null || !n.isInstance || n.id == null || _codedController != null) return 0;
+    final c = _changeSet(n);
+    if (c == null) return 0;
+    final count = c.values.length + (c.code != null ? 1 : 0);
+    return count == 0 ? 1 : count;
+  }
+
+  int _reported = 0;
+
+  /// Tells the editor when the number of unsaved changes moved (after the frame).
+  void _report() {
+    if (widget.pending == null) return;
+    final n = _changeCount;
+    if (n == _reported) return;
+    _reported = n;
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.pending?.changed());
+  }
+
+  /// Saves the changes of [n] as one step; true when saved (or nothing changed).
+  Future<bool> _onSave(AppConfigNode n) async {
+    final c = _changeSet(n);
+    if (c == null) return true;
+    if (c.error != null) {
+      setState(() => _error = c.error);
+      return false;
+    }
+    widget.service.nextStep = 'change ${n.label}';
+    return _run(() => widget.service.setChildValues(n.id!, code: c.code, values: c.values));
+  }
+
+  /// ✎ beside a rule: opens its expression in the expression editor and
+  /// saves a changed body as a step of its own (the expression is another
+  /// configuration item). Greyed while the piece has unsaved changes.
+  Widget _ruleEditButton(String rule, String? code) {
+    AppConfigNode? expression;
+    for (final c in widget.root?.children ?? const <AppConfigNode>[]) {
+      if (c.isCollection && c.label == 'expressions') {
+        for (final e in c.children) {
+          if (e.label == code) expression = e;
+        }
+      }
+    }
+    final x = expression;
+    final dirty = _changeCount > 0;
+    return testId('configEditor.rule.$rule.edit', IconButton(
+      icon: const Icon(Icons.edit, size: 16),
+      tooltip: x == null
+          ? 'No expression chosen'
+          : dirty ? 'Save the piece first' : 'Open $code in the expression editor',
+      onPressed: x == null || x.id == null || dirty || _loading
+          ? null
+          : () async {
+              final result = await ExpressionEditorDialog.show(
+                context,
+                expressionCode: x.label,
+                expressionType: x.typeValue ?? 'INJECTABLE_SNIPPET',
+                baseClass: x.entityValue ?? 'BOOLEAN_VALUE',
+                initialSource: x.dataBinding ?? '',
+              );
+              if (result == null || result == (x.dataBinding ?? '') || !mounted) return;
+              widget.service.nextStep = 'change ${x.label}';
+              await _run(() => widget.service.setChildValues(x.id!,
+                  values: [ChildValueInput.text('ExpressionBody', result.trim().isEmpty ? null : result)]));
+            },
+    ));
   }
 
   Future<void> _onDelete(AppConfigNode n) async {
+    if (widget.onDelete != null) return widget.onDelete!(n);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1662,18 +1800,20 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   // Shared helpers
   // ---------------------------------------------------------------------------
 
-  Future<void> _run(Future<AppConfigNode?> Function() action) async {
+  Future<bool> _run(Future<AppConfigNode?> Function() action) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final tree = await action();
-      if (!mounted) return;
+      if (!mounted) return tree != null;
       if (tree != null) widget.onTreeChanged(tree);
+      return tree != null;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() => _error = e.toString());
+      return false;
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -1710,6 +1850,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     if (names == null) {
       final error = _entityTypeNamesError;
       return testId('configEditor.entity', DropdownButtonFormField<String>(
+      isExpanded: true,
         value: null,
         decoration: InputDecoration(
           labelText: 'Entity',
@@ -1734,6 +1875,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     // a change too
     final locked = widget.node?.isEntityRenderer == true && widget.node?.hasTree == true;
     return testId('configEditor.entity', DropdownButtonFormField<String>(
+      isExpanded: true,
       value: _selectedEntity,
       decoration: InputDecoration(
         labelText: 'Entity',
@@ -1751,13 +1893,17 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         ? _selectedType
         : _kTypeValues.first;
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: value,
       decoration: const InputDecoration(
         labelText: 'Type',
 
         isDense: true,
       ),
+      // No display editors for a new or changed Input (formDesigner.md
+      // DS4.5): an Input that has one keeps it in the list
       items: _kTypeValues
+          .where((v) => !_kDisplayTypes.contains(v) || v == widget.node?.typeValue)
           .map((v) => DropdownMenuItem(value: v, child: Text(v)))
           .toList(),
       onChanged: (v) {
@@ -1983,6 +2129,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
     ];
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: codes.contains(_selectedEntityProviderRef) ? _selectedEntityProviderRef : null,
       decoration: const InputDecoration(
         labelText: 'Entity Provider',
@@ -2004,6 +2151,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
     ];
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: codes.contains(_selectedEntityRendererRef) ? _selectedEntityRendererRef : null,
       decoration: const InputDecoration(
         labelText: 'Entity Renderer',
@@ -2017,6 +2165,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
   Widget _expressionTypeDropdown() {
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: _selectedExpressionType,
       decoration: const InputDecoration(
         labelText: 'Expression Type',
@@ -2032,6 +2181,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
   Widget _injectableBaseClassDropdown() {
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: _selectedInjectableBaseClass,
       decoration: const InputDecoration(
         labelText: 'Base Class',
@@ -2124,6 +2274,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
     ];
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: codes.contains(_selectedFilterInjectableRef) ? _selectedFilterInjectableRef : null,
       decoration: const InputDecoration(
         labelText: 'Filter Injectable (Expression)',
@@ -2172,6 +2323,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         )),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
+      isExpanded: true,
         value: codes.contains(_selectedEditabilityExpressionRef) ? _selectedEditabilityExpressionRef : null,
         decoration: const InputDecoration(
           labelText: 'Editability Expression (Boolean)',
@@ -2194,6 +2346,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
     ];
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: codes.contains(_selectedVisibilityExpressionRef) ? _selectedVisibilityExpressionRef : null,
       decoration: const InputDecoration(
         labelText: 'Visibility Expression (Boolean)',
@@ -2213,6 +2366,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
     ];
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       // ignore: deprecated_member_use
       value: codes.contains(_selectedValidityExpressionRef) ? _selectedValidityExpressionRef : null,
       decoration: const InputDecoration(
@@ -2487,6 +2641,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         ? _selectedViewNodeType
         : _kViewNodeTypes.first;
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: value,
       decoration: const InputDecoration(
         labelText: 'View Node Type',
@@ -2518,6 +2673,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
     ];
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: codes.contains(_selectedDataFormRef) ? _selectedDataFormRef : null,
       decoration: InputDecoration(
         labelText: 'Data Form',
@@ -2777,6 +2933,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
     ];
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: codes.contains(_selectedTableColRendererRef) ? _selectedTableColRendererRef : null,
       decoration: const InputDecoration(
         labelText: 'Renderer (for relationship columns)',
@@ -2815,6 +2972,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
   Widget _filterNodeTypeDropdown() {
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: _kFilterNodeTypes.contains(_selectedFilterNodeType)
           ? _selectedFilterNodeType : _kFilterNodeTypes.first,
       decoration: const InputDecoration(
@@ -2951,6 +3109,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
   Widget _filterOperatorDropdown() {
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: _kFilterOperators.contains(_selectedFilterOperator)
           ? _selectedFilterOperator : _kFilterOperators.first,
       decoration: const InputDecoration(
@@ -3076,6 +3235,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
   Widget _sortDirectionDropdown() {
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       value: _kSortDirections.contains(_selectedSortDirection)
           ? _selectedSortDirection : _kSortDirections.first,
       decoration: const InputDecoration(

@@ -7,8 +7,22 @@ import 'app_config_tree_row.dart';
 import 'app_config_detail_panel.dart';
 import 'config_kinds.dart';
 import 'config_node_data_source.dart';
+import 'designer/designer_view.dart';
 import 'editor_tree.dart';
+import 'pending_edits.dart';
 import 'tree_editor.dart';
+
+/// What a step of the session changed, kept by the editor beside the
+/// server's undo log (FD29 A): its renderer or form and its node, so the
+/// first undo of a step elsewhere opens it before the second undoes it.
+class _StepTarget {
+  const _StepTarget({required this.ownerId, required this.ownerCode, required this.form, this.nodeId});
+
+  final int ownerId;
+  final String ownerCode;
+  final bool form;
+  final int? nodeId;
+}
 
 class _VisibleNode {
   final AppConfigNode node;
@@ -68,6 +82,21 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
 
+  /// Designer mode for forms (FD33 A, formDesigner.md DS3.7); a renderer
+  /// or other configuration stays in tree mode while this is on.
+  bool _designer = false;
+
+  /// The unsaved property changes of the panel shown (FD34 B, FD30 A).
+  final PendingEdits _pending = PendingEdits();
+
+  /// The checker's warnings, for the canvas's ⚠ (designer mode).
+  List<ConfigIssueInfo> _issues = const [];
+
+  /// The steps of this session (newest last) and the undone ones (next
+  /// last), beside the server's undo log (FD29 A).
+  final List<_StepTarget> _done = [];
+  final List<_StepTarget> _undone = [];
+
   // ---------------------------------------------------------------------------
   // Lifecycle
   // ---------------------------------------------------------------------------
@@ -84,6 +113,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   @override
   void dispose() {
     _service.endSession();
+    _pending.dispose();
     _configForms.dispose();
     _focusNode.dispose();
     _scrollController.dispose();
@@ -93,6 +123,12 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   // ---------------------------------------------------------------------------
   // Data loading
   // ---------------------------------------------------------------------------
+
+  /// The reload button: asks first when the shown piece has unsaved changes.
+  Future<void> _reload() async {
+    if (!await _pending.mayLeave(context)) return;
+    await _fetchTree();
+  }
 
   Future<void> _fetchTree() async {
     setState(() {
@@ -138,11 +174,21 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   }
 
   Future<void> _refreshSession() async {
+    if (_designer) _refreshIssues();
     try {
       final info = await _service.fetchSession();
       if (mounted) setState(() => _sessionInfo = info);
     } catch (_) {
       // the tooltips stay as they were
+    }
+  }
+
+  Future<void> _refreshIssues() async {
+    try {
+      final issues = await _service.fetchConfigIssues();
+      if (mounted) setState(() => _issues = issues);
+    } catch (_) {
+      // the canvas then shows no ⚠
     }
   }
 
@@ -152,9 +198,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   // ---------------------------------------------------------------------------
 
   /// The selected node's place, or null.
-  TreePlace? get _place {
+  TreePlace? get _place => _placeAt(_selectedKey);
+
+  /// The place of the node at tree key [key], or null.
+  TreePlace? _placeAt(String? key) {
     final kinds = _kinds;
-    final key = _selectedKey;
     if (kinds == null || key == null || _shown == null) return null;
     final parts = key.split('-');
     final path = <AppConfigNode>[_shown!];
@@ -168,14 +216,22 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   bool get _editable => !_conflict && _kinds != null;
 
-  /// Runs a step; on success shows the new tree and selects node [selectId]
-  /// (when given) or the node with the selected id.
-  Future<void> _step(String name, Future<AppConfigNode?> Function() run, {int? Function()? selectId}) async {
+  /// Runs a step (a unit of work of its own, FD34 B); asks first when the
+  /// shown piece has unsaved changes (FD30 A). On success shows the new
+  /// tree, selects node [selectId] (when given) or the node with the
+  /// selected id, and notes the step's renderer or form (FD29 A) unless
+  /// [record] is false (undo, redo, restore keep their own books). True
+  /// when saved.
+  Future<bool> _step(String name, Future<AppConfigNode?> Function() run,
+      {int? Function()? selectId, bool record = true}) async {
     final keepId = _place?.node.id;
+    final before = _place?.owner;
+    if (!await _pending.mayLeave(context)) return false;
+    if (!mounted) return false;
     _service.nextStep = name;
     try {
       final tree = await run();
-      if (tree == null || !mounted) return;
+      if (tree == null || !mounted) return false;
       final key = _selectedKey;
       setState(() {
         _root = tree;
@@ -185,16 +241,39 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       });
       final id = selectId?.call() ?? keepId;
       if (id == null || !_select(id)) setState(() => _selectedKey = key);
+      if (record) {
+        final owner = _place?.owner ?? before;
+        if (owner != null) {
+          _done.add(_StepTarget(ownerId: owner.id, ownerCode: owner.code, form: owner.form, nodeId: id));
+        } else {
+          _done.clear(); // a step outside the trees: the books no longer match
+        }
+        _undone.clear();
+      }
       _refreshSession();
+      return true;
     } on ConfigChangeException catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       if (e.conflict) setState(() => _conflict = true);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(e.message)));
+      return false;
     } catch (e) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+      return false;
     } finally {
-      _focusNode.requestFocus();
+      // the canvas keeps its focus in designer mode (Esc ends its tool)
+      if (mounted && _designerFormOf(_designer) == null) _focusNode.requestFocus();
     }
+  }
+
+  AppConfigNode? _designerFormOf(bool designer) => designer ? _designerForm : null;
+
+  /// Selects node [id] after asking when the shown piece has unsaved
+  /// changes (the canvas, the designer's banners).
+  Future<void> _selectGuarded(int id) async {
+    if (_place?.node.id == id) return;
+    if (!await _pending.mayLeave(context)) return;
+    if (mounted) _select(id);
   }
 
   /// Selects the node with row id [id] in the tree shown, opening its parents.
@@ -287,6 +366,9 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final n = place.node;
     if (n.id == null || n.id == place.owner!.id || (n is EditorNode && n.isEmptySlot)) return null;
     if (n.typeCode == 'FormContent') return null;
+    if (place.owner!.form && n.typeCode == 'DataFormElement') {
+      return () => _deleteWithUses(n, place.owner!.id, place.container?.id);
+    }
     return () async {
       final ok = await showDialog<bool>(
         context: context,
@@ -303,6 +385,61 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       final parent = place.container?.id;
       await _step('delete ${n.label}', () => _service.deleteNode(n.id!), selectId: () => parent);
     };
+  }
+
+  /// Deletes an Input or a Table of form [formId] after showing who uses
+  /// it (formDesigner.md DS4.4; FD11 A): the reload entries removed
+  /// together with it, and the warning about Java and tests.
+  Future<void> _deleteWithUses(AppConfigNode n, int formId, int? selectAfter) async {
+    if (!await _pending.mayLeave(context)) return;
+    List<ConfigUseInfo> uses;
+    try {
+      uses = await _service.fetchConfigUses(n.label, formId: formId);
+    } catch (_) {
+      uses = const [];
+    }
+    if (!mounted) return;
+    final cleaned = [for (final u in uses) if (u.cleanedUp) u];
+    final others = [for (final u in uses) if (!u.cleanedUp) u];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete ${n.label}?'),
+        content: SizedBox(
+          width: 420,
+          child: testId(
+            'designer.delete.uses',
+            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (cleaned.isEmpty)
+                const Text('No other piece of the form reloads on it.')
+              else ...[
+                Text('Removed together with it (${cleaned.length}):'),
+                const SizedBox(height: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  child: ListView(shrinkWrap: true, children: [
+                    for (final u in cleaned)
+                      Text('• reload entry of ${u.where}', style: const TextStyle(fontSize: 12)),
+                  ]),
+                ),
+              ],
+              for (final u in others) Text('• used by ${u.where}', style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 8),
+              Text('Java code and UI tests may name ${n.label} too; the server cannot see them, so check them.',
+                  style: TextStyle(fontSize: 12, color: Colors.orange.shade900)),
+              const SizedBox(height: 4),
+              const Text('Undo brings it back with the removed entries.', style: TextStyle(fontSize: 12)),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          testIdButton('treeEditor.delete.ok', () => Navigator.pop(context, true), 'Delete'),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _step('delete ${n.label}', () => _service.deleteNode(n.id!), selectId: () => selectAfter);
   }
 
   VoidCallback? get _copyAction {
@@ -333,10 +470,53 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     };
   }
 
+  /// The step undo (or redo) takes next, when the editor's books match
+  /// the server's log; null: not known (then it acts at once).
+  _StepTarget? _nextTarget(bool undo) {
+    final books = undo ? _done : _undone;
+    final steps = undo ? _sessionInfo.undoSteps : _sessionInfo.redoSteps;
+    return books.isNotEmpty && books.length == steps.length ? books.last : null;
+  }
+
+  /// The next step is on another renderer or form than the selection's.
+  bool _elsewhere(_StepTarget? t) => t != null && t.ownerId != _place?.owner?.id;
+
+  String? _historyTip(bool undo) {
+    final steps = undo ? _sessionInfo.undoSteps : _sessionInfo.redoSteps;
+    final t = _nextTarget(undo);
+    if (steps.isEmpty || !_elsewhere(t)) return null;
+    return '${undo ? 'Undo' : 'Redo'}: ${steps.first} · ${t!.ownerCode}';
+  }
+
+  /// Undo or redo (FD24 A, FD29 A): when the step is on another renderer
+  /// or form, the first press opens it and selects its piece (a renderer:
+  /// in tree mode), the second undoes it; nothing changes unseen.
   VoidCallback? _historyAction(bool undo) {
     final steps = undo ? _sessionInfo.undoSteps : _sessionInfo.redoSteps;
     if (_conflict || steps.isEmpty) return null;
-    return () => _step(undo ? 'undo' : 'redo', undo ? _service.undo : _service.redo);
+    return () async {
+      final t = _nextTarget(undo);
+      if (_elsewhere(t)) {
+        if (!await _pending.mayLeave(context)) return;
+        if (!mounted) return;
+        if (!(t!.nodeId != null && _select(t.nodeId!))) _select(t.ownerId);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+            content: testId('treeEditor.historyNote',
+                Text('"${steps.first}" is on ${t.ownerCode}: press again to ${undo ? 'undo' : 'redo'} it.'))));
+        _focusNode.requestFocus();
+        return;
+      }
+      final ok = await _step(undo ? 'undo' : 'redo', undo ? _service.undo : _service.redo,
+          selectId: () => t?.nodeId, record: false);
+      if (!ok) return;
+      if (t != null) {
+        (undo ? _done : _undone).removeLast();
+        (undo ? _undone : _done).add(t);
+      } else {
+        _done.clear();
+        _undone.clear();
+      }
+    };
   }
 
   Future<void> _restoreAll() async {
@@ -352,7 +532,149 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         ],
       ),
     );
-    if (ok == true) await _step('restore', _service.restoreSession);
+    if (ok == true && await _step('restore', _service.restoreSession, record: false)) {
+      _done.clear();
+      _undone.clear();
+    }
+  }
+
+  /// "New form" (formDesigner.md DS4.8; FD16 B): the code and the entity,
+  /// then an empty canvas; one step (the form, its entity, its content slot).
+  Future<void> _newForm() async {
+    if (!await _pending.mayLeave(context)) return;
+    final forms = _root?.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+    final parent = forms?.parentId ?? _root?.id;
+    if (parent == null || !mounted) return;
+    List<String> entities;
+    try {
+      entities = await _service.fetchEntityTypeNames();
+    } catch (_) {
+      entities = const [];
+    }
+    if (!mounted) return;
+    final taken = {for (final f in forms?.children ?? const <AppConfigNode>[]) f.label};
+    final picked = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => _NewFormDialog(entities: entities, taken: taken),
+    );
+    if (picked == null) return;
+    final (code, entity) = picked;
+    int? newId;
+    final ok = await _step('new form $code', () async {
+      final tree = await _service.insertNode(
+        parentId: parent,
+        typeCode: 'DataForm',
+        code: code,
+        values: [ChildValueInput.enumValue('DataFormEntityType', entity, code: '${code}_entity')],
+        children: [InsertChild(typeCode: 'FormContent', code: '${code}_content')],
+      );
+      final f = tree?.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+      newId = f?.children.where((n) => n.label == code).firstOrNull?.id;
+      return tree;
+    }, selectId: () => newId);
+    if (ok && mounted) {
+      setState(() => _designer = true);
+      _refreshIssues();
+    }
+  }
+
+  /// The form the designer shows: the selection's form (not a flat one).
+  AppConfigNode? get _designerForm {
+    final owner = _place?.owner;
+    if (owner == null || !owner.form || owner.readOnly) return null;
+    final forms = _shown?.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+    return forms?.children.where((f) => f.id == owner.id).firstOrNull;
+  }
+
+  /// The mode switch (FD33 A): asks first when the shown piece has unsaved
+  /// changes; the tree and the selection stay.
+  Future<void> _switchMode(bool designer) async {
+    if (designer == _designer) return;
+    final id = _place?.node.id;
+    if (!await _pending.mayLeave(context)) return;
+    if (!mounted) return;
+    // a save in the dialog reloads the tree: the selection by its id
+    if (id != null && _place?.node.id != id) _select(id);
+    setState(() {
+      _designer = designer;
+      if (!designer) {
+        // the tree mode shows the selected node's panel, as the designer did
+        final key = _selectedKey;
+        final place = _place;
+        _detailKey = key;
+        _detailNode = place?.node;
+      }
+    });
+    if (designer) _refreshIssues();
+  }
+
+  /// Moves the dragged piece [id] onto the row at [key] (drag and drop in
+  /// the tree, formDesigner.md DS2, DS4.2): into a node that holds pieces
+  /// (at the end), else before the piece of that row.
+  void _dropOnRow(int id, String key) {
+    final target = _placeAt(key);
+    String? from;
+    void walk(AppConfigNode n, String k) {
+      if (from != null) return;
+      if (n.id == id && n.isInstance && (n is EditorNode || n.typeCode == 'DataFormElement')) {
+        from = k;
+        return;
+      }
+      for (var i = 0; i < n.children.length; i++) {
+        walk(n.children[i], '$k-$i');
+      }
+    }
+    if (_shown != null) walk(_shown!, 'root');
+    final source = _placeAt(from);
+    if (target == null || source == null || !source.isPiece || target.node.id == id) return;
+    final code = source.node.label;
+    if (target.holds(target.node)) {
+      final parent = target.node.id!;
+      _step('move $code into ${target.node.label}', () => _service.moveNode(id, parentId: parent, position: null));
+      return;
+    }
+    final c = target.container;
+    if (!target.isPiece || c == null || c.id == null) return;
+    var position = target.index;
+    if (identical(source.container, c) && source.index < position) position--;
+    if (identical(source.container, c) && source.index == position) return;
+    final parent = c.id!;
+    _step('move $code', () => _service.moveNode(id, parentId: parent, position: position));
+  }
+
+  /// The editor's command keys, in the tree and on the canvas: Alt+arrows
+  /// move (P130 A), Ctrl+Z / Ctrl+Shift+Z (Ctrl+Y) undo and redo, Del
+  /// deletes (formDesigner.md DS4.14).
+  KeyEventResult _commandKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isAltPressed) {
+      final direction = switch (event.logicalKey) {
+        LogicalKeyboardKey.arrowUp => 'up',
+        LogicalKeyboardKey.arrowDown => 'down',
+        LogicalKeyboardKey.arrowRight => 'in',
+        LogicalKeyboardKey.arrowLeft => 'out',
+        _ => null,
+      };
+      if (direction != null) {
+        if (_canMove(direction)) _move(direction);
+        return KeyEventResult.handled;
+      }
+    }
+    final ctrl = keyboard.isControlPressed || keyboard.isMetaPressed;
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyZ) {
+      _historyAction(!keyboard.isShiftPressed)?.call();
+      return KeyEventResult.handled;
+    }
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyY) {
+      _historyAction(false)?.call();
+      return KeyEventResult.handled;
+    }
+    if (!ctrl && !keyboard.isAltPressed && event.logicalKey == LogicalKeyboardKey.delete) {
+      _deleteAction?.call();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   // ---------------------------------------------------------------------------
@@ -429,6 +751,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         _detailNode = node;
       });
 
+  /// Shows [node]'s panel; asks first when the panel shown has unsaved
+  /// changes (FD30 A: the tree mode no longer drops them).
+  Future<void> _showDetailGuarded(String key, AppConfigNode node) async {
+    if (key != _detailKey && !await _pending.mayLeave(context)) return;
+    if (mounted) _showDetail(key, node);
+  }
+
   void _scrollToSelected() {
     if (!_scrollController.hasClients) return;
     final visible = _buildVisible();
@@ -449,19 +778,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (HardwareKeyboard.instance.isAltPressed) {
-      final direction = switch (event.logicalKey) {
-        LogicalKeyboardKey.arrowUp => 'up',
-        LogicalKeyboardKey.arrowDown => 'down',
-        LogicalKeyboardKey.arrowRight => 'in',
-        LogicalKeyboardKey.arrowLeft => 'out',
-        _ => null,
-      };
-      if (direction != null) {
-        if (_canMove(direction)) _move(direction);
-        return KeyEventResult.handled;
-      }
-    }
+    if (_commandKey(event) == KeyEventResult.handled) return KeyEventResult.handled;
     if (HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed ||
         HardwareKeyboard.instance.isAltPressed) {
@@ -547,7 +864,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       if (visible.isEmpty) return KeyEventResult.ignored;
       final vn = visible.firstWhere((n) => n.key == _selectedKey,
           orElse: () => visible.first);
-      _showDetail(vn.key, vn.node);
+      _showDetailGuarded(vn.key, vn.node);
       return KeyEventResult.handled;
     }
 
@@ -587,6 +904,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
     final visible = _buildVisible();
     final matchKeySet = _matchKeys.toSet();
+    final designerForm = _designer ? _designerForm : null;
 
     final treePanel = Column(
       children: [
@@ -604,6 +922,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           onRestore: _conflict || _sessionInfo.copyTakenAt == null ? null : _restoreAll,
           session: _sessionInfo,
           lastStep: _service.lastStep,
+          undoTip: _historyTip(true),
+          redoTip: _historyTip(false),
         ),
         if (_place?.converted ?? false) const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: ConvertedHint()),
         if (_searchPattern.isNotEmpty) _buildSearchBar(),
@@ -612,60 +932,20 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
             controller: _scrollController,
             itemCount: visible.length,
             itemExtent: 32,
-            itemBuilder: (context, i) {
-              final vn = visible[i];
-              return AppConfigTreeRow(
-                node: vn.node,
-                depth: vn.depth,
-                isSelected: vn.key == _selectedKey,
-                isExpanded: _expandedKeys.contains(vn.key),
-                hasChildren: vn.node.children.isNotEmpty,
-                isMatch: matchKeySet.contains(vn.key),
-                onTap: () {
-                  setState(() => _selectedKey = vn.key);
-                  _focusNode.requestFocus();
-                },
-                onDoubleTap: () {
-                  setState(() => _selectedKey = vn.key);
-                  _showDetail(vn.key, vn.node);
-                  // Do not re-focus the tree – the detail panel needs focus next.
-                },
-                onToggle: () => setState(() {
-                  if (_expandedKeys.contains(vn.key)) {
-                    _expandedKeys.remove(vn.key);
-                  } else {
-                    _expandedKeys.add(vn.key);
-                  }
-                }),
-              );
-            },
+            itemBuilder: (context, i) => _treeRow(visible[i], matchKeySet, designerForm != null),
           ),
         ),
       ],
     );
 
-    final detail = _detailNode;
-    final Widget detailPanel = detail is EditorNode && _kinds != null
-        ? PiecePanel(
-            key: ValueKey('piece.$_detailKey.${detail.id}'),
-            node: detail,
-            kinds: _kinds!,
-            service: _service,
-            onTreeChanged: (tree) {
-              final id = detail.id;
-              _onTreeChanged(tree);
-              if (id != null) _select(id);
-            },
-          )
-        : AppConfigDetailPanel(
-            key: ValueKey(_detailKey),
-            node: detail,
-            root: _root,
-            stale: _detailKey != _selectedKey,
-            service: _service,
-            onTreeChanged: _onTreeChanged,
-            configForms: _configForms,
-          );
+    final Widget detailPanel;
+    if (designerForm != null) {
+      // designer mode: the selected node's panel at once (the canvas selects)
+      final place = _place;
+      detailPanel = _panelFor(_selectedKey, place?.node, stale: false, keySuffix: _root?.configVersion, reselect: true);
+    } else {
+      detailPanel = _panelFor(_detailKey, _detailNode, stale: _detailKey != _selectedKey);
+    }
     final editorPanel = AbsorbPointer(
       absorbing: _conflict,
       child: Opacity(opacity: _conflict ? 0.5 : 1, child: detailPanel),
@@ -679,25 +959,224 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       child: treePanel,
     );
 
-    return LayoutBuilder(
+    final Widget right = designerForm != null
+        ? AbsorbPointer(
+            absorbing: _conflict,
+            child: Opacity(
+              opacity: _conflict ? 0.5 : 1,
+              child: FormDesignerView(
+                key: ValueKey('designer.${designerForm.id}'),
+                formNode: designerForm,
+                root: _shown!,
+                service: _service,
+                kinds: _kinds,
+                issues: _issues,
+                selectedId: _place?.node.id,
+                properties: detailPanel,
+                onSelect: _selectGuarded,
+                step: (name, run, {selectCode}) {
+                  int? newId;
+                  final owner = designerForm.id!;
+                  return _step(name, () async {
+                    final tree = await run();
+                    if (selectCode != null) newId = _findId(tree, selectCode, owner);
+                    return tree;
+                  }, selectId: selectCode == null ? null : () => newId);
+                },
+                mayLeave: () => _pending.mayLeave(context),
+                onOpenNode: (id) => _selectGuarded(id),
+                onOpenMenu: _openMenu,
+                onKey: _commandKey,
+              ),
+            ),
+          )
+        : editorPanel;
+
+    final body = LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 600) {
           return Column(
             children: [
               Expanded(child: focusedTree),
               const Divider(height: 1, thickness: 1),
-              Expanded(child: editorPanel),
+              Expanded(child: right),
             ],
           );
         }
         return Row(
           children: [
-            SizedBox(width: 320, child: focusedTree),
+            SizedBox(width: designerForm != null ? 280 : 320, child: focusedTree),
             const VerticalDivider(width: 1, thickness: 1),
-            Expanded(child: editorPanel),
+            Expanded(child: right),
           ],
-          );
-        },
+        );
+      },
+    );
+    return Column(children: [
+      _buildModeBar(),
+      const Divider(height: 1),
+      Expanded(child: body),
+    ]);
+  }
+
+  /// One row of the tree: tap selects (in designer mode after the leave
+  /// question, the panel follows the selection), double tap opens the
+  /// panel; a piece can be dragged onto another row (DS4.2).
+  Widget _treeRow(_VisibleNode vn, Set<String> matchKeySet, bool designer) {
+    Widget row = AppConfigTreeRow(
+      node: vn.node,
+      depth: vn.depth,
+      isSelected: vn.key == _selectedKey,
+      isExpanded: _expandedKeys.contains(vn.key),
+      hasChildren: vn.node.children.isNotEmpty,
+      isMatch: matchKeySet.contains(vn.key),
+      onTap: () async {
+        if (designer && vn.key != _selectedKey && !await _pending.mayLeave(context)) return;
+        if (!mounted) return;
+        setState(() => _selectedKey = vn.key);
+        _focusNode.requestFocus();
+      },
+      onDoubleTap: () {
+        setState(() => _selectedKey = vn.key);
+        _showDetailGuarded(vn.key, vn.node);
+        // Do not re-focus the tree – the detail panel needs focus next.
+      },
+      onToggle: () => setState(() {
+        if (_expandedKeys.contains(vn.key)) {
+          _expandedKeys.remove(vn.key);
+        } else {
+          _expandedKeys.add(vn.key);
+        }
+      }),
+    );
+    final kinds = _kinds;
+    if (kinds == null || !_editable) return row;
+    final piece = vn.node.id != null && vn.node.isInstance && kinds.isPiece(vn.node.typeCode) &&
+        (vn.node is EditorNode || vn.node.typeCode == 'DataFormElement');
+    if (piece) {
+      row = Draggable<int>(
+        data: vn.node.id,
+        feedback: Material(
+          elevation: 4,
+          child: Container(padding: const EdgeInsets.all(6), color: Colors.blue.shade50, child: Text(vn.node.label)),
+        ),
+        child: row,
+      );
+    }
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (d) => d.data != vn.node.id,
+      onAcceptWithDetails: (d) => _dropOnRow(d.data, vn.key),
+      builder: (context, candidates, _) => candidates.isEmpty
+          ? row
+          : Container(
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.blue.shade600, width: 2))),
+              child: row,
+            ),
+    );
+  }
+
+  /// The property panel of [node] at [key]: the descriptor panel of a
+  /// piece, slot, layout or rule, else the hand-built panel (Inputs and
+  /// Tables included); both report unsaved changes to [_pending].
+  Widget _panelFor(String? key, AppConfigNode? node, {required bool stale, String? keySuffix, bool reselect = false}) {
+    void changed(AppConfigNode tree) {
+      final id = node?.id;
+      _onTreeChanged(tree);
+      if (id != null) _select(id);
+    }
+
+    if (node is EditorNode && _kinds != null) {
+      return PiecePanel(
+        key: ValueKey('piece.$key.${node.id}${keySuffix == null ? '' : '.$keySuffix'}'),
+        node: node,
+        kinds: _kinds!,
+        service: _service,
+        pending: _pending,
+        onTreeChanged: changed,
+      );
+    }
+    final owner = _placeAt(key)?.owner;
+    return AppConfigDetailPanel(
+      key: ValueKey('$key${keySuffix == null ? '' : '.$keySuffix'}'),
+      node: node,
+      root: _root,
+      stale: stale,
+      service: _service,
+      onTreeChanged: changed,
+      configForms: _configForms,
+      pending: _pending,
+      onDelete: owner != null && owner.form && node?.typeCode == 'DataFormElement' && node?.id != null
+          ? (n) => _deleteWithUses(n, owner.id, _placeAt(key)?.container?.id)
+          : null,
+    );
+  }
+
+  /// Selects the menu (`viewTree`) in tree mode (the banner's "add to menu …").
+  Future<void> _openMenu() async {
+    if (!await _pending.mayLeave(context)) return;
+    final shown = _shown;
+    if (shown == null || !mounted) return;
+    final i = shown.children.indexWhere((c) => c.isCollection && c.label == 'viewTree');
+    if (i < 0) return;
+    setState(() {
+      _designer = false;
+      _expandedKeys.add('root');
+      _selectedKey = 'root-$i';
+      _detailKey = 'root-$i';
+      _detailNode = shown.children[i];
+    });
+  }
+
+  /// The bar over the editor: the Tree / Designer switch while a form or a
+  /// piece of one is selected (FD33 A), the unsaved changes of the piece
+  /// shown, and "New form" (DS4.8).
+  Widget _buildModeBar() {
+    final form = _designerForm != null;
+    Widget seg(String id, String text, bool active, VoidCallback onTap) => testId(
+          'editor.mode.$id',
+          TextButton.icon(
+            onPressed: onTap,
+            icon: Icon(id == 'tree' ? Icons.account_tree_outlined : Icons.dashboard_customize_outlined, size: 16),
+            label: Text(text),
+            style: TextButton.styleFrom(
+              backgroundColor: active ? Colors.blue.shade50 : null,
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        );
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(children: [
+        const Text('Configuration', style: TextStyle(fontWeight: FontWeight.w500)),
+        const SizedBox(width: 16),
+        if (form) ...[
+          seg('tree', 'Tree', !_designer, () => _switchMode(false)),
+          seg('designer', 'Designer', _designer, () => _switchMode(true)),
+        ],
+        const Spacer(),
+        ListenableBuilder(
+          listenable: _pending,
+          builder: (context, _) {
+            final n = _pending.count;
+            if (n == 0) return const SizedBox.shrink();
+            return testId(
+              'editor.pending',
+              Text('● $n ${n == 1 ? 'change' : 'changes'} on ${_pending.piece}, not saved',
+                  style: TextStyle(fontSize: 12, color: Colors.orange.shade900)),
+            );
+          },
+        ),
+        const SizedBox(width: 12),
+        testId(
+          'editor.newForm',
+          TextButton.icon(
+            onPressed: _editable ? _newForm : null,
+            icon: const Icon(Icons.note_add_outlined, size: 16),
+            label: const Text('New form'),
+          ),
+        ),
+      ]),
     );
   }
 
@@ -716,7 +1195,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
             tooltip: 'Reload',
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
-            onPressed: _fetchTree,
+            onPressed: _reload,
           ),
         ],
       ),
@@ -779,4 +1258,76 @@ String suggestCopy(String code, Set<String> taken) {
     n++;
   }
   return '$base$n';
+}
+
+/// "New form": its code (new among the forms) and its entity (DS4.8).
+class _NewFormDialog extends StatefulWidget {
+  const _NewFormDialog({required this.entities, required this.taken});
+
+  final List<String> entities;
+  final Set<String> taken;
+
+  @override
+  State<_NewFormDialog> createState() => _NewFormDialogState();
+}
+
+class _NewFormDialogState extends State<_NewFormDialog> {
+  final _code = TextEditingController();
+  String? _entity;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  String? get _problem {
+    final c = _code.text.trim();
+    if (c.isEmpty) return 'A code is needed';
+    if (widget.taken.contains(c)) return "'$c' is a form already";
+    if (_entity == null) return 'Choose the entity';
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final problem = _problem;
+    return AlertDialog(
+      title: const Text('New form'),
+      content: SizedBox(
+        width: 360,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          testId(
+            'newForm.code',
+            TextField(
+              controller: _code,
+              autofocus: true,
+              decoration: InputDecoration(labelText: 'Code', errorText: _code.text.isEmpty ? null : problem),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          const SizedBox(height: 12),
+          testId(
+            'newForm.entity',
+            DropdownButtonFormField<String>(
+              initialValue: _entity,
+              decoration: const InputDecoration(labelText: 'Entity'),
+              items: [for (final e in widget.entities) DropdownMenuItem(value: e, child: Text(e))],
+              onChanged: (e) => setState(() => _entity = e),
+            ),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        testId(
+          'newForm.ok',
+          FilledButton(
+            onPressed: problem == null ? () => Navigator.pop(context, (_code.text.trim(), _entity!)) : null,
+            child: const Text('Create'),
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -15,6 +15,7 @@ import '../widgets/test_id.dart';
 import 'app_config_service.dart';
 import 'config_kinds.dart';
 import 'editor_tree.dart';
+import 'pending_edits.dart';
 
 /// The hint of a converted renderer (parley P123 A, P127 A): since the
 /// switch (phase 1b-8) its tree is edited, and the first saved step deletes
@@ -328,7 +329,14 @@ class TreeToolRow extends StatelessWidget {
     this.onRestore,
     required this.session,
     required this.lastStep,
+    this.undoTip,
+    this.redoTip,
   });
+
+  /// The tooltips of undo and redo when the editor knows more than the
+  /// step's name (its form, FD29 A); null: "Undo: <step>".
+  final String? undoTip;
+  final String? redoTip;
 
   final VoidCallback? onInsert;
   /// Whether the selected piece can move in a direction (up, down, in, out).
@@ -373,8 +381,10 @@ class TreeToolRow extends StatelessWidget {
           _button('delete', Icons.delete_outline, 'Delete', onDelete),
           _button('copy', Icons.copy, 'Copy', onCopy),
           _button('rename', Icons.drive_file_rename_outline, 'Rename', onRename),
-          _button('undo', Icons.undo, session.undoSteps.isEmpty ? 'Nothing to undo' : 'Undo: ${session.undoSteps.first}', onUndo),
-          _button('redo', Icons.redo, session.redoSteps.isEmpty ? 'Nothing to redo' : 'Redo: ${session.redoSteps.first}', onRedo),
+          _button('undo', Icons.undo,
+              session.undoSteps.isEmpty ? 'Nothing to undo' : undoTip ?? 'Undo: ${session.undoSteps.first}', onUndo),
+          _button('redo', Icons.redo,
+              session.redoSteps.isEmpty ? 'Nothing to redo' : redoTip ?? 'Redo: ${session.redoSteps.first}', onRedo),
           _button('restore', Icons.settings_backup_restore,
               'Restore all: back to the session copy${session.copyTakenAt == null ? '' : ' of ${session.copyTakenAt}'}', onRestore),
         ]),
@@ -412,6 +422,7 @@ class PiecePanel extends StatefulWidget {
     required this.service,
     required this.onTreeChanged,
     this.renderQuery = const RenderQuery(),
+    this.pending,
   });
 
   final EditorNode node;
@@ -419,6 +430,10 @@ class PiecePanel extends StatefulWidget {
   final AppConfigService service;
   final void Function(AppConfigNode tree) onTreeChanged;
   final RenderQuery renderQuery;
+
+  /// The editor's unsaved changes (FD34 B, FD30 A): the panel reports its
+  /// changes there, so leaving the piece asks Save / Discard / Stay.
+  final PendingEdits? pending;
 
   @override
   State<PiecePanel> createState() => _PiecePanelState();
@@ -450,10 +465,12 @@ class _PiecePanelState extends State<PiecePanel> {
         _text[p.name] = TextEditingController(text: v ?? '');
       }
     }
+    widget.pending?.attach(this, piece: widget.node.label, count: () => _changeCount, save: _save);
   }
 
   @override
   void dispose() {
+    widget.pending?.detach(this);
     for (final c in _text.values) {
       c.dispose();
     }
@@ -462,7 +479,19 @@ class _PiecePanelState extends State<PiecePanel> {
 
   String? _current(PropertyInfo p) => _text.containsKey(p.name) ? _text[p.name]!.text : _values[p.name];
 
-  bool get _dirty => (_kind?.properties ?? const []).any((p) => (_current(p) ?? '') != (_loaded(p) ?? ''));
+  int get _changeCount => (_kind?.properties ?? const []).where((p) => (_current(p) ?? '') != (_loaded(p) ?? '')).length;
+
+  bool get _dirty => _changeCount > 0;
+
+  int _reported = 0;
+
+  /// Tells the editor when the number of unsaved changes moved (after the frame).
+  void _report() {
+    final n = _changeCount;
+    if (n == _reported) return;
+    _reported = n;
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.pending?.changed());
+  }
 
   List<ChildValueInput> _changes() {
     final out = <ChildValueInput>[];
@@ -480,9 +509,10 @@ class _PiecePanelState extends State<PiecePanel> {
     return out;
   }
 
-  Future<void> _save() async {
+  /// Saves the changed properties as one step (FD34 B); true when saved.
+  Future<bool> _save() async {
     final id = widget.node.id;
-    if (id == null) return;
+    if (id == null) return false;
     setState(() {
       _saving = true;
       _error = null;
@@ -491,8 +521,10 @@ class _PiecePanelState extends State<PiecePanel> {
       widget.service.nextStep = 'change ${widget.node.label}';
       final tree = await widget.service.setChildValues(id, values: _changes());
       if (tree != null) widget.onTreeChanged(tree);
+      return tree != null;
     } catch (e) {
       if (mounted) setState(() => _error = e is ConfigChangeException ? e.message : '$e');
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -549,6 +581,7 @@ class _PiecePanelState extends State<PiecePanel> {
     final node = widget.node;
     final readOnly = node.owner.readOnly;
     final props = _kind?.properties ?? const <PropertyInfo>[];
+    _report();
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text('${kindLabel(node.typeCode)} · ${node.label}',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),

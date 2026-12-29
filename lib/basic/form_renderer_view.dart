@@ -149,6 +149,15 @@ class FormRendererView extends StatefulWidget {
   /// Delete), shown where a save error shows.
   final String? errorText;
 
+  /// The designer's Preview (formDesigner.md DS3.5; phase D1b): read-only,
+  /// inputs inert, no Save, tables without add, edit or delete (give no
+  /// grid callbacks); a hidden piece is drawn dimmed with a crossed-out eye
+  /// unless [previewAsUser] ("as the user sees it": it is left out).
+  final bool preview;
+
+  /// In [preview]: leave hidden pieces out, as the user sees the form.
+  final bool previewAsUser;
+
   /// Creates the renderer of [form]; the record [entityId] or a new one.
   const FormRendererView({
     super.key,
@@ -172,6 +181,8 @@ class FormRendererView extends StatefulWidget {
     this.header,
     this.extraActions = const [],
     this.errorText,
+    this.preview = false,
+    this.previewAsUser = false,
   });
 
   @override
@@ -713,9 +724,12 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
     return [
       for (final g in groups)
-        if (g.any(_isElementVisible)) _buildRow(g.first.key, g.where(_isElementVisible).toList()),
+        if (g.any(_isShown)) _buildRow(g.first.key, g.where(_isShown).toList()),
     ];
   }
+
+  /// Drawn: visible, or hidden in the Preview while it shows hidden pieces dimmed.
+  bool _isShown(ElementDescription e) => _isElementVisible(e) || (widget.preview && !widget.previewAsUser);
 
   Widget _buildRow(String rowKey, List<ElementDescription> elements) {
     // The config panel: one field under the other, no gutter, the message
@@ -766,6 +780,29 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// under the field, which is always there (VR7.2). The structure is the
   /// same whatever the state, so a message never rebuilds the field.
   Widget _buildField(ElementDescription e) {
+    if (!widget.preview) return _buildLiveField(e);
+    // The Preview: inert, a hidden piece dimmed with a crossed-out eye (FD4 C)
+    final field = e.type == DataFormElementType.grid
+        ? _buildLiveField(e)
+        : ExcludeFocus(child: IgnorePointer(child: _buildLiveField(e)));
+    if (_isElementVisible(e)) return field;
+    return testId(
+      'field.${widget.form.code}.${e.key}.hidden',
+      Stack(children: [
+        Opacity(opacity: 0.4, child: field),
+        const Positioned(
+          right: 0,
+          top: 0,
+          child: Tooltip(
+            message: 'hidden for this record (its visibility rule)',
+            child: Icon(Icons.visibility_off, size: 16),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _buildLiveField(ElementDescription e) {
     final node = _elementFocus.putIfAbsent(
         e.key, () => FocusNode(debugLabel: 'element ${e.key}', canRequestFocus: false, skipTraversal: true));
     final redraw = _redraws.putIfAbsent(e.key, _Redraw.new);
@@ -1146,7 +1183,9 @@ class _FormRendererViewState extends State<FormRendererView> {
               children: [
                 if (widget.header != null) widget.header!,
                 ..._buildContent(widget.form.content),
-                if (panel) ...[
+                if (widget.preview) ...[
+                  // the Preview has no Save (DS3.5)
+                ] else if (panel) ...[
                   // the last field's message place is most of the gap
                   // The save error or the caller's error, red above the
                   // buttons, as the hand-built panel showed it
