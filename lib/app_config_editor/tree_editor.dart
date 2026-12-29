@@ -16,8 +16,11 @@ import 'app_config_service.dart';
 import 'config_kinds.dart';
 import 'editor_tree.dart';
 
-/// The hint of a converted renderer (parley P123 A, P127 A).
-const convertedTreeHint = 'converted; edited in the tree after the switch (1b-8)';
+/// The hint of a converted renderer (parley P123 A, P127 A): since the
+/// switch (phase 1b-8) its tree is edited, and the first saved step deletes
+/// the template; no tree is read-only any more ([EditorOwner.readOnly]
+/// stays for a later lock).
+const convertedTreeHint = 'converted; edit it in the tree';
 
 /// Where a selected node stands in the editor's tree: its path from the
 /// root ([path].last is the node) and the renderer or form it belongs to.
@@ -39,7 +42,11 @@ class TreePlace {
     final n = node;
     if (n.isEntityRenderer && n.rendererTree != null && n.id != null) {
       return EditorOwner(
-          id: n.id!, code: n.label, form: false, readOnly: n.template?.isNotEmpty ?? false, entityType: n.entityValue);
+          id: n.id!,
+          code: n.label,
+          form: false,
+          converted: n.template?.isNotEmpty ?? false,
+          entityType: n.entityValue);
     }
     if (n.typeCode == 'DataForm' && n.id != null && n.children.any((c) => c is EditorNode)) {
       return EditorOwner(id: n.id!, code: n.label, form: true, entityType: n.entityValue);
@@ -48,6 +55,9 @@ class TreePlace {
   }
 
   bool get readOnly => owner?.readOnly ?? false;
+
+  /// A converted renderer's tree (it still has its template).
+  bool get converted => owner?.converted ?? false;
 
   /// True for a piece (an Input or a Table of a tree form included).
   bool get isPiece => owner != null && kinds.isPiece(node.typeCode) && node.id != null;
@@ -544,7 +554,7 @@ class _PiecePanelState extends State<PiecePanel> {
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
       Text('${node.owner.form ? 'form' : 'renderer'} ${node.owner.code}',
           style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-      if (readOnly) const ConvertedHint(),
+      if (node.owner.converted) const ConvertedHint(),
       if (node.isEmptySlot)
         const Padding(
           padding: EdgeInsets.only(top: 12),
@@ -583,7 +593,7 @@ class _PiecePanelState extends State<PiecePanel> {
   }
 }
 
-/// The lock line of a converted renderer.
+/// The hint line of a converted renderer: its tree is edited here.
 class ConvertedHint extends StatelessWidget {
   const ConvertedHint({super.key});
 
@@ -593,7 +603,7 @@ class ConvertedHint extends StatelessWidget {
         child: testId(
           'treeEditor.converted',
           Row(children: [
-            Icon(Icons.lock, size: 14, color: Colors.grey.shade700),
+            Icon(Icons.edit_note, size: 14, color: Colors.grey.shade700),
             const SizedBox(width: 6),
             Flexible(child: Text(convertedTreeHint, style: TextStyle(color: Colors.grey.shade800))),
           ]),

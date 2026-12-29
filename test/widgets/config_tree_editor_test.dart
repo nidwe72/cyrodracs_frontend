@@ -16,7 +16,8 @@ import '../support/finders.dart';
 /// mock-up mock-1b6; phase 1b-6): the pieces in the tree with the empty
 /// slots, the moves the tool row offers, the insert list by slot (forms:
 /// Input and Table first, P128 A), every step sent with the session and
-/// the version (FD25 A), a converted renderer read-only (P123 A), a step
+/// the version (FD25 A), a converted renderer editable since the switch
+/// (P123 A, phase 1b-8; the server deletes its template), a step
 /// on an older version greys the editor, and the preview outline (P131 A).
 void main() {
   Map<String, dynamic> prop(String name, String typeCode, {String java = 'java.lang.String', List<String>? enums}) =>
@@ -124,10 +125,15 @@ void main() {
       expect(content.children.last, isA<EditorNode>());
     });
 
-    test('a converted renderer (with a template) is read-only', () {
+    test('a converted renderer (with a template) is edited in the tree since the switch (1b-8)', () {
       final tree = editorTree(AppConfigNode.fromJson(appConfig(template: '{{title}}')), kinds);
       final card = collection(tree, 'entityRenderers').children.single;
-      expect((card.children[1] as EditorNode).owner.readOnly, isTrue);
+      final owner = (card.children[1] as EditorNode).owner;
+      expect(owner.readOnly, isFalse);
+      expect(owner.converted, isTrue);
+      final drawn = editorTree(AppConfigNode.fromJson(appConfig()), kinds);
+      expect((collection(drawn, 'entityRenderers').children.single.children[1] as EditorNode).owner.converted, isFalse,
+          reason: 'a renderer without a template is no longer converted');
     });
   });
 
@@ -273,13 +279,13 @@ void main() {
       expect(tool(tester, 'up').onPressed, isNull);
     });
 
-    testWidgets('a converted renderer is read-only: no steps, the hint', (tester) async {
+    testWidgets('a converted renderer takes steps since the switch (1b-8, P123 A) and shows the hint', (tester) async {
       await pump(tester, template: '{{title}}');
       await openCity(tester);
-      expect(tool(tester, 'up').onPressed, isNull);
-      expect(tool(tester, 'delete').onPressed, isNull);
-      expect(tool(tester, 'insert').onPressed, isNull);
-      expect(find.text(convertedTreeHint), findsOneWidget);
+      expect(tool(tester, 'delete').onPressed, isNotNull);
+      expect(tool(tester, 'insert').onPressed, isNotNull);
+      expect(find.text(convertedTreeHint), findsWidgets);
+      expect(find.byIcon(Icons.lock), findsNothing);
     });
 
     testWidgets('the property panel lists the kind\'s properties and saves the changed ones', (tester) async {

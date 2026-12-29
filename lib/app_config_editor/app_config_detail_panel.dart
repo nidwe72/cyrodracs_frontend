@@ -2315,8 +2315,10 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   }
 
   /// The hint of a converted renderer's read-only template (renderables.md
-  /// phase 1a-8, parley P60 A, P113 A); the server's refusal says the same.
-  static const convertedTemplateHint = 'converted; edited in the tree after the switch (1b-8)';
+  /// phase 1a-8, parley P60 A, P113 A; since the switch, phase 1b-8, the
+  /// words of P127 A); the server's refusal says the same. The first saved
+  /// step in the renderer's tree deletes the template (P123 A).
+  static const convertedTemplateHint = 'converted; edit it in the tree';
 
   Widget _templateField(AppConfigNode n) {
     // A renderer with a tree (converted): the template is shown, not edited

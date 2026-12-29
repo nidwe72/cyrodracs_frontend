@@ -75,7 +75,7 @@ void main() {
     expect(locked, findsOneWidget);
     expect(tester.widget<TextField>(locked).readOnly, isTrue);
     expect(find.descendant(of: locked, matching: find.byIcon(Icons.lock)), findsOneWidget);
-    expect(find.text('converted; edited in the tree after the switch (1b-8)'), findsOneWidget);
+    expect(find.text('converted; edit it in the tree'), findsOneWidget);
     expect(find.text('{{street}}'), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'addressCaption'), 'addressLine');
@@ -93,7 +93,7 @@ void main() {
     final link = await pump(tester, renderer(root, 'fresh'), root);
 
     expect(find.byKey(const ValueKey('config.renderer.template.locked')), findsNothing);
-    expect(find.text('converted; edited in the tree after the switch (1b-8)'), findsNothing);
+    expect(find.text('converted; edit it in the tree'), findsNothing);
 
     await tester.enterText(find.widgetWithText(TextField, '{{city}}'), '{{city}} {{zip}}');
     await tester.ensureVisible(find.text('Save'));

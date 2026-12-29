@@ -29,6 +29,7 @@ import '../filters/filter_focus.dart';
 import '../filters/like_pattern.dart';
 import '../test_id.dart';
 import 'column_sort.dart';
+import 'rendered_cell.dart';
 import 'trina_grid_adapter.dart';
 import 'trina_grid_theme.dart';
 
@@ -944,6 +945,11 @@ class _FormGridState extends State<FormGrid> {
           ? 'pending.${ctx.row.metadata?['pendingIndex']}'
           : 'row.${entity?['id']}';
       Widget withId(Widget w) => testId('grid.${widget.dataFormCode}.${widget.elementCode}.$rowKey.${col.key}', w);
+
+      // A renderer column whose tree is more than text (renderables.md RN7.1,
+      // phase 1b-8); pending rows have none
+      final rendered = isPending ? null : renderedCellValue(entity, col.key);
+      if (rendered != null && !showBadge) return withId(RenderedCell(rendered));
 
       Widget textCell() => Tooltip(
             message: text,

@@ -14,8 +14,8 @@ import '../../core/rendered.dart';
 /// [RenderContext.plain] as the text is. A tree with a kind this library
 /// does not know (a newer server) and a missing or unreadable tree draw the
 /// plain string, and so does a tree with blocks (draw that with
-/// `RenderedView`). No place uses it yet: places keep their templates until
-/// phase 1b-8.
+/// `RenderedView`). Since phase 1b-8 the places send the plain string of a
+/// text-only tree as the cell's text (R16 B), so the cells draw it as before.
 class RenderedText extends StatelessWidget {
   /// Draws [value] in [context].
   const RenderedText(this.value, {super.key, this.context = RenderContext.cell});

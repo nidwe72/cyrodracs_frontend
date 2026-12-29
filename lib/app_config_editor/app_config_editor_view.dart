@@ -605,7 +605,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           session: _sessionInfo,
           lastStep: _service.lastStep,
         ),
-        if (_place?.readOnly ?? false) const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: ConvertedHint()),
+        if (_place?.converted ?? false) const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: ConvertedHint()),
         if (_searchPattern.isNotEmpty) _buildSearchBar(),
         Expanded(
           child: ListView.builder(

@@ -17,6 +17,7 @@ import '../widgets/filters/column_filter_input.dart';
 import '../widgets/filters/debouncer.dart';
 import '../widgets/filters/filter_focus.dart';
 import '../widgets/grid/column_sort.dart';
+import '../widgets/grid/rendered_cell.dart';
 import '../widgets/grid/trina_grid_adapter.dart';
 import '../widgets/grid/trina_grid_theme.dart';
 import '../widgets/action_button.dart';
@@ -622,8 +623,12 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
   TrinaColumnRenderer _dataCellRenderer(_ColDef col) {
     return (ctx) {
       final entity = entityFromRow(ctx.row);
+      final cellId = 'grid.${_selectedDef?.code}.row.${entity?['id']}.${col.key}';
+      // A renderer column whose tree is more than text (renderables.md RN7.1, phase 1b-8)
+      final rendered = renderedCellValue(entity, col.key);
+      if (rendered != null) return testId(cellId, RenderedCell(rendered));
       final text = cellDisplayText(entity?[col.key]);
-      return testId('grid.${_selectedDef?.code}.row.${entity?['id']}.${col.key}', Tooltip(
+      return testId(cellId, Tooltip(
         message: text,
         waitDuration: const Duration(milliseconds: 600),
         child: Align(

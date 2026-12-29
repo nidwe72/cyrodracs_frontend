@@ -54,7 +54,9 @@ import 'rendered_text.dart';
 ///   of segments of phase 1b-2. Context [RenderContext.page]: layouts as
 ///   configured, runs may wrap.
 ///
-/// No place uses it yet: places keep their templates until phase 1b-8.
+/// Since phase 1b-8 (the places switch, RN11) the list and table cells of
+/// renderer columns draw it (`RenderedCell`), the renderer playground and
+/// the tree editor's preview too.
 class RenderedView extends StatelessWidget {
   /// Draws [value] in [context].
   const RenderedView(this.value, {super.key, this.context = RenderContext.cell, this.highlight});
