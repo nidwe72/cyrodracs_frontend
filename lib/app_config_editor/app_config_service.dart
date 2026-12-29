@@ -161,6 +161,7 @@ const _appConfigFields = r'''
     version
     dataForms {
       id code entity label
+      tree
       elements {
         id code type dataBinding
         entityProviderRef entityRendererRef
