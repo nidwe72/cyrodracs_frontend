@@ -25,6 +25,7 @@ library cyrodracs_widgets;
 export 'basic/entity_form_data_source.dart';
 export 'basic/form_renderer_view.dart';
 export 'basic/provider_list_query.dart';
+export 'basic/render_query.dart';
 
 // Theme binding of the design tokens (WG9.3)
 export 'theme/field_colors.dart';
@@ -65,6 +66,10 @@ export 'widgets/fields/time_field.dart';
 export 'widgets/fields/toggle_field.dart';
 export 'widgets/fields/year_month_field.dart';
 export 'widgets/fields/year_picker_field.dart';
+
+// Rendered values: the server's render service drawn (renderables.md RN8)
+export 'widgets/rendered/rendered_text.dart';
+export 'widgets/rendered/rendered_view.dart';
 
 // The candidate fetcher of the searchable select (its file is the column
 // filter's, not exported otherwise)

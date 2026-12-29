@@ -1,4 +1,5 @@
 import 'package:cyrodracs_frontend/app/app_view.dart';
+import 'package:cyrodracs_frontend/app_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -164,13 +165,14 @@ class AppBackend {
   }
 }
 
-/// Pumps the app screen ([AppView]) on [backend]; returns the link.
-Future<FakeLink> pumpApp(WidgetTester tester, AppBackend backend) async {
+/// Pumps the app screen ([AppView]) on [backend], with the application's
+/// [pages] below the configured views; returns the link.
+Future<FakeLink> pumpApp(WidgetTester tester, AppBackend backend, {List<AppPage> pages = const []}) async {
   final link = installFakeGraphQl(backend.call);
   tester.view.physicalSize = const Size(1600, 2400);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AppView())));
+  await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppView(pages: pages))));
   await tester.pumpAndSettle();
   return link;
 }

@@ -29,7 +29,19 @@ enum RenderContext {
   /// A place with room (renderables.md RN4, RN14.4): a card, a detail
   /// view, the renderer playground, the editor preview. Layouts are drawn
   /// as configured and texts may wrap.
-  page,
+  page;
+
+  /// The server's name of the context (`CELL`, `PLAIN`, `PAGE`), as the
+  /// render query takes and sends it.
+  String get serverName => name.toUpperCase();
+
+  /// The context of a server name ([serverName]); null for any other text.
+  static RenderContext? fromServerName(Object? name) {
+    for (final c in values) {
+      if (c.serverName == name) return c;
+    }
+    return null;
+  }
 }
 
 /// A child of a [FilledNode]: a [FilledRun] (text) or a [FilledNode]
@@ -144,6 +156,25 @@ final class FilledNode extends FilledChild {
   /// The value [key] as a string, or null when it is missing or not a string.
   String? stringValue(String key) => switch (values[key]) { final String s => s, _ => null };
 
+  /// The trace (the render query with `trace`, phase 1b-7): the codes of
+  /// the rendered renderer's pieces that gave this node, from the root down
+  /// (`["organisation", "organisation_content", "partOf"]`); null without
+  /// the trace. A `run` node names none itself: see [spanPieces].
+  List<String>? get pieces => _pieces(values['pieces']);
+
+  /// The trace of a `run` node's spans, in the order of [spans]: the pieces
+  /// that gave each span (null for a span without them).
+  List<List<String>?> get spanPieces {
+    final raw = values['spans'];
+    if (raw is! List) return const [];
+    return [
+      for (final s in raw)
+        if (s is Map && s['text'] is String) _pieces(s['pieces']),
+    ];
+  }
+
+  static List<String>? _pieces(Object? v) => v is List ? [for (final p in v) '$p'] : null;
+
   /// Reads a node from its JSON; null when it is not a node of the shape
   /// (no `kind`, children that are neither strings nor nodes).
   static FilledNode? fromJson(Object? json) {
@@ -222,4 +253,91 @@ final class RenderedValue {
     if (tree == null || !tree.onlyKnownKinds || !tree.hasBlocks) return null;
     return tree;
   }
+}
+
+/// One record drawn by a stored renderer, as the render query sends it
+/// (GraphQL `render` and `renderList`, phase 1b-7): the renderer, the
+/// record's id, the context and the drawn [value].
+final class RenderedRecord {
+  /// A record [recordId] drawn by [renderer] in [context].
+  const RenderedRecord(
+      {required this.renderer, required this.recordId, required this.context, required this.value, this.trace = false});
+
+  /// Reads the query's answer (`renderer`, `recordId`, `context`, `plain`,
+  /// `filled`, `trace`); an unknown context reads as [RenderContext.page].
+  factory RenderedRecord.fromJson(Map<String, dynamic> json) => RenderedRecord(
+        renderer: json['renderer'] as String? ?? '',
+        recordId: (json['recordId'] as num?)?.toInt() ?? 0,
+        context: RenderContext.fromServerName(json['context']) ?? RenderContext.page,
+        value: RenderedValue.fromJson(json),
+        trace: json['trace'] == true,
+      );
+
+  /// The renderer's code.
+  final String renderer;
+
+  /// The record's id.
+  final int recordId;
+
+  /// Where it was drawn.
+  final RenderContext context;
+
+  /// The plain string and the filled tree.
+  final RenderedValue value;
+
+  /// Whether every part of the tree names its pieces ([FilledNode.pieces]).
+  final bool trace;
+}
+
+/// A page of records drawn by a renderer (GraphQL `renderList`): the
+/// records of the renderer's entity type by id.
+final class RenderedRecordPage {
+  /// A page of [items] out of [totalCount].
+  const RenderedRecordPage({required this.items, required this.totalCount, this.page = 0, this.pageSize = 20});
+
+  /// Reads the query's answer.
+  factory RenderedRecordPage.fromJson(Map<String, dynamic> json) => RenderedRecordPage(
+        items: [
+          for (final i in json['items'] as List? ?? const [])
+            if (i is Map) RenderedRecord.fromJson(Map<String, dynamic>.from(i)),
+        ],
+        totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
+        page: (json['page'] as num?)?.toInt() ?? 0,
+        pageSize: (json['pageSize'] as num?)?.toInt() ?? 20,
+      );
+
+  /// The records of the page.
+  final List<RenderedRecord> items;
+
+  /// All records of the entity type.
+  final int totalCount;
+
+  /// The page, from 0.
+  final int page;
+
+  /// The page size.
+  final int pageSize;
+}
+
+/// A stored renderer as the configuration names it: its code, its entity
+/// type and whether it is stored as a tree (the render query draws trees).
+final class RendererSummary {
+  /// A renderer [code] for [entityType].
+  const RendererSummary({required this.code, this.entityType, this.hasTree = false});
+
+  /// Reads an `entityRenderers` entry (`code`, `entityType`, `hasTree`).
+  factory RendererSummary.fromJson(Map<String, dynamic> json) => RendererSummary(
+        code: json['code'] as String? ?? '',
+        entityType: json['entityType'] as String?,
+        hasTree: json['hasTree'] == true,
+      );
+
+  /// The renderer's code.
+  final String code;
+
+  /// The entity type it draws.
+  final String? entityType;
+
+  /// Whether it is stored as a tree.
+  final bool hasTree;
 }

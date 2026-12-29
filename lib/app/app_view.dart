@@ -3,6 +3,7 @@ import '../widgets/filters/like_pattern.dart';
 import 'package:graphql/client.dart';
 import 'package:trina_grid/trina_grid.dart';
 import '../app_config_editor/app_config_service.dart';
+import '../app_page.dart';
 import '../graphql_client.dart';
 import '../basic/entity_form_data_source.dart';
 import '../basic/form_renderer_view.dart';
@@ -27,7 +28,9 @@ import '../widgets/test_id.dart';
 class _ViewDef {
   final String code;
   final String label;
-  final String type; // ENTITY_LIST, GROUP, STATIC_PAGE
+  final String type; // ENTITY_LIST, GROUP, STATIC_PAGE; APP_PAGE: an AppPage of the application
+  /// The application's page (type APP_PAGE).
+  final WidgetBuilder? page;
   final String? dataFormRef;
   /// "+" shown (ViewNode allowAdd, V5); editing is unaffected.
   final bool allowAdd;
@@ -44,6 +47,7 @@ class _ViewDef {
     this.content,
     this.columns = const [],
     this.children = const [],
+    this.page,
   });
 }
 
@@ -99,7 +103,10 @@ class AppView extends StatefulWidget {
   /// returning to it reloads the menu (bug-fix plan B6).
   final int tabIndex;
 
-  const AppView({super.key, this.tabIndex = 0});
+  /// The application's own screens, below the configured views (AppPage).
+  final List<AppPage> pages;
+
+  const AppView({super.key, this.tabIndex = 0, this.pages = const []});
 
   @override
   State<AppView> createState() => _AppViewState();
@@ -239,7 +246,10 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       }
       final changed = _configVersion != null && root.configVersion != _configVersion;
       setState(() {
-        _viewDefs = _buildViewDefs(root);
+        _viewDefs = [
+          ..._buildViewDefs(root),
+          for (final p in widget.pages) _ViewDef(code: p.code, label: p.label, type: 'APP_PAGE', page: p.builder),
+        ];
         _configVersion = root.configVersion;
         _loading = false;
         // The selected view may have been renamed or removed
@@ -859,7 +869,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       _resetFilterStateForViewChange();
       _fetchColumnMeta(def);
       _fetchEntities(def);
-    } else if (def.type == 'STATIC_PAGE') {
+    } else if (def.type == 'STATIC_PAGE' || def.type == 'APP_PAGE') {
       setState(() {
         _selectedDef = def;
         _editorStack.clear();
@@ -1060,6 +1070,9 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
     final def = _selectedDef!;
     if (def.type == 'STATIC_PAGE') {
       return _buildStaticPage();
+    }
+    if (def.type == 'APP_PAGE') {
+      return KeyedSubtree(key: ValueKey('page:${def.code}'), child: Builder(builder: def.page!));
     }
 
     return _buildEntityTable();

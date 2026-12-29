@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:graphql/client.dart';
 import 'admin/admin_tab.dart';
+import 'app_page.dart';
 import 'app/app_view.dart';
 import 'graphql_client.dart';
 
@@ -9,11 +10,14 @@ import 'graphql_client.dart';
 /// tabs App and Admin.
 class HomePage extends StatefulWidget {
   /// Creates the page; [fallbackName] until the backend's name is loaded.
-  const HomePage({super.key, required this.fallbackName});
+  const HomePage({super.key, required this.fallbackName, this.pages = const []});
 
   /// Shown until the backend answers, and when it cannot be reached; the
   /// application passes it to `runCyrodracsApp`.
   final String fallbackName;
+
+  /// The application's own screens in the App tab's menu ([AppPage]).
+  final List<AppPage> pages;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -69,11 +73,11 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-              const Expanded(
+              Expanded(
                 child: TabBarView(
                   children: [
-                    AppView(),
-                    AdminTab(),
+                    AppView(pages: widget.pages),
+                    const AdminTab(),
                   ],
                 ),
               ),
