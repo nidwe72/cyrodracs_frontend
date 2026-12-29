@@ -53,6 +53,9 @@ class AppConfigNode {
   final String? template;              // Mustache template on EntityRenderer
   /// The DB id of the child object holding [template].
   final int? templateNodeId;
+  /// True when an EntityRenderer has a tree (converted, renderables.md
+  /// RN11; phase 1a-8): the config editor shows its [template] read-only.
+  final bool hasTree;
   /// The Expression code an EntityProvider filters by.
   final String? filterInjectableRef;   // Expression code ref on EntityProvider
   /// The DB id of the child object holding [filterInjectableRef].
@@ -154,6 +157,7 @@ class AppConfigNode {
     this.entityRendererRefNodeId,
     this.template,
     this.templateNodeId,
+    this.hasTree = false,
     this.filterInjectableRef,
     this.filterInjectableRefNodeId,
     this.filterExpressionRef,
@@ -486,6 +490,7 @@ class AppConfigNode {
         entityNodeId: (ren['entityTypeNodeId'] as num?)?.toInt(),
         template: ren['template'] as String?,
         templateNodeId: (ren['templateNodeId'] as num?)?.toInt(),
+        hasTree: ren['hasTree'] == true,
         children: const [],
       ));
     }

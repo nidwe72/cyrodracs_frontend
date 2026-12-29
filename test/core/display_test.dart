@@ -22,11 +22,6 @@ void main() {
     expect(plainDisplay(true), 'true');
   });
 
-  test('a template renderer: a record by its fields, any other value as {{value}}', () {
-    expect(templateDisplay('{{name}} ({{year}})')({'name': 'F3', 'year': 1980}), 'F3 (1980)');
-    expect(templateDisplay('Kind: {{value}}')('PERSON'), 'Kind: PERSON');
-  });
-
   test('the five display types come from the backend values and are never written', () {
     for (final raw in ['ALERT', 'BADGE', 'CHIP', 'CARD', 'STATUS_DOT']) {
       final t = parseElementType(raw);

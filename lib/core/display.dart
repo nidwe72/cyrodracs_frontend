@@ -3,8 +3,6 @@
 // renderer (how a value becomes the text it shows, WG4.2). Pure Dart
 // (WG3.1); the widgets are in `lib/widgets/display/`.
 
-import 'template.dart';
-
 /// The colour role of a display widget (Alert, Badge, Chip, Card, status
 /// dot): the design tokens' roles (WG9.3). The configuration stores it as
 /// the element's `DisplayTone` (`WARNING`); none = [neutral].
@@ -43,9 +41,3 @@ String plainDisplay(Object? value) {
   if (value is double && value == value.truncateToDouble()) return value.toInt().toString();
   return value.toString();
 }
-
-/// A renderer from a record template (the core's subset, WG4.6): a record
-/// (a map) fills the placeholders by name; any other value is `{{value}}`.
-DisplayRenderer templateDisplay(String template) => (value) => value is Map
-    ? renderTemplate(template, value.cast<String, Object?>())
-    : renderTemplate(template, {'value': value});

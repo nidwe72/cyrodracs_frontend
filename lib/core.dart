@@ -42,7 +42,6 @@ export 'core/notifier.dart';
 export 'core/reactions.dart';
 export 'core/record_model.dart';
 export 'core/rendered.dart';
-export 'core/template.dart';
 export 'core/text.dart';
 export 'core/tokens.dart';
 export 'core/transport.dart';

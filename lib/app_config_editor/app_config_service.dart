@@ -186,7 +186,7 @@ const _appConfigFields = r'''
       filterNodes { id parentId code type field operator value values expressionRef }
       sortFields { id code field direction }
     }
-    entityRenderers { id code entityType template }
+    entityRenderers { id code entityType template hasTree }
     viewNodes { id parentId code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } }
     expressions { id code type baseClass expression description }
   }

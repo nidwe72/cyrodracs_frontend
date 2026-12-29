@@ -300,8 +300,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     if (shouldFetchCompletions) {
       _fetchCompletions();
     }
-    // Fetch template completions for EntityRenderer nodes
-    if (n != null && n.isEntityRenderer && n.entityValue != null) {
+    // Fetch template completions for EntityRenderer nodes (none for a
+    // converted one: its template is read-only, renderables.md phase 1a-8)
+    if (n != null && n.isEntityRenderer && !n.hasTree && n.entityValue != null) {
       _fetchTemplateCompletions(n.entityValue!);
     }
   }
@@ -1408,7 +1409,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
           ],
           if (n.hasTemplateField) ...[
             const SizedBox(height: 12),
-            _templateField(),
+            _templateField(n),
           ],
           const SizedBox(height: 16),
           _errorText(),
@@ -1497,7 +1498,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     final rendererRefChanged = n.hasEntitySelectFields
         && (_selectedEntityRendererRef ?? '') != (n.entityRendererRef ?? '');
     final templateText = _templateCtrl.text;
-    final templateChanged = n.hasTemplateField
+    // A converted renderer's template is read-only and never sent (P60 A,
+    // P113 A); the server refuses a change of it too (P121 B)
+    final templateChanged = n.hasTemplateField && !n.hasTree
         && templateText != (n.template ?? '');
 
     // ViewNode-specific change detection
@@ -2301,7 +2304,26 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     }).toList();
   }
 
-  Widget _templateField() {
+  /// The hint of a converted renderer's read-only template (renderables.md
+  /// phase 1a-8, parley P60 A, P113 A); the server's refusal says the same.
+  static const convertedTemplateHint = 'converted; edit it in the tree';
+
+  Widget _templateField(AppConfigNode n) {
+    // A renderer with a tree (converted): the template is shown, not edited
+    if (n.hasTree) {
+      return TextField(
+        key: const ValueKey('config.renderer.template.locked'),
+        controller: _templateCtrl,
+        readOnly: true,
+        maxLines: 3,
+        decoration: const InputDecoration(
+          labelText: 'Mustache Template',
+          isDense: true,
+          suffixIcon: Icon(Icons.lock, size: 16, color: Colors.grey),
+          helperText: convertedTemplateHint,
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,

@@ -34,7 +34,7 @@ void main() {
     await tester.pump();
     expect(find.descendant(of: byTestId('field.f.e.chip.0'), matching: find.text('Zeiss')), findsOneWidget);
     await pumpField(tester,
-        ChipWidget(model: ValueModel<Object?>([{'code': 'a'}, {'code': 'b'}]), renderer: templateDisplay('#{{code}}')));
+        ChipWidget(model: ValueModel<Object?>([{'code': 'a'}, {'code': 'b'}]), renderer: (v) => '#${(v as Map)['code']}'));
     expect(find.text('#a'), findsOneWidget);
     expect(find.text('#b'), findsOneWidget);
   });

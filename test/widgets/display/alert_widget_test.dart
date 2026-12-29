@@ -33,7 +33,10 @@ void main() {
 
   testWidgets('a renderer draws the value', (tester) async {
     await pumpField(tester,
-        AlertWidget(model: ValueModel<Object?>({'name': 'F3', 'year': 1980}), renderer: templateDisplay('{{name}} · {{year}}')));
+        AlertWidget(model: ValueModel<Object?>({'name': 'F3', 'year': 1980}), renderer: (v) {
+          final r = v as Map;
+          return '${r['name']} · ${r['year']}';
+        }));
     expect(find.text('F3 · 1980'), findsOneWidget);
   });
 
