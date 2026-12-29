@@ -75,6 +75,7 @@ Map<String, dynamic> pieceOf(Map<String, dynamic> e) {
     'code': e['code'],
     if (!table) 'editor': e['type'],
     if (!table) 'binding': e['dataBinding'],
+    if (!table) 'label': e['label'],
     if (!table) 'mandatory': e['mandatory'] ?? false,
     'editable': e['editable'] ?? false,
     'entityProviderRef': e['entityProviderRef'],
@@ -111,6 +112,7 @@ Map<String, dynamic> pieceOf(Map<String, dynamic> e) {
   };
   id('editor', 'typeNodeId');
   id('binding', 'dataBindingNodeId');
+  id('label', 'labelNodeId');
   id('entityProviderRef', 'entityProviderRefNodeId');
   id('entityRendererRef', 'entityRendererRefNodeId');
   id('mandatory', 'mandatoryNodeId');

@@ -12,8 +12,9 @@
 // the tree is the only shape: the server's flat list `dataForms.elements`
 // is gone, and a form without a tree has no fields here.
 //
-// The mapping is the one the app view used before (WB4b1): key and label
-// are the element's code, its type resolved by
+// The mapping is the one the app view used before (WB4b1): the key is the
+// element's code, the label an Input's label (formDesigner.md DS4.5, FD31 B;
+// since phase D1a) or else its code, its type resolved by
 // [DataFormElement.resolveType] (an unknown type becomes a placeholder),
 // the table columns from its `tableColumns` collection, and a table's
 // [ElementDescription.rowFormLabel] the label of the form its rows open
@@ -94,9 +95,10 @@ class ConfiguredForms {
     final resolved = DataFormElement.resolveType(table ? 'GRID' : n['editor'] as String?);
     final rule = n['editabilityRule'];
     final dataFormRef = n['dataFormRef'] as String?;
+    final label = table ? null : n['label'] as String?;
     return ElementDescription(
       key: code,
-      label: code,
+      label: label == null || label.trim().isEmpty ? code : label,
       type: resolved.type,
       unknownType: resolved.unknownType,
       dataBinding: n['binding'] as String?,

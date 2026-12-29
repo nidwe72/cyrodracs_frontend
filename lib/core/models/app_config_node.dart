@@ -82,6 +82,11 @@ class AppConfigNode {
   final String? parentReference;         // GRID: the row's reference to the edited record (G9)
   /// A DataForm's title for people.
   final String? formLabel;               // DataForm: title for people (G9c)
+  /// An Input's label for people (formDesigner.md DS4.5, FD31 B; phase
+  /// D1a): null when none is stored, then the web app shows the code.
+  final String? inputLabel;
+  /// The DB id of the child object holding [inputLabel].
+  final int? inputLabelNodeId;
   /// A DataForm's whole tree as the server sends it (`dataForms.tree`,
   /// renderables.md RN15.9, JSON version 1); null when the answer has none
   /// (a server before 0.8.0, a test fixture). The web app's forms are read
@@ -179,6 +184,8 @@ class AppConfigNode {
     this.options = const [],
     this.parentReference,
     this.formLabel,
+    this.inputLabel,
+    this.inputLabelNodeId,
     this.formTree,
     this.rendererTree,
     this.editabilityExpressionRef,
@@ -234,6 +241,8 @@ class AppConfigNode {
         options: options,
         parentReference: parentReference,
         formLabel: formLabel,
+        inputLabel: inputLabel,
+        inputLabelNodeId: inputLabelNodeId,
         formTree: formTree,
         rendererTree: rendererTree,
         editabilityExpressionRef: editabilityExpressionRef,
@@ -422,6 +431,8 @@ class AppConfigNode {
       bindingProblem: n['bindingProblem'] as String?,
       options: (n['options'] as List<dynamic>?)?.cast<String>() ?? const [],
       parentReference: n['parentReference'] as String?,
+      inputLabel: table ? null : n['label'] as String?,
+      inputLabelNodeId: table ? null : idOf(n, 'label'),
       // a table: the form of its rows, and "+" (G9c)
       dataFormRef: dataFormRef,
       allowAdd: n['allowAdd'] as bool? ?? true,

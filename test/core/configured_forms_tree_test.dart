@@ -67,6 +67,7 @@ void main() {
         expect(n.parentReference, e.parentReference, reason: where);
         expect(n.allowAdd, e.allowAdd, reason: where);
         expect(n.editabilityExpressionRef, e.editabilityExpressionRef, reason: where);
+        expect(n.inputLabel ?? n.label, e.label, reason: '$where: the label, else the code');
         if (e.type == DataFormElementType.grid) {
           tables++;
           final columns = n.children.firstWhere((c) => c.label == 'tableColumns').children;
@@ -95,6 +96,31 @@ void main() {
     expect(addresses.dataFormRef, 'addressForm');
     expect(addresses.tableColumns, isNotEmpty);
     expect(addresses.rowFormLabel, isNotNull);
+  });
+
+  test('an Input shows its label, else its code (formDesigner.md DS4.5, FD31 B)', () {
+    final forms = config['dataForms'] as List;
+    final form = {...(forms.firstWhere((f) => (f as Map)['code'] == 'addressForm') as Map<String, dynamic>)};
+    final tree = jsonDecode(jsonEncode(form['tree'])) as Map<String, dynamic>;
+    final children = (tree['content'] as Map<String, dynamic>)['children'] as List;
+    final street = children.firstWhere((c) => (c as Map)['code'] == 'street') as Map<String, dynamic>;
+    expect(street.containsKey('label'), isFalse, reason: 'the demo stores no labels yet');
+    street['label'] = 'Street and number';
+    (street['ids'] as Map)['label'] = 4711;
+    form['tree'] = tree;
+    final root = AppConfigNode.fromJson({...config, 'dataForms': [form]});
+    final d = ConfiguredForms(root).form('addressForm')!;
+    expect(d.elements.firstWhere((e) => e.key == 'street').label, 'Street and number');
+    expect(d.elements.firstWhere((e) => e.key == 'city').label, 'city');
+    final node = root.children
+        .firstWhere((c) => c.isCollection && c.label == 'dataForms')
+        .children
+        .single
+        .children
+        .firstWhere((c) => c.label == 'elements')
+        .children
+        .firstWhere((n) => n.label == 'street');
+    expect((node.inputLabel, node.inputLabelNodeId), ('Street and number', 4711));
   });
 
   test('a piece of a kind not drawn in forms yet is left out', () {
