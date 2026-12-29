@@ -90,8 +90,13 @@ class DesignerBox {
   bool get isInput => kind == inputKind;
   bool get isTable => kind == tableKind;
 
-  /// A kind the canvas knows (D1: Inputs and Tables, FD26 A).
-  bool get known => isInput || isTable;
+  /// A kind the canvas knows (D1: Inputs and Tables, FD26 A; since 3-6
+  /// the renderer pieces a form draws, renderables.md RN10). The kinds of
+  /// later phases (Action, Tabs, FormRef, Wizard) stay plain boxes.
+  bool get known => isInput || isTable || !laterKinds.contains(kind);
+
+  /// The form kinds of later phases (3-7 to 3-11): plain boxes on the canvas.
+  static const laterKinds = {'Action', 'Tabs', 'Tab', 'FormRef', 'Wizard', '?'};
 
   bool get broken => problems.isNotEmpty;
 
@@ -107,6 +112,7 @@ class DesignerBox {
     final parts = <String>[
       if (label != null && label!.isNotEmpty) '"$label"',
       if (isInput && binding != null) 'binding $binding',
+      if (!isInput && !isTable && binding != null) 'path $binding',
       if (isTable && rowForm != null) 'rows $rowForm',
       if (isTable && parentReference != null) 'link $parentReference',
     ];
@@ -225,6 +231,8 @@ DesignerForm? designerForm(AppConfigNode formNode, {AppConfigNode? root, List<Co
     final children = <DesignerBox>[];
     if (kind != inputKind && kind != tableKind) {
       for (final e in n.entries) {
+        // a Group's or Alert's title is drawn by the form, not a box of its own
+        if (e.key == 'title') continue;
         final v = e.value;
         if (v is List) {
           for (final c in v) {
@@ -241,8 +249,9 @@ DesignerForm? designerForm(AppConfigNode formNode, {AppConfigNode? root, List<Co
       kind: kind,
       code: n['code'] as String? ?? kind,
       id: id,
-      label: n['label'] as String?,
-      binding: binding,
+      // a renderer piece's label is its hint label (phase 3-6)
+      label: n['label'] as String? ?? map(n['hints'])['label'] as String?,
+      binding: binding ?? (kind != inputKind && kind != tableKind ? n['path'] as String? : null),
       editor: n['editor'] as String?,
       mandatory: n['mandatory'] as bool? ?? false,
       editable: n['editable'] as bool? ?? (kind != inputKind && kind != tableKind),

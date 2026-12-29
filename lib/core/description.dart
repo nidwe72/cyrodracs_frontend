@@ -20,12 +20,138 @@ import 'list_source.dart';
 import 'models/data_form.dart';
 import 'models/data_form_element.dart';
 
+/// A node of a form's content (renderables.md RN15.10, RN10; phase 3-6):
+/// an input field or table ([ElementDescription]) or a renderer piece
+/// ([PieceDescription]: a display piece the server fills, or a Group or Box
+/// that holds fields).
+abstract interface class FormNodeDescription {
+  /// The node's code, unique within its form: the key of its evaluated state.
+  String get key;
+
+  /// The node as JSON (an element: v1; a piece: with `piece`).
+  Map<String, Object?> toJson();
+
+  /// Reads a node: a map with `piece` is a [PieceDescription], else an
+  /// [ElementDescription] (v1).
+  static FormNodeDescription fromJson(Map<String, Object?> json) =>
+      json.containsKey('piece') ? PieceDescription.fromJson(json) : ElementDescription.fromJson(json);
+}
+
+/// The layout of a container piece in a form (renderables.md RN4): its kind
+/// (`VBoxLayout`, `HBoxLayout`, `GridLayout`, `FormLayout`) and, for a
+/// grid, its number of columns.
+class PieceLayoutDescription {
+  /// The layout's kind.
+  final String kind;
+  /// GridLayout only: the number of columns (at least 1).
+  final int columns;
+
+  /// Creates a layout of [kind].
+  const PieceLayoutDescription(this.kind, {this.columns = 2});
+
+  /// The layout as JSON.
+  Map<String, Object?> toJson() => {'kind': kind, if (kind == 'GridLayout') 'columns': columns};
+
+  /// Reads a layout; a missing one is [fallback].
+  static PieceLayoutDescription fromJson(Object? json, String fallback) {
+    if (json is! Map || json['kind'] is! String) return PieceLayoutDescription(fallback);
+    final columns = (json['columns'] as num?)?.toInt() ?? 2;
+    return PieceLayoutDescription(json['kind'] as String, columns: columns < 1 ? 1 : columns);
+  }
+}
+
+/// A renderer piece in a form (renderables.md RN10, RN15.4; phase 3-6).
+///
+/// A display piece (Badge, Chip, StatusDot, Text, Field, Alert, a Group or
+/// Box without fields, …) is drawn from what the evaluation fills for it
+/// (`ElementState.filled`, context page), under its [hintLabel] when it
+/// has one. A container ([holdsFields]: a Group whose content, or a Box
+/// whose children, hold input fields or tables) is drawn by the form view:
+/// its frame (a Group: [frame], [tone], [collapsible], its title filled by
+/// the evaluation) and its [children] in its [layout]. Its visibility is
+/// the evaluated state of its [key]; a hidden container hides its fields.
+class PieceDescription implements FormNodeDescription {
+  /// The piece's kind (`Badge`, `Group`, …).
+  final String kind;
+  @override
+  final String key;
+  /// The label of its layout hints, drawn above a display piece; null: none.
+  final String? hintLabel;
+  /// A Group's frame (`card`, `line`, `none`); null for other kinds.
+  final String? frame;
+  /// The colour role as configured (`WARNING`); null = neutral.
+  final String? tone;
+  /// A Group's fold (`no`, `open`, `closed`).
+  final String collapsible;
+  /// A container's layout (a Group's content slot, a Box).
+  final PieceLayoutDescription layout;
+  /// A container's nodes in order; empty for a display piece.
+  final List<FormNodeDescription> children;
+  /// The codes of fields whose change re-evaluates the piece (stored and
+  /// automatic entries, RN3.4).
+  final List<String> reloadOnChangeOf;
+  /// Whether the piece is a container that holds fields.
+  final bool holdsFields;
+
+  /// Creates a piece description.
+  const PieceDescription({
+    required this.kind,
+    required this.key,
+    this.hintLabel,
+    this.frame,
+    this.tone,
+    this.collapsible = 'no',
+    this.layout = const PieceLayoutDescription('VBoxLayout'),
+    this.children = const [],
+    this.reloadOnChangeOf = const [],
+    this.holdsFields = false,
+  });
+
+  /// The input fields and tables in this piece, at any depth, in tree order.
+  List<ElementDescription> get elements => [
+        for (final c in children)
+          if (c is ElementDescription) c else if (c is PieceDescription) ...c.elements,
+      ];
+
+  @override
+  Map<String, Object?> toJson() => {
+        'piece': kind,
+        'key': key,
+        if (hintLabel != null) 'hintLabel': hintLabel,
+        if (frame != null) 'frame': frame,
+        if (tone != null) 'tone': tone,
+        if (collapsible != 'no') 'collapsible': collapsible,
+        if (holdsFields) 'layout': layout.toJson(),
+        if (children.isNotEmpty) 'children': [for (final c in children) c.toJson()],
+        if (reloadOnChangeOf.isNotEmpty) 'reloadOnChangeOf': reloadOnChangeOf,
+        if (holdsFields) 'holdsFields': true,
+      };
+
+  /// Reads a piece description.
+  factory PieceDescription.fromJson(Map<String, Object?> json) => PieceDescription(
+        kind: json['piece'] as String,
+        key: json['key'] as String,
+        hintLabel: json['hintLabel'] as String?,
+        frame: json['frame'] as String?,
+        tone: json['tone'] as String?,
+        collapsible: json['collapsible'] as String? ?? 'no',
+        layout: PieceLayoutDescription.fromJson(json['layout'], 'VBoxLayout'),
+        children: [
+          for (final c in (json['children'] as List?) ?? const [])
+            FormNodeDescription.fromJson((c as Map).cast<String, Object?>()),
+        ],
+        reloadOnChangeOf: [...?(json['reloadOnChangeOf'] as List?)?.cast<String>()],
+        holdsFields: json['holdsFields'] as bool? ?? false,
+      );
+}
+
 /// The description of one form element (widgetLibrary.md WG2 layer 2).
-class ElementDescription {
+class ElementDescription implements FormNodeDescription {
   /// The version of the description format.
   static const int version = 1;
 
   /// The element's code, unique within its form.
+  @override
   final String key;
   /// The label shown with the element.
   final String label;
@@ -218,6 +344,7 @@ class ElementDescription {
       );
 
   /// The description as v1 JSON.
+  @override
   Map<String, Object?> toJson() => {
         'v': version,
         'key': key,
@@ -334,17 +461,29 @@ class FormContentDescription {
   final String? code;
   /// The layout that places the pieces.
   final FormLayoutDescription layout;
-  /// The pieces, in order.
+  /// The form's input fields and tables, in tree order, at any depth (also
+  /// those inside a Group or Box).
   final List<ElementDescription> children;
+  /// The slot's nodes as drawn (phase 3-6): input fields, tables and
+  /// renderer pieces, a container with its own nodes. Without pieces the
+  /// same as [children].
+  final List<FormNodeDescription> nodes;
 
-  /// Creates a content slot; the layout defaults to the FormLayout.
-  const FormContentDescription({this.code, this.layout = const FormLayoutDescription(), required this.children});
+  /// Creates a content slot; the layout defaults to the FormLayout, the
+  /// [nodes] to the [children].
+  const FormContentDescription(
+      {this.code, this.layout = const FormLayoutDescription(), required this.children, List<FormNodeDescription>? nodes})
+      : nodes = nodes ?? children;
 
-  /// The slot as JSON.
+  /// Whether the slot holds a renderer piece (else [nodes] are the [children]).
+  bool get hasPieces => nodes.any((n) => n is PieceDescription);
+
+  /// The slot as JSON; the nodes only when it holds a piece.
   Map<String, Object?> toJson() => {
         'code': code,
         'layout': layout.toJson(),
         'children': [for (final e in children) e.toJson()],
+        if (hasPieces) 'nodes': [for (final n in nodes) n.toJson()],
       };
 
   /// Reads a slot.
@@ -355,6 +494,9 @@ class FormContentDescription {
           for (final e in (json['children'] as List?) ?? const [])
             ElementDescription.fromJson((e as Map).cast<String, Object?>()),
         ],
+        nodes: json['nodes'] is List
+            ? [for (final n in json['nodes'] as List) FormNodeDescription.fromJson((n as Map).cast<String, Object?>())]
+            : null,
       );
 }
 

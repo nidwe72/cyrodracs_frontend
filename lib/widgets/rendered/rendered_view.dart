@@ -717,6 +717,52 @@ class FilledPainter {
   }
 }
 
+/// A Group's frame drawn around widgets of the caller (renderables.md
+/// RN10; phase 3-6): a form's Group that holds fields. The same frame as a
+/// rendered Group on a page: [frame] (card, line, none), the tone strip of
+/// a card ([tone], a [DisplayTone] name), the fold ([collapsible]: no,
+/// open, closed), the [title] in the strong title style and the [content];
+/// full width.
+class RenderedGroupFrame extends StatelessWidget {
+  /// Draws a Group's frame around [title] and [content].
+  const RenderedGroupFrame(
+      {super.key, this.frame = 'card', this.tone, this.collapsible = 'no', this.title, this.content});
+
+  /// The frame: `card`, `line` or `none`.
+  final String frame;
+
+  /// The tone's name (`WARNING`); null or neutral: no strip.
+  final String? tone;
+
+  /// The fold: `no`, `open` or `closed`.
+  final String collapsible;
+
+  /// The title, drawn bold; null: none.
+  final Widget? title;
+
+  /// The content; null: none.
+  final Widget? content;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = FieldColors.of(context);
+    final parsed = DisplayTone.parse(tone);
+    return _GroupFrame(
+      frame: frame,
+      strip: frame == 'card' && tone != null && parsed != DisplayTone.neutral ? colors.toneFill(parsed) : null,
+      collapsible: collapsible,
+      wide: true,
+      title: title == null
+          ? null
+          : DefaultTextStyle.merge(
+              style: TextStyle(color: colors.strongText, fontWeight: FontWeight.bold, fontSize: colors.type.body),
+              child: title!,
+            ),
+      content: content,
+    );
+  }
+}
+
 /// The frame of a Group on a page (phase R2A): card, line or none, the
 /// title, the fold arrow when collapsible (open or closed; the open state
 /// is not remembered, RN2.8) and the content.

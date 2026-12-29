@@ -96,4 +96,43 @@ void main() {
       await expectLater(find.byKey(key), matchesGoldenFile('forms/$code.png'));
     });
   }
+
+  // contactOverviewForm on two stored contacts (phase 3-6, renderables.md
+  // RN15.13): since V0076 its five display elements are pieces (an Alert, a
+  // Badge, a StatusDot, a Chip and a Group card) drawn from what the demo's
+  // evaluation filled for them (the fixture demo_overview_evaluation.json,
+  // written by the demo test FormTreeTransportTest). The pictures before,
+  // drawn by the display elements from the record's values, are kept in
+  // forms/before/ (taken on the library before 3-6): the same texts, tones
+  // and labels; the status dot now says "active" (its word pair, which the
+  // demo app's registry gave the old status dot).
+  final evaluations = jsonDecode(File('test/fixtures/demo_overview_evaluation.json').readAsStringSync())
+      as Map<String, dynamic>;
+  final overview = <int, Map<String, dynamic>>{
+    3: {'kind': 'ORGANISATION', 'name': 'Chess Club Graz', 'active': true, 'note': 'Older than its federation', 'website': null},
+    11: {'kind': 'PERSON', 'name': 'Berger, Anna', 'active': true, 'note': null, 'website': null},
+  };
+  for (final id in overview.keys) {
+    testWidgets('the demo form contactOverviewForm on contact $id matches its golden (light)', (tester) async {
+      installFakeGraphQl((op, vars) => op != 'Evaluate' ? null : evaluations['$id'] as Map<String, dynamic>);
+      tester.view.physicalSize = const Size(1000, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      const key = ValueKey('form');
+      await tester.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Container(
+                key: key,
+                color: Colors.white,
+                child: FormRendererView(form: forms.form('contactOverviewForm')!, entityId: id, initialValues: overview[id])),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await expectLater(find.byKey(key), matchesGoldenFile('forms/contactOverviewForm_$id.png'));
+    });
+  }
 }

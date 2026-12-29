@@ -12,6 +12,12 @@
 // emptied it would show nothing in between (`expressions.md` E3.5, LB2).
 // Then the form is evaluated once with X as the changed element.
 //
+// Since phase 3-6 (renderables.md RN3.4) renderer pieces in a form name
+// fields too ([PieceDescription.reloadOnChangeOf]: a container's stored
+// entries, a display piece's automatic ones): a change of such a field
+// evaluates the form, and the server answers the piece anew (it is never
+// emptied).
+//
 // A listener further in (on the element) that handles the event
 // ([CyEvent.stop]) stops the reaction too: configured reactions are not
 // among the framework's own steps (WG11.3).
@@ -34,13 +40,20 @@ class ReloadOnChangeOf {
   /// Attaches the reaction the [elements] configure to [form];
   /// [evaluate] runs the form's evaluation after a change of the given
   /// element. Cancel the returned subscription when the form goes.
+  /// [pieces] are the form's renderer pieces at any depth (phase 3-6): a
+  /// change of a field one of them names evaluates the form.
   static Subscription attach(FormController form, List<ElementDescription> elements,
-      {required void Function(String changedElement) evaluate}) {
+      {required void Function(String changedElement) evaluate, List<PieceDescription> pieces = const []}) {
     final dependents = <String, List<ElementDescription>>{};
     for (final e in elements) {
       for (final source in e.reloadOnChangeOf) {
         final list = dependents[source] ??= [];
         if (!list.contains(e)) list.add(e);
+      }
+    }
+    for (final p in pieces) {
+      for (final source in p.reloadOnChangeOf) {
+        dependents[source] ??= [];
       }
     }
     final reaction = ReloadOnChangeOf._(form, dependents, evaluate);

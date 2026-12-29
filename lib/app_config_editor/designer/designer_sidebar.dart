@@ -17,7 +17,8 @@ import 'designer_model.dart';
 /// The phase that brings a kind to the designer (DS1.3, DS7.4, DS7.5).
 String? phaseOf(String kind) => switch (kind) {
       tableKind || inputKind => null,
-      'Text' || 'Field' || 'Group' || 'Box' || 'Grid' => 'after 3-6',
+      // drawn in forms since 3-6 (renderables.md RN10): added empty, filled in the tree
+      'Text' || 'Field' || 'Group' || 'Box' || 'Grid' => null,
       'Action' => 'with 3-7',
       'Tabs' || 'Tab' => 'with 3-9',
       'FormRef' => 'with 3-10',
@@ -280,7 +281,7 @@ class _DesignerSidebarState extends State<DesignerSidebar> {
               enabled: phaseOf(k) == null,
               selected: widget.tool is AddKind && (widget.tool as AddKind).kind == k,
               title: Text(kindLabel(k), style: const TextStyle(fontSize: 13)),
-              subtitle: phaseOf(k) == null ? const Text('an empty Table', style: TextStyle(fontSize: 11)) : Text(phaseOf(k)!, style: const TextStyle(fontSize: 11)),
+              subtitle: phaseOf(k) == null ? Text('an empty ${kindLabel(k)}', style: const TextStyle(fontSize: 11)) : Text(phaseOf(k)!, style: const TextStyle(fontSize: 11)),
               onTap: phaseOf(k) == null ? () => widget.onTool(AddKind(k)) : null,
             ),
           ),

@@ -1,0 +1,471 @@
+{
+ "3": {
+  "evaluateDataForm": {
+   "elements": [
+    {
+     "key": "note",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": "Older than its federation",
+       "filled": {
+        "v": 1,
+        "kind": "EntityRenderer",
+        "code": "note",
+        "layout": {
+         "kind": "VBoxLayout",
+         "spacing": "small",
+         "margins": "none",
+         "alignment": "start"
+        },
+        "children": [
+         {
+          "kind": "Alert",
+          "code": "note",
+          "tone": "WARNING",
+          "children": [
+           {
+            "kind": "AlertTitle",
+            "code": "note_title",
+            "layout": {
+             "kind": "HBoxLayout",
+             "spacing": "small",
+             "margins": "none",
+             "alignment": "center",
+             "wrap": false
+            },
+            "children": [
+             {
+              "kind": "run",
+              "spans": [
+               {
+                "text": "note",
+                "role": "title"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "kind": "AlertContent",
+            "code": "note_content",
+            "layout": {
+             "kind": "VBoxLayout",
+             "spacing": "small",
+             "margins": "none",
+             "alignment": "start"
+            },
+            "children": [
+             "Older than its federation"
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "key": "kind",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": "ORGANISATION",
+       "filled": {
+        "v": 1,
+        "kind": "EntityRenderer",
+        "code": "kind",
+        "layout": {
+         "kind": "VBoxLayout",
+         "spacing": "small",
+         "margins": "none",
+         "alignment": "start"
+        },
+        "children": [
+         {
+          "kind": "Badge",
+          "code": "kind",
+          "tone": "PRIMARY",
+          "hints": {
+           "stretch": 0
+          },
+          "children": [
+           "ORGANISATION"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "key": "active",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": "active",
+       "filled": {
+        "v": 1,
+        "kind": "EntityRenderer",
+        "code": "active",
+        "layout": {
+         "kind": "VBoxLayout",
+         "spacing": "small",
+         "margins": "none",
+         "alignment": "start"
+        },
+        "children": [
+         {
+          "kind": "StatusDot",
+          "code": "active",
+          "tone": "SUCCESS",
+          "hints": {
+           "stretch": 0
+          },
+          "children": [
+           "active"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "key": "nationality",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": ""
+      }
+     }
+    },
+    {
+     "key": "name",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": "Chess Club Graz",
+       "filled": {
+        "v": 1,
+        "kind": "EntityRenderer",
+        "code": "name",
+        "layout": {
+         "kind": "VBoxLayout",
+         "spacing": "small",
+         "margins": "none",
+         "alignment": "start"
+        },
+        "children": [
+         {
+          "kind": "Group",
+          "code": "name",
+          "frame": "card",
+          "collapsible": "no",
+          "children": [
+           {
+            "kind": "GroupTitle",
+            "code": "name_title",
+            "layout": {
+             "kind": "HBoxLayout",
+             "spacing": "small",
+             "margins": "none",
+             "alignment": "center",
+             "wrap": false
+            },
+            "children": [
+             {
+              "kind": "run",
+              "spans": [
+               {
+                "text": "name",
+                "role": "title"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "kind": "GroupContent",
+            "code": "name_content",
+            "layout": {
+             "kind": "VBoxLayout",
+             "spacing": "small",
+             "margins": "none",
+             "alignment": "start"
+            },
+            "children": [
+             "Chess Club Graz"
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "11": {
+  "evaluateDataForm": {
+   "elements": [
+    {
+     "key": "note",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": ""
+      }
+     }
+    },
+    {
+     "key": "kind",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": "PERSON",
+       "filled": {
+        "v": 1,
+        "kind": "EntityRenderer",
+        "code": "kind",
+        "layout": {
+         "kind": "VBoxLayout",
+         "spacing": "small",
+         "margins": "none",
+         "alignment": "start"
+        },
+        "children": [
+         {
+          "kind": "Badge",
+          "code": "kind",
+          "tone": "PRIMARY",
+          "hints": {
+           "stretch": 0
+          },
+          "children": [
+           "PERSON"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "key": "active",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": "active",
+       "filled": {
+        "v": 1,
+        "kind": "EntityRenderer",
+        "code": "active",
+        "layout": {
+         "kind": "VBoxLayout",
+         "spacing": "small",
+         "margins": "none",
+         "alignment": "start"
+        },
+        "children": [
+         {
+          "kind": "StatusDot",
+          "code": "active",
+          "tone": "SUCCESS",
+          "hints": {
+           "stretch": 0
+          },
+          "children": [
+           "active"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "key": "nationality",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": "Austria",
+       "filled": {
+        "v": 1,
+        "kind": "EntityRenderer",
+        "code": "nationality",
+        "layout": {
+         "kind": "VBoxLayout",
+         "spacing": "small",
+         "margins": "none",
+         "alignment": "start"
+        },
+        "children": [
+         {
+          "kind": "Chip",
+          "code": "nationality",
+          "tone": "NEUTRAL",
+          "hints": {
+           "stretch": 0
+          },
+          "children": [
+           "Austria"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "key": "name",
+     "value": {
+      "visible": true,
+      "editable": null,
+      "options": null,
+      "value": null,
+      "hasValue": false,
+      "label": null,
+      "missing": false,
+      "searchable": false,
+      "totalCount": null,
+      "filled": {
+       "plain": "Berger, Anna",
+       "filled": {
+        "v": 1,
+        "kind": "EntityRenderer",
+        "code": "name",
+        "layout": {
+         "kind": "VBoxLayout",
+         "spacing": "small",
+         "margins": "none",
+         "alignment": "start"
+        },
+        "children": [
+         {
+          "kind": "Group",
+          "code": "name",
+          "frame": "card",
+          "collapsible": "no",
+          "children": [
+           {
+            "kind": "GroupTitle",
+            "code": "name_title",
+            "layout": {
+             "kind": "HBoxLayout",
+             "spacing": "small",
+             "margins": "none",
+             "alignment": "center",
+             "wrap": false
+            },
+            "children": [
+             {
+              "kind": "run",
+              "spans": [
+               {
+                "text": "name",
+                "role": "title"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "kind": "GroupContent",
+            "code": "name_content",
+            "layout": {
+             "kind": "VBoxLayout",
+             "spacing": "small",
+             "margins": "none",
+             "alignment": "start"
+            },
+            "children": [
+             "Berger, Anna"
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

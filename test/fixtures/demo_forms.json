@@ -2,7 +2,7 @@
  "appConfig": {
   "id": 1,
   "code": "default",
-  "version": "4da3c75f:1",
+  "version": "fca09b28:1",
   "dataForms": [
    {
     "id": 420,
@@ -2681,79 +2681,136 @@
       "code": "contactOverviewForm_content",
       "children": [
        {
-        "kind": "DataFormElement",
+        "kind": "Alert",
         "id": 1644,
         "code": "note",
-        "editor": "ALERT",
-        "binding": "note",
-        "mandatory": false,
-        "editable": false,
         "tone": "WARNING",
-        "ids": {
-         "editor": 1645,
-         "binding": 1646,
-         "editable": 1647,
-         "tone": 1648
+        "title": {
+         "kind": "AlertTitle",
+         "id": 1893,
+         "code": "note_title",
+         "children": [
+          {
+           "kind": "Literal",
+           "id": 1894,
+           "code": "note_label",
+           "value": "note"
+          }
+         ]
+        },
+        "content": {
+         "kind": "AlertContent",
+         "id": 1896,
+         "code": "note_content",
+         "children": [
+          {
+           "kind": "Field",
+           "id": 1897,
+           "code": "note_value",
+           "path": "note",
+           "format": "asIs",
+           "seconds": false,
+           "checkMark": false
+          }
+         ]
         }
        },
        {
-        "kind": "DataFormElement",
+        "kind": "Badge",
         "id": 1649,
         "code": "kind",
-        "editor": "BADGE",
-        "binding": "kind",
-        "mandatory": false,
-        "editable": false,
+        "path": "kind",
+        "format": "asIs",
+        "seconds": false,
+        "checkMark": false,
         "tone": "PRIMARY",
-        "ids": {
-         "editor": 1650,
-         "binding": 1651,
-         "editable": 1652,
-         "tone": 1653
+        "inPlain": "words",
+        "hints": {
+         "kind": "LayoutHints",
+         "id": 1900,
+         "code": "kind_hints",
+         "stretch": 0,
+         "columnSpan": 1,
+         "label": "kind",
+         "spanBothColumns": false
         }
        },
        {
-        "kind": "DataFormElement",
+        "kind": "StatusDot",
         "id": 1654,
         "code": "active",
-        "editor": "STATUS_DOT",
-        "binding": "active",
-        "mandatory": false,
-        "editable": false,
+        "path": "active",
+        "format": "yesNo",
+        "seconds": false,
+        "yesWord": "active",
+        "noWord": "inactive",
+        "checkMark": false,
         "tone": "SUCCESS",
-        "ids": {
-         "editor": 1655,
-         "binding": 1656,
-         "editable": 1657,
-         "tone": 1658
+        "inPlain": "words",
+        "hints": {
+         "kind": "LayoutHints",
+         "id": 1903,
+         "code": "active_hints",
+         "stretch": 0,
+         "columnSpan": 1,
+         "label": "active",
+         "spanBothColumns": false
         }
        },
        {
-        "kind": "DataFormElement",
+        "kind": "Chip",
         "id": 1659,
         "code": "nationality",
-        "editor": "CHIP",
-        "binding": "nationality.name",
-        "mandatory": false,
-        "editable": false,
-        "ids": {
-         "editor": 1660,
-         "binding": 1661,
-         "editable": 1662
+        "path": "nationality.name",
+        "format": "asIs",
+        "seconds": false,
+        "checkMark": false,
+        "tone": "NEUTRAL",
+        "inPlain": "words",
+        "hints": {
+         "kind": "LayoutHints",
+         "id": 1906,
+         "code": "nationality_hints",
+         "stretch": 0,
+         "columnSpan": 1,
+         "label": "nationality",
+         "spanBothColumns": false
         }
        },
        {
-        "kind": "DataFormElement",
+        "kind": "Group",
         "id": 1663,
         "code": "name",
-        "editor": "CARD",
-        "binding": "name",
-        "mandatory": false,
-        "editable": false,
-        "ids": {
-         "editor": 1664,
-         "binding": 1665,
-         "editable": 1666
+        "frame": "card",
+        "collapsible": "no",
+        "title": {
+         "kind": "GroupTitle",
+         "id": 1908,
+         "code": "name_title",
+         "children": [
+          {
+           "kind": "Literal",
+           "id": 1909,
+           "code": "name_label",
+           "value": "name"
+          }
+         ]
+        },
+        "content": {
+         "kind": "GroupContent",
+         "id": 1911,
+         "code": "name_content",
+         "children": [
+          {
+           "kind": "Field",
+           "id": 1912,
+           "code": "name_value",
+           "path": "name",
+           "format": "asIs",
+           "seconds": false,
+           "checkMark": false
+          }
+         ]
         }
        },
        {

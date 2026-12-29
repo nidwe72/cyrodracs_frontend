@@ -212,9 +212,13 @@ class ElementState {
   /// [label] is the current value's text, [totalCount] the number of all.
   final bool searchable;
   final int? totalCount;
+  /// A display piece's render in context page (`{plain, filled}`, the
+  /// transport shape of [RenderedView]); a container's title. Null when the
+  /// piece is hidden or not a piece (renderables.md RN10, phase 3-6).
+  final Map<String, dynamic>? filled;
 
   const ElementState({required this.visible, this.options, this.value, this.hasValue = false, this.editable,
-      this.label, this.missing = false, this.searchable = false, this.totalCount});
+      this.label, this.missing = false, this.searchable = false, this.totalCount, this.filled});
 
   factory ElementState.fromJson(Map<String, dynamic> json) {
     return ElementState(
@@ -226,6 +230,7 @@ class ElementState {
       missing: json['missing'] as bool? ?? false,
       searchable: json['searchable'] as bool? ?? false,
       totalCount: (json['totalCount'] as num?)?.toInt(),
+      filled: json['filled'] is Map ? Map<String, dynamic>.from(json['filled'] as Map) : null,
       options: json['options'] != null
           ? (json['options'] as List<dynamic>)
               .map((e) => EntityOption.fromJson(e as Map<String, dynamic>))
@@ -1087,7 +1092,7 @@ class AppConfigService {
       document: gql(r'''
         query Evaluate($input: EvaluateInput!) {
           evaluateDataForm(input: $input) {
-            elements { key value { visible editable options { id label } value hasValue label missing searchable totalCount } }
+            elements { key value { visible editable options { id label } value hasValue label missing searchable totalCount filled } }
           }
         }
       '''),

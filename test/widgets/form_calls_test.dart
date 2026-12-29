@@ -3,7 +3,9 @@
 // phase WB4b1). The fixture test/fixtures/form_calls.json was recorded on
 // the code before the renderer read descriptions (commit 98517b8, with
 // RECORD_FORM_CALLS=1); the same sessions must send the same operations,
-// documents and variables, in the same order.
+// documents and variables, in the same order. Re-recorded in phase 3-6:
+// the Evaluate document asks for `filled` too (renderables.md RN10), the
+// only change.
 import 'dart:convert';
 import 'dart:io';
 

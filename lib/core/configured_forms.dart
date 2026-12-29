@@ -7,8 +7,13 @@
 // Since 0.8.0 a form is read from its tree (`dataForms.tree`,
 // renderables.md RN15.9, RN15.10; phase 3-4): Form → content slot →
 // FormLayout → input fields (kind DataFormElement) and tables (kind Table,
-// type GRID), in tree order; pieces of other kinds are not drawn in forms
-// yet (renderables.md RN15.3) and are left out. Since 0.9.0 (phase RFLAT)
+// type GRID), in tree order. Since phase 3-6 (renderables.md RN10) the
+// other pieces of the content slot are read too ([PieceDescription]): a
+// display piece by its kind, code, hint label and reload entries (the
+// server fills what it shows), a Group or Box that holds fields
+// (`holdsFields`) with its frame, layout and nodes, read recursively;
+// [FormDescription.elements] are then the fields at any depth. A piece
+// without a code is left out (the server answers pieces by code). Since 0.9.0 (phase RFLAT)
 // the tree is the only shape: the server's flat list `dataForms.elements`
 // is gone, and a form without a tree has no fields here.
 //
@@ -67,13 +72,7 @@ class ConfiguredForms {
   static FormDescription _fromTree(AppConfigNode forms, AppConfigNode formNode, Map<String, dynamic> tree) {
     final content = tree['content'];
     final slot = content is Map ? content.cast<String, dynamic>() : const <String, dynamic>{};
-    final elements = <ElementDescription>[];
-    for (final child in (slot['children'] as List?) ?? const []) {
-      if (child is! Map) continue;
-      final node = child.cast<String, dynamic>();
-      final kind = node['kind'];
-      if (kind == _inputKind || kind == _tableKind) elements.add(_piece(forms, node, table: kind == _tableKind));
-    }
+    final nodes = _nodes(forms, slot['children']);
     final code = tree['code'] as String? ?? formNode.label;
     return FormDescription.tree(
       code,
@@ -81,8 +80,55 @@ class ConfiguredForms {
       content: FormContentDescription(
         code: slot['code'] as String? ?? '${code}_content',
         layout: FormLayoutDescription.fromJson(slot['layout']),
-        children: elements,
+        children: _elementsOf(nodes),
+        nodes: nodes,
       ),
+    );
+  }
+
+  /// The input fields and tables of [nodes], at any depth, in tree order.
+  static List<ElementDescription> _elementsOf(List<FormNodeDescription> nodes) => [
+        for (final n in nodes)
+          if (n is ElementDescription) n else if (n is PieceDescription) ...n.elements,
+      ];
+
+  /// The nodes of a list of tree [children] (a content slot's, a Group
+  /// content's, a Box's).
+  static List<FormNodeDescription> _nodes(AppConfigNode forms, Object? children) {
+    final nodes = <FormNodeDescription>[];
+    for (final child in (children as List?) ?? const []) {
+      if (child is! Map) continue;
+      final node = child.cast<String, dynamic>();
+      final kind = node['kind'];
+      if (kind == _inputKind || kind == _tableKind) {
+        nodes.add(_piece(forms, node, table: kind == _tableKind));
+      } else if (kind is String && node['code'] is String) {
+        nodes.add(_renderPiece(forms, kind, node));
+      }
+    }
+    return nodes;
+  }
+
+  /// A renderer piece of the tree (phase 3-6): a display piece, or a
+  /// container (a Group or Box that holds fields) with its nodes.
+  static PieceDescription _renderPiece(AppConfigNode forms, String kind, Map<String, dynamic> n) {
+    List<String> strings(Object? list) => [...?(list as List?)?.cast<String>()];
+    final holds = n['holdsFields'] == true;
+    final hints = n['hints'];
+    final label = hints is Map ? hints['label'] as String? : null;
+    final groupContent = n['content'];
+    final slot = kind == 'Group' && groupContent is Map ? groupContent.cast<String, dynamic>() : n;
+    return PieceDescription(
+      kind: kind,
+      key: n['code'] as String,
+      hintLabel: label == null || label.trim().isEmpty ? null : label,
+      frame: kind == 'Group' ? n['frame'] as String? ?? 'card' : null,
+      tone: n['tone'] as String?,
+      collapsible: n['collapsible'] as String? ?? 'no',
+      layout: PieceLayoutDescription.fromJson(slot['layout'], kind == 'Box' ? 'HBoxLayout' : 'VBoxLayout'),
+      children: holds ? _nodes(forms, slot['children']) : const [],
+      reloadOnChangeOf: {...strings(n['reloadOnChangeOf']), ...strings(n['autoReloadOnChangeOf'])}.toList(),
+      holdsFields: holds,
     );
   }
 

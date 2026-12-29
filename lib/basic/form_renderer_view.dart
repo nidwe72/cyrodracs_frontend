@@ -15,6 +15,7 @@ import '../core/form_data_source.dart';
 import '../core/list_model.dart';
 import '../core/reactions.dart';
 import '../core/record_model.dart';
+import '../core/rendered.dart' show RenderContext;
 import 'entity_form_data_source.dart';
 import '../models/data_form_element.dart';
 import '../models/editor_stack.dart';
@@ -48,6 +49,8 @@ import '../widgets/fields/year_picker_field.dart';
 import '../widgets/action_button.dart';
 import '../widgets/checking_marker.dart';
 import '../widgets/core_node_scope.dart';
+import '../widgets/display/display_widget.dart' show labelledDisplay;
+import '../widgets/rendered/rendered_view.dart';
 import '../widgets/grid/form_grid.dart';
 import '../widgets/test_id.dart';
 import '../widgets/widget_registry.dart';
@@ -501,7 +504,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// redraws on the command "reload".
   void _attachReactions() {
     _subscriptions.add(ReloadOnChangeOf.attach(_controller, widget.form.elements,
-        evaluate: (changed) => _evaluateForm(changedElement: changed)));
+        evaluate: (changed) => _evaluateForm(changedElement: changed), pieces: _pieces(widget.form.content.nodes)));
     for (final e in widget.form.elements) {
       if (e.reloadOnChangeOf.isEmpty) continue;
       _subscriptions.add(_controller.element(e.key).onCommand('reload', (_) {
@@ -693,10 +696,41 @@ class _FormRendererViewState extends State<FormRendererView> {
   }
 
   bool _isElementVisible(ElementDescription e) {
+    if (!_containersVisible(e.key)) return false;
     final state = _elementState(e.key);
     if (state == null) return true; // no state = visible by default
     return state.visible;
   }
+
+  /// Is the piece or container [key] visible by its own evaluated state?
+  bool _isKeyVisible(String key) => _elementState(key)?.visible ?? true;
+
+  /// The renderer pieces of [nodes] at any depth (phase 3-6).
+  static List<PieceDescription> _pieces(List<FormNodeDescription> nodes) => [
+        for (final n in nodes)
+          if (n is PieceDescription) ...[n, ..._pieces(n.children)],
+      ];
+
+  /// Field key → the keys of the containers it sits in (phase 3-6).
+  late final Map<String, List<String>> _containers = () {
+    final map = <String, List<String>>{};
+    void walk(List<FormNodeDescription> nodes, List<String> around) {
+      for (final n in nodes) {
+        if (n is ElementDescription) {
+          if (around.isNotEmpty) map[n.key] = around;
+        } else if (n is PieceDescription && n.holdsFields) {
+          walk(n.children, [...around, n.key]);
+        }
+      }
+    }
+
+    walk(widget.form.content.nodes, const []);
+    return map;
+  }();
+
+  /// Are all containers around field [key] visible? A hidden container
+  /// hides its fields (and the server saves them empty).
+  bool _containersVisible(String key) => (_containers[key] ?? const []).every(_isKeyVisible);
 
   /// The form's tree (renderables.md RN15.10, phase 3-4): Form → content
   /// slot → its layout → the input fields and tables. A FormLayout stacks
@@ -707,8 +741,121 @@ class _FormRendererViewState extends State<FormRendererView> {
     switch (content.layout.kind) {
       case FormLayoutDescription.formLayout:
       default:
-        return _buildRows(content.children);
+        return _buildNodes(content.nodes);
     }
+  }
+
+  /// The stacked rows of [nodes] (phase 3-6): runs of fields as
+  /// [_buildRows], each renderer piece a row of its own, full width.
+  List<Widget> _buildNodes(List<FormNodeDescription> nodes) {
+    final out = <Widget>[];
+    var run = <ElementDescription>[];
+    void flush() {
+      if (run.isNotEmpty) out.addAll(_buildRows(run));
+      run = [];
+    }
+
+    for (final n in nodes) {
+      if (n is ElementDescription) {
+        run.add(n);
+      } else if (n is PieceDescription) {
+        flush();
+        if (!_isPieceShown(n)) continue;
+        out.add(widget.layout == FormLayout.panel
+            ? KeyedSubtree(key: ValueKey('row.${n.key}'), child: _buildPiece(n))
+            : KeyedSubtree(
+                key: ValueKey('row.${n.key}'),
+                child: FB5Row(classNames: 'g-3', children: [
+                  FB5Col(key: ValueKey('col.${n.key}'), classNames: 'col-12', child: _buildPiece(n)),
+                ])));
+      }
+    }
+    flush();
+    return out;
+  }
+
+  /// Drawn: visible, or hidden in the Preview while it shows hidden pieces dimmed.
+  bool _isPieceShown(PieceDescription p) => _isKeyVisible(p.key) || (widget.preview && !widget.previewAsUser);
+
+  /// One renderer piece (renderables.md RN10; phase 3-6): a container with
+  /// its frame and nodes, else a display piece drawn from what the
+  /// evaluation filled for it (context page) under its hint label. In the
+  /// Preview inert (the fields inside a container stay as in the Preview),
+  /// a hidden piece dimmed with a crossed-out eye, as a field.
+  Widget _buildPiece(PieceDescription p) {
+    final id = 'field.${widget.form.code}.${p.key}';
+    // a display piece keeps the message place under it, as every field and
+    // the display elements before (the same gaps, VR7.2)
+    Widget piece = p.holdsFields
+        ? _buildContainer(p)
+        : FieldMessage(testIdBase: id, message: null, child: _buildDisplayPiece(p));
+    if (widget.preview && !p.holdsFields) piece = ExcludeFocus(child: IgnorePointer(child: piece));
+    piece = testId(id, piece);
+    if (!widget.preview || _isKeyVisible(p.key)) return piece;
+    return testId(
+      '$id.hidden',
+      Stack(children: [
+        Opacity(opacity: 0.4, child: piece),
+        const Positioned(
+          right: 0,
+          top: 0,
+          child: Tooltip(
+            message: 'hidden for this record (its visibility rule)',
+            child: Icon(Icons.visibility_off, size: 16),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// A display piece: the evaluation's render (nothing before it answers),
+  /// under the hint label like a display element before (a leaf keeps its
+  /// label when its value is empty).
+  Widget _buildDisplayPiece(PieceDescription p) {
+    final filled = _elementState(p.key)?.filled;
+    final drawn = filled == null
+        ? const SizedBox.shrink()
+        : RenderedView.fromJson(filled, context: RenderContext.page);
+    return Builder(builder: (context) => labelledDisplay(context, p.hintLabel, drawn));
+  }
+
+  /// A container that holds fields: a Group's frame (its title filled by
+  /// the evaluation) or a Box, the nodes in its layout.
+  Widget _buildContainer(PieceDescription p) {
+    final content = _layoutNodes(p);
+    if (p.kind != 'Group') return content;
+    final title = _elementState(p.key)?.filled;
+    return RenderedGroupFrame(
+      frame: p.frame ?? 'card',
+      tone: p.tone,
+      collapsible: p.collapsible,
+      title: title == null ? null : RenderedView.fromJson(title, context: RenderContext.page),
+      content: content,
+    );
+  }
+
+  /// The nodes of container [p] in its layout: a VBox or FormLayout stacks
+  /// them (the form's rows), an HBox puts them side by side in equal
+  /// parts, a GridLayout in rows of its columns.
+  Widget _layoutNodes(PieceDescription p) {
+    final layout = p.layout;
+    if (layout.kind == 'HBoxLayout' || layout.kind == 'GridLayout') {
+      final per = layout.kind == 'HBoxLayout' ? p.children.length : layout.columns;
+      final cells = [
+        for (final n in p.children)
+          KeyedSubtree(key: ValueKey('cell.${n.key}'),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes([n]))),
+      ];
+      final rows = <Widget>[];
+      for (var i = 0; i < cells.length; i += per < 1 ? 1 : per) {
+        final row = cells.sublist(i, (i + per).clamp(0, cells.length));
+        rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var j = 0; j < per; j++) Expanded(child: j < row.length ? row[j] : const SizedBox.shrink()),
+        ]));
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes(p.children));
   }
 
   /// Rows as configured (breakBefore), without the hidden elements. Rows

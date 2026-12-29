@@ -91,7 +91,7 @@ void main() {
           return {'configEditSession': {'copyTakenAt': '2026-12-29 10:00', 'undoSteps': undoSteps, 'redoSteps': []}};
         case 'ConfigIssues':
           return {'configIssues': [
-            {'code': 'X', 'severity': 'WARNING', 'nodeId': 1665, 'message': 'name: something to look at'}
+            {'code': 'X', 'severity': 'WARNING', 'nodeId': 1663, 'message': 'name: something to look at'}
           ]};
         case 'FormBindingProposals':
           return {'bindingProposals': {
@@ -221,11 +221,12 @@ void main() {
     expect(byTestId('editor.mode.designer'), findsOneWidget);
     await designer(tester);
 
-    // six boxes, the display elements as Inputs (P108 A), website selected
+    // six boxes, the display pieces since V0076 (3-6), website selected
     for (final c in ['note', 'kind', 'active', 'nationality', 'name', 'website']) {
       expect(byTestId('designer.box.$c'), findsOneWidget);
     }
-    expect(find.text('Input note · ALERT'), findsOneWidget);
+    expect(find.text('Alert note'), findsOneWidget);
+    expect(find.text('Badge kind'), findsOneWidget);
     expect(find.textContaining('⚠ 1'), findsOneWidget); // the issue on name's binding row
     expect(byTestId('configEditor.inputLabel'), findsOneWidget); // the panel of website, with its label
     expect(byTestId('configEditor.rules'), findsOneWidget);
@@ -237,7 +238,7 @@ void main() {
         .descendant(of: byTestId('configTree.node.name').first, matching: find.byType(Container))
         .first);
     expect(row, isNotNull);
-    expect(find.text('Input name · CARD'), findsWidgets);
+    expect(find.text('Group name'), findsWidgets);
     // record of the canvas: note hidden for the first record (dimmed)
     expect(find.byIcon(Icons.visibility_off), findsOneWidget);
   });
@@ -375,8 +376,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(link.calls.where((c) => c.operationName == 'SetChildValues'), isEmpty);
     expect(byTestId('editor.pending'), findsNothing);
-    expect(tester.widget<TextField>(find.descendant(of: byTestId('configEditor.inputLabel'), matching: find.byType(TextField)))
-        .controller!.text, '');
+    // name is a Group since V0076 (3-6): its panel has no Input label
+    expect(byTestId('configEditor.inputLabel'), findsNothing);
+    expect(find.text('Group name'), findsWidgets);
   });
 
   testWidgets('the first undo of a step on another form opens it, the second undoes it (FD29 A)', (tester) async {

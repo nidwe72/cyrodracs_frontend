@@ -80,7 +80,8 @@ void main() {
         }
       }
     }
-    expect((fields, tables), (92, 16), reason: "108 elements, 16 of them tables (renderables.md RN15.16, 3-2)");
+    // 108 until V0076 (phase 3-6): contactOverviewForm's five display elements are pieces
+    expect((fields, tables), (87, 16), reason: "103 elements, 16 of them tables (renderables.md RN15.16, 3-2)");
   });
 
   test('the tree brings the node ids of binding, provider and renderer', () {
@@ -123,17 +124,50 @@ void main() {
     expect((node.inputLabel, node.inputLabelNodeId), ('Street and number', 4711));
   });
 
-  test('a piece of a kind not drawn in forms yet is left out', () {
+  test('a renderer piece is read as a piece, not as a field (phase 3-6)', () {
     final forms = config['dataForms'] as List;
     final form = {...(forms.firstWhere((f) => (f as Map)['code'] == 'addressForm') as Map<String, dynamic>)};
     final tree = jsonDecode(jsonEncode(form['tree'])) as Map<String, dynamic>;
     final children = (tree['content'] as Map<String, dynamic>)['children'] as List;
-    children.insert(1, {'kind': 'Badge', 'id': 1, 'code': 'aBadge', 'path': 'type'});
+    children.insert(1, {
+      'kind': 'Badge', 'id': 1, 'code': 'aBadge', 'path': 'type', 'tone': 'PRIMARY',
+      'hints': {'kind': 'LayoutHints', 'label': 'Type'}, 'autoReloadOnChangeOf': ['type'],
+    });
+    children.insert(2, {'kind': 'Literal', 'id': 2, 'value': 'no code: left out'});
     form['tree'] = tree;
     final root = AppConfigNode.fromJson({...config, 'dataForms': [form]});
     final d = ConfiguredForms(root).form('addressForm')!;
     expect(d.elements.map((e) => e.key), isNot(contains('aBadge')));
-    expect(d.elements.length, children.length - 1);
+    expect(d.elements.length, children.length - 2);
+    final badge = d.content.nodes[1] as PieceDescription;
+    expect((badge.kind, badge.key, badge.hintLabel, badge.tone, badge.holdsFields),
+        ('Badge', 'aBadge', 'Type', 'PRIMARY', false));
+    expect(badge.reloadOnChangeOf, ['type']);
+    expect(d.content.nodes.length, children.length - 1);
+  });
+
+  test('a Group that holds fields is a container: its fields are the form\'s fields', () {
+    final forms = config['dataForms'] as List;
+    final form = {...(forms.firstWhere((f) => (f as Map)['code'] == 'addressForm') as Map<String, dynamic>)};
+    final tree = jsonDecode(jsonEncode(form['tree'])) as Map<String, dynamic>;
+    final children = (tree['content'] as Map<String, dynamic>)['children'] as List;
+    final moved = children.removeAt(0) as Map<String, dynamic>;
+    children.insert(0, {
+      'kind': 'Group', 'id': 5, 'code': 'where', 'frame': 'line', 'holdsFields': true,
+      'reloadOnChangeOf': ['city'], 'autoReloadOnChangeOf': ['street'],
+      'content': {'kind': 'GroupContent', 'code': 'where_content', 'layout': {'kind': 'GridLayout', 'columns': 3},
+        'children': [moved]},
+    });
+    form['tree'] = tree;
+    final root = AppConfigNode.fromJson({...config, 'dataForms': [form]});
+    final d = ConfiguredForms(root).form('addressForm')!;
+    expect(d.elements.first.key, moved['code'], reason: 'the field inside the Group stays a field, in tree order');
+    final group = d.content.nodes.first as PieceDescription;
+    expect((group.frame, group.layout.kind, group.layout.columns), ('line', 'GridLayout', 3));
+    expect(group.reloadOnChangeOf, ['city', 'street']);
+    expect(group.elements.map((e) => e.key), [moved['code']]);
+    final json = jsonDecode(jsonEncode(d.toJson())) as Map<String, dynamic>;
+    expect(FormDescription.fromJson(json).toJson(), d.toJson(), reason: 'the nodes travel in v2 JSON');
   });
 
   test('a tree of another version is not read: the form has no fields', () {
