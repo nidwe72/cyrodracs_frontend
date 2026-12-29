@@ -91,11 +91,15 @@ const _kExpressionTypes = [
   'INJECTABLE_CLASS',
 ];
 
+/// The base classes the server offers (`EnumConstants.offered`); RENDERER
+/// since framework phase 3-0, when the kind Injectable joined production
+/// (renderables.md RN15.6).
 const _kInjectableBaseClasses = [
   'SCALAR_VALUE',
   'BOOLEAN_VALUE',
   'LIST_VALUE',
   'FILTER',
+  'RENDERER',
 ];
 
 /// Detail panel for the AppConfigEditorView.

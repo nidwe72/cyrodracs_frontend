@@ -15,6 +15,7 @@ const _kBaseClassNames = {
   'BOOLEAN_VALUE': 'BooleanInjectable',
   'LIST_VALUE': 'ListValueInjectable',
   'FILTER': 'FilterInjectable',
+  'RENDERER': 'RendererInjectable',
 };
 
 /// Static autocomplete prompts for the injectable API.
