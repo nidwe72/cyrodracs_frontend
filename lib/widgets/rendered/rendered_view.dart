@@ -57,11 +57,11 @@ import 'rendered_text.dart';
 /// No place uses it yet: places keep their templates until phase 1b-8.
 class RenderedView extends StatelessWidget {
   /// Draws [value] in [context].
-  const RenderedView(this.value, {super.key, this.context = RenderContext.cell});
+  const RenderedView(this.value, {super.key, this.context = RenderContext.cell, this.highlight});
 
   /// Draws the transport [json] (read by [RenderedValue.fromJson]) in [context].
-  RenderedView.fromJson(Object? json, {Key? key, RenderContext context = RenderContext.cell})
-      : this(RenderedValue.fromJson(json), key: key, context: context);
+  RenderedView.fromJson(Object? json, {Key? key, RenderContext context = RenderContext.cell, String? highlight})
+      : this(RenderedValue.fromJson(json), key: key, context: context, highlight: highlight);
 
   /// The rendered value.
   final RenderedValue value;
@@ -69,13 +69,20 @@ class RenderedView extends StatelessWidget {
   /// Where the value is drawn.
   final RenderContext context;
 
+  /// A piece's code to outline (the tree editor's preview, renderables.md
+  /// RN7.3, parley P131 A; phase 1b-6): every node of a tree sent with the
+  /// trace whose `pieces` name it gets a blue outline, every span a blue
+  /// underline on a light blue ground; null: nothing is outlined.
+  final String? highlight;
+
   @override
   Widget build(BuildContext context) {
     final tree = value.drawableTree;
     if (tree == null || this.context == RenderContext.plain) return RenderedText(value, context: this.context);
     return LayoutBuilder(
       builder: (context, constraints) =>
-          FilledPainter(context, this.context, boundedWidth: constraints.hasBoundedWidth).root(tree),
+          FilledPainter(context, this.context, boundedWidth: constraints.hasBoundedWidth, highlight: highlight)
+              .root(tree),
     );
   }
 }
@@ -97,7 +104,24 @@ class RenderedView extends StatelessWidget {
 class FilledPainter {
   /// A painter below [buildContext] for [renderContext]; [boundedWidth]
   /// false (an unbounded row) draws runs without flexing.
-  FilledPainter(this.buildContext, this.renderContext, {this.boundedWidth = true, this.onTone = false});
+  FilledPainter(this.buildContext, this.renderContext, {this.boundedWidth = true, this.onTone = false, this.highlight});
+
+  /// The piece code to outline ([RenderedView.highlight]); a marked node's
+  /// inside is painted without it, so outlines do not nest.
+  final String? highlight;
+
+  /// The colour of the outline of [highlight]: the theme's accent.
+  Color get highlightColor => FieldColors.of(buildContext).accent;
+
+  bool _marked(FilledNode n) => highlight != null && (n.pieces?.contains(highlight) ?? false);
+
+  FilledPainter get _plain => FilledPainter(buildContext, renderContext, boundedWidth: boundedWidth, onTone: onTone);
+
+  Widget _outline(Widget child) => Container(
+        key: const ValueKey('rendered.highlight'),
+        decoration: BoxDecoration(border: Border.all(color: highlightColor, width: 2)),
+        child: child,
+      );
 
   /// The context of the widget that paints (theme, tokens).
   final BuildContext buildContext;
@@ -150,8 +174,22 @@ class FilledPainter {
     };
   }
 
-  List<InlineSpan> _spansOf(FilledNode run) =>
-      [for (final s in run.spans) TextSpan(text: s.text, style: roleStyle(s.role))];
+  List<InlineSpan> _spansOf(FilledNode run) {
+    final traced = highlight == null ? const <List<String>?>[] : run.spanPieces;
+    return [
+      for (var i = 0; i < run.spans.length; i++)
+        TextSpan(
+          text: run.spans[i].text,
+          style: i < traced.length && (traced[i]?.contains(highlight) ?? false)
+              ? (roleStyle(run.spans[i].role) ?? const TextStyle()).copyWith(
+                  backgroundColor: highlightColor.withValues(alpha: 0.2),
+                  decoration: TextDecoration.underline,
+                  decorationColor: highlightColor,
+                  decorationThickness: 2)
+              : roleStyle(run.spans[i].role),
+        ),
+    ];
+  }
 
   /// The pixel size of a picture size (RN14.6, P80 A): icon 24, small 40,
   /// medium 96, large 240; in a cell capped at 40 (the 44 px row).
@@ -256,6 +294,7 @@ class FilledPainter {
   /// A container ([bounded]: its parent bounds its main direction, so runs
   /// may shrink and stretches take the free space).
   Widget container(FilledNode node, {required bool bounded}) {
+    if (_marked(node)) return _outline(_plain.container(node, bounded: bounded));
     final layout = node.layout ?? const {'kind': 'HBoxLayout', 'spacing': 'small', 'alignment': 'center'};
     if (layout['kind'] == 'GridLayout') return _grid(node, layout, bounded: bounded);
     if (layout['kind'] == 'FormLayout' && !_cell) return _form(node, layout, bounded: bounded);
@@ -618,7 +657,7 @@ class FilledPainter {
     final title = _slot(n, 'AlertTitle');
     final wide = axis == Axis.vertical && bounded;
     // on the tone's fill, roles keep the "on" colour (phase R2B)
-    final inside = FilledPainter(buildContext, renderContext, boundedWidth: boundedWidth, onTone: true);
+    final inside = FilledPainter(buildContext, renderContext, boundedWidth: boundedWidth, onTone: true, highlight: highlight);
     final text = DefaultTextStyle.merge(
       style: TextStyle(color: on, fontSize: colors.type.body),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -646,6 +685,7 @@ class FilledPainter {
 
   /// One block node of a known kind.
   Widget node(FilledNode n, {Axis axis = Axis.horizontal, bool bounded = true}) {
+    if (_marked(n)) return _outline(_plain.node(n, axis: axis, bounded: bounded));
     final tone = DisplayTone.parse(n.stringValue('tone'));
     final words = n.runText;
     return switch (n.kind) {

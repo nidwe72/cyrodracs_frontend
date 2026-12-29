@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:graphql/client.dart';
 import '../models/app_config_node.dart';
 import '../backend_url.dart';
@@ -131,6 +134,75 @@ class ConfigIssueInfo {
       );
 }
 
+/// An editor session (renderables.md RN7.3, formDesigner.md DS5.8; phase
+/// 1b-6): an id made when the configuration editor opens, and the
+/// configuration version of the last tree it saw.
+class ConfigEditSession {
+  ConfigEditSession({String? id, this.version}) : id = id ?? _newId();
+
+  /// The session id; the server's session copy and undo log belong to it.
+  final String id;
+
+  /// The configuration version the next step is made on; null: not checked.
+  String? version;
+
+  // on the web an int is a JS number: 1 << 32 would be 0 there
+  static final _random = Random();
+
+  static String _newId() =>
+      'cfg-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}-${_random.nextInt(0x3fffffff).toRadixString(36)}';
+
+  /// The GraphQL input `ConfigEditInput` of a step named [step].
+  Map<String, dynamic> edit(String? step) => {
+        'session': id,
+        if (version != null) 'version': version,
+        if (step != null) 'step': step,
+      };
+}
+
+/// What happened to the last step.
+enum ConfigStepState {
+  /// Saved (and checked by the server).
+  saved,
+
+  /// Not saved: the configuration was changed elsewhere (FD25 A); reload.
+  notSaved,
+
+  /// Refused: it would break loading or a structure rule (FD22 A); nothing changed.
+  refused,
+}
+
+/// The result of one step: its state, its name and the server's message.
+class ConfigStepResult {
+  const ConfigStepResult(this.state, {this.step, this.message});
+
+  final ConfigStepState state;
+  final String? step;
+  final String? message;
+}
+
+/// A refused or failed configuration mutation; [conflict]: made on an older
+/// configuration version (changed elsewhere).
+class ConfigChangeException implements Exception {
+  ConfigChangeException(this.message, {this.conflict = false});
+
+  final String message;
+  final bool conflict;
+
+  @override
+  String toString() => 'Exception: $message';
+}
+
+/// A session's copy time and the names of its undo steps (newest first)
+/// and redo steps (next first).
+class ConfigSessionInfo {
+  const ConfigSessionInfo({this.copyTakenAt, this.undoSteps = const [], this.redoSteps = const []});
+
+  final String? copyTakenAt;
+  final List<String> undoSteps;
+  final List<String> redoSteps;
+}
+
 class BindingProposalResponse {
   final String entityLabel;
   final List<BindingCompletion> completions;
@@ -187,7 +259,7 @@ const _appConfigFields = r'''
       filterNodes { id parentId code type field operator value values expressionRef }
       sortFields { id code field direction }
     }
-    entityRenderers { id code entityType template hasTree }
+    entityRenderers { id code entityType template hasTree tree }
     viewNodes { id parentId code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } }
     expressions { id code type baseClass expression description }
   }
@@ -199,6 +271,21 @@ const _appConfigFields = r'''
 ''';
 
 class AppConfigService {
+  /// The editor session of this service (renderables.md RN7.3,
+  /// formDesigner.md DS5.8; phase 1b-6): when set, every configuration
+  /// mutation carries it with the version of the last tree (an older one is
+  /// refused, FD25 A), and the server keeps the session copy and its undo
+  /// log. Null: mutations run as before (no version check, no log).
+  ConfigEditSession? session;
+
+  /// The name of the next mutation's step in the undo log ("move city up");
+  /// taken by that mutation.
+  String? nextStep;
+
+  /// The result of the last mutation: saved, not saved (changed elsewhere)
+  /// or refused, for the editor's save state.
+  final ValueNotifier<ConfigStepResult?> lastStep = ValueNotifier(null);
+
   static final _defaultClient = GraphQLClient(
     link: HttpLink('$backendUrl/graphql'),
     cache: GraphQLCache(),
@@ -214,6 +301,7 @@ class AppConfigService {
     _clientOverride = client;
     _entityTypeNames = null;
     _expressionImports = null;
+    _configKinds = null;
   }
 
   static GraphQLClient get _client => _clientOverride ?? _defaultClient;
@@ -241,54 +329,189 @@ class AppConfigService {
     if (result.hasException) {
       throw Exception('Failed to load AppConfig: ${result.exception}');
     }
-    return AppConfigNode.fromJson(
-        result.data!['appConfig'] as Map<String, dynamic>);
+    final tree = AppConfigNode.fromJson(result.data!['appConfig'] as Map<String, dynamic>);
+    session?.version = tree.configVersion;
+    return tree;
   }
 
   // ---------------------------------------------------------------------------
   // Mutations – all return the updated tree on success
   // ---------------------------------------------------------------------------
 
-  Future<AppConfigNode?> _mutate(String mutation) async {
+  Future<AppConfigNode?> _mutateWithVars(String mutation, Map<String, dynamic> variables) async {
+    final session = this.session;
+    final step = nextStep;
+    nextStep = null;
+    final vars = Map<String, dynamic>.of(variables);
+    if (session != null && mutation.contains(r'$edit')) vars['edit'] = session.edit(step);
     final result = await _client.mutate(MutationOptions(
       document: gql('''
         $mutation
         $_appConfigFields
       '''),
+      variables: vars,
       fetchPolicy: FetchPolicy.noCache,
     ));
     if (result.hasException) {
-      throw Exception(_errorText(result.exception!));
+      final e = result.exception!;
+      final conflict = e.graphqlErrors.any((g) => g.extensions?['reason'] == 'VERSION_CONFLICT');
+      final message = _errorText(e);
+      lastStep.value = ConfigStepResult(
+          conflict ? ConfigStepState.notSaved : ConfigStepState.refused, step: step, message: message);
+      throw ConfigChangeException(message, conflict: conflict);
     }
-    // Find the first non-null operation result that returns AppConfigView
     final data = result.data!;
     for (final value in data.values) {
       if (value is Map<String, dynamic> && value.containsKey('code')) {
-        return AppConfigNode.fromJson(value);
+        final tree = AppConfigNode.fromJson(value);
+        if (session != null && tree.configVersion != null) session.version = tree.configVersion;
+        lastStep.value = ConfigStepResult(ConfigStepState.saved, step: step);
+        return tree;
       }
     }
     return null;
   }
 
-  Future<AppConfigNode?> _mutateWithVars(String mutation, Map<String, dynamic> variables) async {
-    final result = await _client.mutate(MutationOptions(
-      document: gql('''
-        $mutation
-        $_appConfigFields
+  // ---------------------------------------------------------------------------
+  // The tree editor and its safety net (renderables.md RN7.3, formDesigner.md
+  // DS5.3-DS5.5, DS6.2; phase 1b-6)
+  // ---------------------------------------------------------------------------
+
+  /// Inserts a node of [typeCode] with [code] under [parentId] (into its slot
+  /// [slot] when given, created when missing) at [position] among the
+  /// pieces there (from 0; null: the end), with its [values]. One step.
+  Future<AppConfigNode?> insertNode({
+    required int parentId,
+    String? slot,
+    required String typeCode,
+    required String code,
+    int? position,
+    List<ChildValueInput> values = const [],
+  }) {
+    return _mutateWithVars(
+      r'''
+        mutation InsertNode($input: InsertNodeInput!, $edit: ConfigEditInput) {
+          insertConfigNode(input: $input, edit: $edit) { ...AppConfigFields }
+        }
+      ''',
+      {
+        'input': {
+          'parentId': parentId,
+          if (slot != null) 'slot': slot,
+          'typeCode': typeCode,
+          'code': code,
+          if (position != null) 'position': position,
+          'values': values.map((v) => v.toJson()).toList(),
+        },
+      },
+    );
+  }
+
+  /// Moves piece [id] under [parentId] at [position] (from 0; null: the end).
+  /// One step; the server renumbers the siblings.
+  Future<AppConfigNode?> moveNode(int id, {required int parentId, int? position}) {
+    return _mutateWithVars(
+      r'''
+        mutation MoveNode($id: Int!, $parentId: Int!, $position: Int, $edit: ConfigEditInput) {
+          moveConfigNode(id: $id, parentId: $parentId, position: $position, edit: $edit) { ...AppConfigFields }
+        }
+      ''',
+      {'id': id, 'parentId': parentId, if (position != null) 'position': position},
+    );
+  }
+
+  /// Undoes the session's newest step (the server's undo log, FD24 A).
+  Future<AppConfigNode?> undo() => _mutateWithVars(
+        r'''
+          mutation UndoEdit($edit: ConfigEditInput!) {
+            undoConfigEdit(edit: $edit) { ...AppConfigFields }
+          }
+        ''',
+        const {},
+      );
+
+  /// Redoes the session's next undone step.
+  Future<AppConfigNode?> redo() => _mutateWithVars(
+        r'''
+          mutation RedoEdit($edit: ConfigEditInput!) {
+            redoConfigEdit(edit: $edit) { ...AppConfigFields }
+          }
+        ''',
+        const {},
+      );
+
+  /// Puts the configuration back to the session's copy, all or nothing (FD23 A).
+  Future<AppConfigNode?> restoreSession() => _mutateWithVars(
+        r'''
+          mutation RestoreSession($edit: ConfigEditInput!) {
+            restoreConfigEditSession(edit: $edit) { ...AppConfigFields }
+          }
+        ''',
+        const {},
+      );
+
+  /// The editor is closed: the session's undo log ends (a failure is ignored).
+  Future<void> endSession() async {
+    final session = this.session;
+    if (session == null) return;
+    try {
+      await _client.mutate(MutationOptions(
+        document: gql(r'''
+          mutation EndSession($session: String!) { endConfigEditSession(session: $session) }
+        '''),
+        variables: {'session': session.id},
+        fetchPolicy: FetchPolicy.noCache,
+      ));
+    } catch (_) {
+      // the server drops idle sessions by itself
+    }
+  }
+
+  /// The session's copy time and the names of its undo and redo steps.
+  Future<ConfigSessionInfo> fetchSession() async {
+    final session = this.session;
+    if (session == null) return const ConfigSessionInfo();
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query EditSession($session: String!) {
+          configEditSession(session: $session) { copyTakenAt undoSteps redoSteps }
+        }
       '''),
-      variables: variables,
+      variables: {'session': session.id},
       fetchPolicy: FetchPolicy.noCache,
     ));
-    if (result.hasException) {
-      throw Exception(_errorText(result.exception!));
-    }
-    final data = result.data!;
-    for (final value in data.values) {
-      if (value is Map<String, dynamic> && value.containsKey('code')) {
-        return AppConfigNode.fromJson(value);
-      }
-    }
-    return null;
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    final m = result.data?['configEditSession'] as Map<String, dynamic>? ?? const {};
+    return ConfigSessionInfo(
+      copyTakenAt: m['copyTakenAt'] as String?,
+      undoSteps: [for (final s in (m['undoSteps'] as List?) ?? const []) '$s'],
+      redoSteps: [for (final s in (m['redoSteps'] as List?) ?? const []) '$s'],
+    );
+  }
+
+  /// The descriptors of the configured kinds (`configKinds`, metamodel.md
+  /// MM8): the property panel and the insert list are made from them.
+  /// Asked once per app run; a failed request is not kept.
+  Future<List<Map<String, dynamic>>> fetchConfigKinds() {
+    final pending = _configKinds ??= _loadConfigKinds();
+    pending.catchError((Object _) {
+      if (identical(_configKinds, pending)) _configKinds = null;
+      return const <Map<String, dynamic>>[];
+    });
+    return pending;
+  }
+
+  static Future<List<Map<String, dynamic>>>? _configKinds;
+
+  static Future<List<Map<String, dynamic>>> _loadConfigKinds() async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'query ConfigKinds { configKinds }'),
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    final kinds = result.data?['configKinds'];
+    if (kinds is! List) throw Exception('No kind descriptions in the answer');
+    return [for (final k in kinds) if (k is Map) Map<String, dynamic>.from(k)];
   }
 
   /// Sets single-value children of node [id] in one change: each entry
@@ -300,8 +523,8 @@ class AppConfigService {
       {String? code, required List<ChildValueInput> values}) {
     return _mutateWithVars(
       r'''
-        mutation SetChildValues($input: SetChildValuesInput!) {
-          setAppConfigChildValues(input: $input) { ...AppConfigFields }
+        mutation SetChildValues($input: SetChildValuesInput!, $edit: ConfigEditInput) {
+          setAppConfigChildValues(input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {
@@ -391,8 +614,8 @@ class AppConfigService {
   }) async {
     return _mutateWithVars(
       r'''
-        mutation AddNode($input: AddNodeInput!) {
-          addAppConfigNode(input: $input) { ...AppConfigFields }
+        mutation AddNode($input: AddNodeInput!, $edit: ConfigEditInput) {
+          addAppConfigNode(input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {
@@ -414,8 +637,8 @@ class AppConfigService {
   }) async {
     return _mutateWithVars(
       r'''
-        mutation AddElement($input: AddDataFormElementInput!) {
-          addDataFormElement(input: $input) { ...AppConfigFields }
+        mutation AddElement($input: AddDataFormElementInput!, $edit: ConfigEditInput) {
+          addDataFormElement(input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {
@@ -432,8 +655,8 @@ class AppConfigService {
   Future<AppConfigNode?> deleteNode(int id) async {
     return _mutateWithVars(
       r'''
-        mutation DeleteNode($id: Int!) {
-          deleteAppConfigNode(id: $id) { ...AppConfigFields }
+        mutation DeleteNode($id: Int!, $edit: ConfigEditInput) {
+          deleteAppConfigNode(id: $id, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {'id': id},
@@ -443,8 +666,8 @@ class AppConfigService {
   Future<AppConfigNode?> copyNode(int id, String newCode) async {
     return _mutateWithVars(
       r'''
-        mutation CopyNode($id: Int!, $newCode: String!) {
-          copyAppConfigNode(id: $id, newCode: $newCode) { ...AppConfigFields }
+        mutation CopyNode($id: Int!, $newCode: String!, $edit: ConfigEditInput) {
+          copyAppConfigNode(id: $id, newCode: $newCode, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {'id': id, 'newCode': newCode},
@@ -455,8 +678,8 @@ class AppConfigService {
       {String? code, String? enumValue}) async {
     return _mutateWithVars(
       r'''
-        mutation UpdateNode($id: Int!, $input: UpdateNodeInput!) {
-          updateAppConfigNode(id: $id, input: $input) { ...AppConfigFields }
+        mutation UpdateNode($id: Int!, $input: UpdateNodeInput!, $edit: ConfigEditInput) {
+          updateAppConfigNode(id: $id, input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {
@@ -478,8 +701,8 @@ class AppConfigService {
   }) async {
     return _mutateWithVars(
       r'''
-        mutation UpdateForm($input: UpdateDataFormInput!) {
-          updateDataForm(input: $input) { ...AppConfigFields }
+        mutation UpdateForm($input: UpdateDataFormInput!, $edit: ConfigEditInput) {
+          updateDataForm(input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {
@@ -501,8 +724,8 @@ class AppConfigService {
   }) async {
     return _mutateWithVars(
       r'''
-        mutation UpdateElement($input: UpdateDataFormElementFullInput!) {
-          updateDataFormElementFull(input: $input) { ...AppConfigFields }
+        mutation UpdateElement($input: UpdateDataFormElementFullInput!, $edit: ConfigEditInput) {
+          updateDataFormElementFull(input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {
@@ -555,8 +778,8 @@ class AppConfigService {
   }) async {
     return _mutateWithVars(
       r'''
-        mutation UpdateElementFull($input: UpdateDataFormElementFullInput!) {
-          updateDataFormElementFull(input: $input) { ...AppConfigFields }
+        mutation UpdateElementFull($input: UpdateDataFormElementFullInput!, $edit: ConfigEditInput) {
+          updateDataFormElementFull(input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {
@@ -746,8 +969,8 @@ class AppConfigService {
   }) async {
     return _mutateWithVars(
       r'''
-        mutation UpdateProvider($input: UpdateEntityProviderInput!) {
-          updateEntityProvider(input: $input) { ...AppConfigFields }
+        mutation UpdateProvider($input: UpdateEntityProviderInput!, $edit: ConfigEditInput) {
+          updateEntityProvider(input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {
@@ -775,8 +998,8 @@ class AppConfigService {
   }) async {
     return _mutateWithVars(
       r'''
-        mutation UpdateRenderer($input: UpdateEntityRendererInput!) {
-          updateEntityRenderer(input: $input) { ...AppConfigFields }
+        mutation UpdateRenderer($input: UpdateEntityRendererInput!, $edit: ConfigEditInput) {
+          updateEntityRenderer(input: $input, edit: $edit) { ...AppConfigFields }
         }
       ''',
       {

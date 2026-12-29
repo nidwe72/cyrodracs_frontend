@@ -87,6 +87,11 @@ class AppConfigNode {
   /// (a server before 0.8.0, a test fixture). The web app's forms are read
   /// from it ([ConfiguredForms], RN15.10); the editor still edits [children].
   final Map<String, dynamic>? formTree;
+
+  /// A renderer's whole tree as the server sends it (`entityRenderers.tree`,
+  /// renderables.md RN7.3; phase 1b-6): the tree editor shows and edits its
+  /// pieces by their node ids; null for a renderer without a tree.
+  final Map<String, dynamic>? rendererTree;
   /// The Expression code that decides editability per record.
   final String? editabilityExpressionRef;   // Expression deciding editability per record
   /// The Expression code that decides visibility.
@@ -175,6 +180,7 @@ class AppConfigNode {
     this.parentReference,
     this.formLabel,
     this.formTree,
+    this.rendererTree,
     this.editabilityExpressionRef,
     this.visibilityExpressionRef,
     this.visibilityExpressionRefNodeId,
@@ -195,6 +201,61 @@ class AppConfigNode {
     this.childTypeCode,
     this.parentId,
   });
+
+  /// The same node with other [children] (the tree editor shows a
+  /// renderer's and a form's pieces below them, phase 1b-6).
+  AppConfigNode withChildren(List<AppConfigNode> children) => AppConfigNode(
+        children: children,
+        label: label,
+        kind: kind,
+        id: id,
+        typeCode: typeCode,
+        typeValue: typeValue,
+        typeNodeId: typeNodeId,
+        dataBinding: dataBinding,
+        dataBindingNodeId: dataBindingNodeId,
+        entityValue: entityValue,
+        entityNodeId: entityNodeId,
+        entityProviderRef: entityProviderRef,
+        entityProviderRefNodeId: entityProviderRefNodeId,
+        entityRendererRef: entityRendererRef,
+        entityRendererRefNodeId: entityRendererRefNodeId,
+        template: template,
+        templateNodeId: templateNodeId,
+        hasTree: hasTree,
+        filterInjectableRef: filterInjectableRef,
+        filterInjectableRefNodeId: filterInjectableRefNodeId,
+        filterExpressionRef: filterExpressionRef,
+        configVersion: configVersion,
+        reloadOnChangeOf: reloadOnChangeOf,
+        mandatory: mandatory,
+        editable: editable,
+        bindingProblem: bindingProblem,
+        options: options,
+        parentReference: parentReference,
+        formLabel: formLabel,
+        formTree: formTree,
+        rendererTree: rendererTree,
+        editabilityExpressionRef: editabilityExpressionRef,
+        visibilityExpressionRef: visibilityExpressionRef,
+        visibilityExpressionRefNodeId: visibilityExpressionRefNodeId,
+        validityExpressionRef: validityExpressionRef,
+        toneValue: toneValue,
+        viewNodeLabel: viewNodeLabel,
+        viewNodeLabelNodeId: viewNodeLabelNodeId,
+        dataFormRef: dataFormRef,
+        dataFormRefNodeId: dataFormRefNodeId,
+        allowAdd: allowAdd,
+        viewContent: viewContent,
+        viewContentNodeId: viewContentNodeId,
+        restrictByVisibleRows: restrictByVisibleRows,
+        contextTarget: contextTarget,
+        contextSource: contextSource,
+        contextTargetFormRef: contextTargetFormRef,
+        restrictByVisibleRowsNodeId: restrictByVisibleRowsNodeId,
+        childTypeCode: childTypeCode,
+        parentId: parentId,
+      );
 
   /// Whether this is an instance node.
   bool get isInstance => kind == AppConfigNodeKind.instance;
@@ -498,6 +559,7 @@ class AppConfigNode {
         template: ren['template'] as String?,
         templateNodeId: (ren['templateNodeId'] as num?)?.toInt(),
         hasTree: ren['hasTree'] == true,
+        rendererTree: ren['tree'] is Map ? (ren['tree'] as Map).cast<String, dynamic>() : null,
         children: const [],
       ));
     }

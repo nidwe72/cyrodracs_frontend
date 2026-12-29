@@ -1807,14 +1807,20 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       const DropdownMenuItem<String>(value: null, child: Text('(none)')),
       ...values.map((v) => DropdownMenuItem(value: v, child: Text(v))),
     ];
+    // a renderer with a tree keeps its entity type (renderables.md RN7.3,
+    // parley P138 A): its pieces' paths are made for it; the server refuses
+    // a change too
+    final locked = widget.node?.isEntityRenderer == true && widget.node?.hasTree == true;
     return testId('configEditor.entity', DropdownButtonFormField<String>(
       value: _selectedEntity,
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         labelText: 'Entity',
         isDense: true,
+        helperText: locked ? 'locked: the tree is made for it; make a new renderer for another type' : null,
+        suffixIcon: locked ? const Icon(Icons.lock, size: 16) : null,
       ),
       items: items,
-      onChanged: (v) => setState(() => _selectedEntity = v),
+      onChanged: locked ? null : (v) => setState(() => _selectedEntity = v),
     ));
   }
 
@@ -2310,7 +2316,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
   /// The hint of a converted renderer's read-only template (renderables.md
   /// phase 1a-8, parley P60 A, P113 A); the server's refusal says the same.
-  static const convertedTemplateHint = 'converted; edit it in the tree';
+  static const convertedTemplateHint = 'converted; edited in the tree after the switch (1b-8)';
 
   Widget _templateField(AppConfigNode n) {
     // A renderer with a tree (converted): the template is shown, not edited

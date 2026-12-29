@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/app_config_node.dart';
+import '../widgets/test_id.dart';
 import 'app_config_service.dart';
 import 'app_config_tree_row.dart';
 import 'app_config_detail_panel.dart';
+import 'config_kinds.dart';
 import 'config_node_data_source.dart';
+import 'editor_tree.dart';
+import 'tree_editor.dart';
 
 class _VisibleNode {
   final AppConfigNode node;
@@ -38,6 +42,20 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   AppConfigNode? _root;
   String? _error;
 
+  /// The kinds' descriptors (the insert list, the property panel); null
+  /// while loading or when the server has none.
+  ConfigKinds? _kinds;
+
+  /// The tree shown: [_root] with the pieces of the renderers and tree forms.
+  AppConfigNode? _shown;
+
+  /// The session's copy time and undo/redo steps (the tool row's tooltips).
+  ConfigSessionInfo _sessionInfo = const ConfigSessionInfo();
+
+  /// A step was made on an older version (changed elsewhere): the editor
+  /// is greyed until a reload (FD25 A).
+  bool _conflict = false;
+
   final Set<String> _expandedKeys = {};
   String? _selectedKey;
   String _searchPattern = '';
@@ -57,11 +75,15 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   @override
   void initState() {
     super.initState();
+    // one editor session per open editor (formDesigner.md DS5.8, phase 1b-6)
+    _service.session = ConfigEditSession();
     _fetchTree();
+    _fetchKinds();
   }
 
   @override
   void dispose() {
+    _service.endSession();
     _configForms.dispose();
     _focusNode.dispose();
     _scrollController.dispose();
@@ -79,8 +101,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     });
     try {
       final root = await _service.fetchTree();
-      setState(() => _root = root);
+      setState(() {
+        _root = root;
+        _shown = root == null ? null : editorTree(root, _kinds);
+        _conflict = false;
+      });
       _focusNode.requestFocus();
+      _refreshSession();
     } catch (e) {
       setState(() => _error = e.toString());
     }
@@ -89,10 +116,243 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   void _onTreeChanged(AppConfigNode updatedTree) {
     setState(() {
       _root = updatedTree;
+      _shown = editorTree(updatedTree, _kinds);
       _detailNode = null;
       _detailKey = null;
       _selectedKey = null;
     });
+    _refreshSession();
+  }
+
+  Future<void> _fetchKinds() async {
+    try {
+      final json = await _service.fetchConfigKinds();
+      if (!mounted) return;
+      setState(() {
+        _kinds = ConfigKinds.fromJson(json);
+        if (_root != null) _shown = editorTree(_root!, _kinds);
+      });
+    } catch (_) {
+      // without descriptors the tree shows the stored pieces only
+    }
+  }
+
+  Future<void> _refreshSession() async {
+    try {
+      final info = await _service.fetchSession();
+      if (mounted) setState(() => _sessionInfo = info);
+    } catch (_) {
+      // the tooltips stay as they were
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tree steps (renderables.md RN7.3; phase 1b-6): each is saved at once
+  // as one step of the session's undo log.
+  // ---------------------------------------------------------------------------
+
+  /// The selected node's place, or null.
+  TreePlace? get _place {
+    final kinds = _kinds;
+    final key = _selectedKey;
+    if (kinds == null || key == null || _shown == null) return null;
+    final parts = key.split('-');
+    final path = <AppConfigNode>[_shown!];
+    for (final p in parts.skip(1)) {
+      final i = int.tryParse(p);
+      if (i == null || i >= path.last.children.length) return null;
+      path.add(path.last.children[i]);
+    }
+    return TreePlace(path, kinds);
+  }
+
+  bool get _editable => !_conflict && _kinds != null;
+
+  /// Runs a step; on success shows the new tree and selects node [selectId]
+  /// (when given) or the node with the selected id.
+  Future<void> _step(String name, Future<AppConfigNode?> Function() run, {int? Function()? selectId}) async {
+    final keepId = _place?.node.id;
+    _service.nextStep = name;
+    try {
+      final tree = await run();
+      if (tree == null || !mounted) return;
+      final key = _selectedKey;
+      setState(() {
+        _root = tree;
+        _shown = editorTree(tree, _kinds);
+        _detailNode = null;
+        _detailKey = null;
+      });
+      final id = selectId?.call() ?? keepId;
+      if (id == null || !_select(id)) setState(() => _selectedKey = key);
+      _refreshSession();
+    } on ConfigChangeException catch (e) {
+      if (!mounted) return;
+      if (e.conflict) setState(() => _conflict = true);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      _focusNode.requestFocus();
+    }
+  }
+
+  /// Selects the node with row id [id] in the tree shown, opening its parents.
+  bool _select(int id, {String? code}) {
+    String? found;
+    void walk(AppConfigNode n, String key) {
+      if (found != null) return;
+      if (n.id == id && (code == null || n.label == code) && n.isInstance) {
+        found = key;
+        return;
+      }
+      for (var i = 0; i < n.children.length; i++) {
+        walk(n.children[i], '$key-$i');
+      }
+    }
+    if (_shown == null) return false;
+    walk(_shown!, 'root');
+    final key = found;
+    if (key == null) return false;
+    setState(() {
+      final parts = key.split('-');
+      for (var i = 1; i < parts.length; i++) {
+        _expandedKeys.add(parts.sublist(0, i).join('-'));
+      }
+      _selectedKey = key;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToSelected());
+    return true;
+  }
+
+  bool _canMove(String direction) => _editable && (_place?.move(direction) != null);
+
+  void _move(String direction) {
+    final place = _place;
+    final m = place?.move(direction);
+    if (place == null || m == null) return;
+    final id = place.node.id!;
+    _step(m.step, () => _service.moveNode(id, parentId: m.parentId, position: m.position));
+  }
+
+  Set<String> _taken(TreePlace place) {
+    final owner = place.owner;
+    if (owner == null) return {};
+    final ownerNode = place.path.lastWhere(
+        (n) => n.id == owner.id && (n.isEntityRenderer || n.typeCode == 'DataForm'),
+        orElse: () => place.path.first);
+    return pieceCodes(ownerNode, place.kinds);
+  }
+
+  VoidCallback? get _insertAction {
+    final place = _place;
+    final target = place?.insertTarget;
+    if (!_editable || place == null || target == null) return null;
+    return () async {
+      final groups = insertKinds(place.kinds, target.parentKind, form: place.owner!.form, holder: target.holder);
+      if (groups.isEmpty) return;
+      final picked = await showInsertDialog(context,
+          groups: groups, taken: _taken(place), where: 'into ${target.holder?.label ?? place.node.label}');
+      if (picked == null) return;
+      final (kind, code) = picked;
+      int? newId;
+      await _step('insert ${kindLabel(kind)} $code', () async {
+        final tree = await _service.insertNode(
+            parentId: target.parentId, slot: target.slot, typeCode: kind, code: code, position: target.position);
+        newId = _findId(tree, code, place.owner!.id);
+        return tree;
+      }, selectId: () => newId);
+    };
+  }
+
+  /// The id of the node [code] in [owner]'s tree of the new [tree].
+  int? _findId(AppConfigNode? tree, String code, int owner) {
+    if (tree == null) return null;
+    int? hit;
+    void walk(AppConfigNode n, bool inside) {
+      if (hit != null) return;
+      final here = inside || n.id == owner;
+      if (here && n.label == code && n.id != owner) hit = n.id;
+      for (final c in n.children) {
+        walk(c, here);
+      }
+    }
+    walk(editorTree(tree, _kinds), false);
+    return hit;
+  }
+
+  VoidCallback? get _deleteAction {
+    final place = _place;
+    if (!_editable || place == null || place.readOnly || place.owner == null) return null;
+    final n = place.node;
+    if (n.id == null || n.id == place.owner!.id || (n is EditorNode && n.isEmptySlot)) return null;
+    if (n.typeCode == 'FormContent') return null;
+    return () async {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Delete ${n.label}?'),
+          content: const Text('It goes with everything inside it; Undo brings it back.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            testIdButton('treeEditor.delete.ok', () => Navigator.pop(context, true), 'Delete'),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      final parent = place.container?.id;
+      await _step('delete ${n.label}', () => _service.deleteNode(n.id!), selectId: () => parent);
+    };
+  }
+
+  VoidCallback? get _copyAction {
+    final place = _place;
+    if (!_editable || place == null || !place.isPiece || place.readOnly) return null;
+    final n = place.node;
+    return () async {
+      final taken = _taken(place);
+      final code = await showCodeDialog(context, title: 'Copy ${n.label}', initial: suggestCopy(n.label, taken), taken: taken);
+      if (code == null) return;
+      int? newId;
+      await _step('copy ${n.label} as $code', () async {
+        final tree = await _service.copyNode(n.id!, code);
+        newId = _findId(tree, code, place.owner!.id);
+        return tree;
+      }, selectId: () => newId);
+    };
+  }
+
+  VoidCallback? get _renameAction {
+    final place = _place;
+    if (!_editable || place == null || !place.isPiece || place.readOnly) return null;
+    final n = place.node;
+    return () async {
+      final code = await showCodeDialog(context, title: 'Rename ${n.label}', initial: n.label, taken: _taken(place)..remove(n.label));
+      if (code == null || code == n.label) return;
+      await _step('rename ${n.label} to $code', () => _service.updateNode(n.id!, code: code));
+    };
+  }
+
+  VoidCallback? _historyAction(bool undo) {
+    final steps = undo ? _sessionInfo.undoSteps : _sessionInfo.redoSteps;
+    if (_conflict || steps.isEmpty) return null;
+    return () => _step(undo ? 'undo' : 'redo', undo ? _service.undo : _service.redo);
+  }
+
+  Future<void> _restoreAll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Restore all?'),
+        content: Text('The whole configuration goes back to the session copy of ${_sessionInfo.copyTakenAt}; '
+            'every step since is dropped.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          testIdButton('treeEditor.restore.ok', () => Navigator.pop(context, true), 'Restore all'),
+        ],
+      ),
+    );
+    if (ok == true) await _step('restore', _service.restoreSession);
   }
 
   // ---------------------------------------------------------------------------
@@ -101,7 +361,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   List<_VisibleNode> _buildVisible() {
     final result = <_VisibleNode>[];
-    if (_root != null) _collect(_root!, 'root', 0, null, result);
+    if (_shown != null) _collect(_shown!, 'root', 0, null, result);
     return result;
   }
 
@@ -189,6 +449,19 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isAltPressed) {
+      final direction = switch (event.logicalKey) {
+        LogicalKeyboardKey.arrowUp => 'up',
+        LogicalKeyboardKey.arrowDown => 'down',
+        LogicalKeyboardKey.arrowRight => 'in',
+        LogicalKeyboardKey.arrowLeft => 'out',
+        _ => null,
+      };
+      if (direction != null) {
+        if (_canMove(direction)) _move(direction);
+        return KeyEventResult.handled;
+      }
+    }
     if (HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed ||
         HardwareKeyboard.instance.isAltPressed) {
@@ -318,6 +591,21 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final treePanel = Column(
       children: [
         _buildTreeHeader(),
+        if (_conflict) _buildConflictBanner(),
+        TreeToolRow(
+          onInsert: _insertAction,
+          canMove: _canMove,
+          onMove: _move,
+          onDelete: _deleteAction,
+          onCopy: _copyAction,
+          onRename: _renameAction,
+          onUndo: _historyAction(true),
+          onRedo: _historyAction(false),
+          onRestore: _conflict || _sessionInfo.copyTakenAt == null ? null : _restoreAll,
+          session: _sessionInfo,
+          lastStep: _service.lastStep,
+        ),
+        if (_place?.readOnly ?? false) const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: ConvertedHint()),
         if (_searchPattern.isNotEmpty) _buildSearchBar(),
         Expanded(
           child: ListView.builder(
@@ -356,14 +644,31 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       ],
     );
 
-    final detailPanel = AppConfigDetailPanel(
-      key: ValueKey(_detailKey),
-      node: _detailNode,
-      root: _root,
-      stale: _detailKey != _selectedKey,
-      service: _service,
-      onTreeChanged: _onTreeChanged,
-      configForms: _configForms,
+    final detail = _detailNode;
+    final Widget detailPanel = detail is EditorNode && _kinds != null
+        ? PiecePanel(
+            key: ValueKey('piece.$_detailKey.${detail.id}'),
+            node: detail,
+            kinds: _kinds!,
+            service: _service,
+            onTreeChanged: (tree) {
+              final id = detail.id;
+              _onTreeChanged(tree);
+              if (id != null) _select(id);
+            },
+          )
+        : AppConfigDetailPanel(
+            key: ValueKey(_detailKey),
+            node: detail,
+            root: _root,
+            stale: _detailKey != _selectedKey,
+            service: _service,
+            onTreeChanged: _onTreeChanged,
+            configForms: _configForms,
+          );
+    final editorPanel = AbsorbPointer(
+      absorbing: _conflict,
+      child: Opacity(opacity: _conflict ? 0.5 : 1, child: detailPanel),
     );
 
     // Focus scoped to the tree panel only – so _onKey is never in the ancestor
@@ -381,7 +686,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
             children: [
               Expanded(child: focusedTree),
               const Divider(height: 1, thickness: 1),
-              Expanded(child: detailPanel),
+              Expanded(child: editorPanel),
             ],
           );
         }
@@ -389,7 +694,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           children: [
             SizedBox(width: 320, child: focusedTree),
             const VerticalDivider(width: 1, thickness: 1),
-            Expanded(child: detailPanel),
+            Expanded(child: editorPanel),
           ],
           );
         },
@@ -414,6 +719,23 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
             onPressed: _fetchTree,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildConflictBanner() {
+    return testId(
+      'treeEditor.conflict',
+      Container(
+        color: Colors.orange.shade100,
+        padding: const EdgeInsets.all(8),
+        child: Row(children: [
+          const Expanded(
+            child: Text('The configuration was changed elsewhere: the last step was not saved. Reload, then repeat it.',
+                style: TextStyle(fontSize: 12)),
+          ),
+          TextButton(onPressed: _fetchTree, child: const Text('Reload')),
+        ]),
       ),
     );
   }
@@ -443,4 +765,18 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       ),
     );
   }
+}
+
+/// A dialog button with a test id.
+Widget testIdButton(String id, VoidCallback onPressed, String text) =>
+    testId(id, FilledButton(onPressed: onPressed, child: Text(text)));
+
+/// A copy's code: the code with the smallest number that is new.
+String suggestCopy(String code, Set<String> taken) {
+  final base = code.replaceFirst(RegExp(r'\d+$'), '');
+  var n = 2;
+  while (taken.contains('$base$n')) {
+    n++;
+  }
+  return '$base$n';
 }

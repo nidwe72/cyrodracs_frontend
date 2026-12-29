@@ -37,8 +37,22 @@ class FakeLink extends Link {
     final name = request.operation.operationName ?? _nameOf(request);
     calls.add(FakeCall(name, Map<String, dynamic>.from(request.variables),
         document: printNode(request.operation.document)));
-    final data = handler(name, request.variables);
-    final response = Response(data: data, response: {'data': data});
+    var data = handler(name, request.variables);
+    // a handler answers an error with {'__errors': [{'message': …, 'extensions': {…}}]}
+    final errors = data?['__errors'] as List?;
+    if (errors != null) data = null;
+    final response = Response(
+      data: data,
+      errors: errors == null
+          ? null
+          : [
+              for (final e in errors)
+                GraphQLError(
+                    message: (e as Map)['message'] as String,
+                    extensions: (e['extensions'] as Map?)?.cast<String, dynamic>()),
+            ],
+      response: {'data': data},
+    );
     final wait = delay?.call(name, request.variables);
     if (wait == null) return Stream.value(response);
     return Stream.fromFuture(Future.delayed(wait, () => response));
