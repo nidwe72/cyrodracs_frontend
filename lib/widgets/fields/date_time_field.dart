@@ -22,9 +22,14 @@ class _DateTimeFieldState extends FieldWidgetState<String?, DateTimeField> {
   @override
   void initState() {
     super.initState();
-    final v = widget.model.value;
-    if (v != null && v.length >= 16) _iso = v.substring(0, 16);
-    _controller = TextEditingController(text: _iso?.replaceFirst('T', ' ') ?? '');
+    _controller = TextEditingController();
+    showValue(widget.model.value);
+  }
+
+  @override
+  void showValue(String? value) {
+    _iso = value != null && value.length >= 16 ? value.substring(0, 16) : null;
+    _controller.text = _iso?.replaceFirst('T', ' ') ?? '';
   }
 
   @override

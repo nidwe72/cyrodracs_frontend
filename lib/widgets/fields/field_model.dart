@@ -3,11 +3,18 @@
 // from the model too.
 //
 // A field reads the model's value when it is built for the first time and
-// keeps what the user edits itself from then on (as the form's fields
-// always did): a later change of the value from outside does not reach an
-// open field. The form renderer passes a [BoundValueModel], a view of one
-// field of the controller's record model.
+// keeps what the user edits itself from then on. A field that keeps its
+// own text (the date, time, date-time, date-range, year, year-month and
+// completion fields) also follows a later change of the value from outside
+// (a reload that empties it, a wizard step drawn again): [FieldWidgetState]
+// compares the model's value with the one the field showed or wrote last
+// and hands a different one to [FieldWidgetState.showValue]; text being
+// typed that is not yet a value is left alone, as the value did not change.
+// The plain text and number fields do not follow (their text is the
+// TextFormField's own). The form renderer passes a [BoundValueModel], a
+// view of one field of the controller's record model, new on every redraw.
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/text.dart' as core;
@@ -69,9 +76,13 @@ abstract class FieldWidget<T> extends StatefulWidget {
 
 /// The state of a [FieldWidget]: redraws when the model says so.
 abstract class FieldWidgetState<T, W extends FieldWidget<T>> extends State<W> {
+  /// The value the field showed or wrote last.
+  late T _known;
+
   @override
   void initState() {
     super.initState();
+    _known = widget.model.value;
     widget.model.addListener(_modelChanged);
   }
 
@@ -82,6 +93,7 @@ abstract class FieldWidgetState<T, W extends FieldWidget<T>> extends State<W> {
       oldWidget.model.removeListener(_modelChanged);
       widget.model.addListener(_modelChanged);
     }
+    _follow();
   }
 
   @override
@@ -91,8 +103,31 @@ abstract class FieldWidgetState<T, W extends FieldWidget<T>> extends State<W> {
   }
 
   void _modelChanged() {
-    if (mounted) setState(() {});
+    if (mounted) setState(_follow);
   }
+
+  /// Hands a value that changed from outside to [showValue]. During a
+  /// build (a redraw with a new model) only after the frame: a text
+  /// controller changed in the build would mark the enclosing Form dirty,
+  /// which is not allowed while it is being built.
+  void _follow() {
+    final v = widget.model.value;
+    if (v == _known) return;
+    _known = v;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _known == v) setState(() => showValue(v));
+      });
+    } else {
+      showValue(v);
+    }
+  }
+
+  /// The model's value changed from outside (not by this field's [write]),
+  /// also to empty: a field that keeps its own text shows [value] here.
+  /// Called in a setState; nothing by default.
+  @protected
+  void showValue(T value) {}
 
   /// The label's words.
   String get label => widget.label.resolve();
@@ -110,6 +145,7 @@ abstract class FieldWidgetState<T, W extends FieldWidget<T>> extends State<W> {
   /// Writes the user's change (nothing when read-only).
   void write(T value, {ChangedBy? how}) {
     if (readOnly) return;
+    _known = value;
     writeField(widget.model, value, how: how);
   }
 }

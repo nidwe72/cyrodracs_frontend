@@ -19,6 +19,9 @@ class _TimeFieldState extends FieldWidgetState<String?, TimeField> {
       TextEditingController(text: timePart(widget.model.value) ?? '');
 
   @override
+  void showValue(String? value) => _controller.text = timePart(value) ?? '';
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();

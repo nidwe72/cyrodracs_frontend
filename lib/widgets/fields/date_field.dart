@@ -18,12 +18,19 @@ class DateField extends FieldWidget<String?> {
 class _DateFieldState extends FieldWidgetState<String?, DateField> {
   late final TextEditingController _controller;
 
+  static String _text(String? value) {
+    final v = value ?? '';
+    return v.length > 10 ? v.substring(0, 10) : v;
+  }
+
   @override
   void initState() {
     super.initState();
-    final v = widget.model.value ?? '';
-    _controller = TextEditingController(text: v.length > 10 ? v.substring(0, 10) : v);
+    _controller = TextEditingController(text: _text(widget.model.value));
   }
+
+  @override
+  void showValue(String? value) => _controller.text = _text(value);
 
   @override
   void dispose() {

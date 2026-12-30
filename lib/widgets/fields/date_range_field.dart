@@ -22,9 +22,14 @@ class _DateRangeFieldState extends FieldWidgetState<String?, DateRangeField> {
   @override
   void initState() {
     super.initState();
-    final v = widget.model.value;
-    if (v != null && v.contains('/')) _iso = v;
-    _controller = TextEditingController(text: _iso?.replaceFirst('/', ' – ') ?? '');
+    _controller = TextEditingController();
+    showValue(widget.model.value);
+  }
+
+  @override
+  void showValue(String? value) {
+    _iso = value != null && value.contains('/') ? value : null;
+    _controller.text = _iso?.replaceFirst('/', ' – ') ?? '';
   }
 
   @override

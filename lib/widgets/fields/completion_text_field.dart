@@ -59,6 +59,15 @@ class CompletionTextField extends FieldWidget<String?> {
 class _CompletionTextFieldState extends FieldWidgetState<String?, CompletionTextField> {
   late final TextEditingController _text = TextEditingController(text: widget.model.value ?? '');
 
+  /// A value from outside replaces the text, the cursor at its end; text
+  /// the form reads as the same value (blanks for empty) stays.
+  @override
+  void showValue(String? value) {
+    final t = value ?? '';
+    if (t.trim() == _text.text.trim()) return;
+    _text.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+  }
+
   @override
   void dispose() {
     _text.dispose();

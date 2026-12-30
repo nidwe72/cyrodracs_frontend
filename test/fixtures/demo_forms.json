@@ -2,7 +2,7 @@
  "appConfig": {
   "id": 1,
   "code": "default",
-  "version": "b0a23b9e:1",
+  "version": "0f8d5a5a:1",
   "dataForms": [
    {
     "id": 420,
@@ -2676,6 +2676,19 @@
       "entity": 1002,
       "label": 1003
      },
+     "title": {
+      "kind": "FormTitle",
+      "id": 2042,
+      "code": "eventForm_title",
+      "children": [
+       {
+        "kind": "Literal",
+        "id": 2043,
+        "code": "eventForm_title_label",
+        "value": "Event"
+       }
+      ]
+     },
      "content": {
       "kind": "FormContent",
       "id": 1857,
@@ -2701,91 +2714,108 @@
         }
        },
        {
-        "kind": "DataFormElement",
-        "id": 1011,
-        "code": "year",
-        "editor": "YEAR_PICKER",
-        "binding": "year",
-        "mandatory": true,
-        "editable": true,
-        "ids": {
-         "editor": 1012,
-         "binding": 1013,
-         "mandatory": 1014,
-         "editable": 1015
+        "kind": "Box",
+        "id": 2039,
+        "code": "when_grid",
+        "layout": {
+         "kind": "GridLayout",
+         "id": 2040,
+         "code": "when_grid_layout",
+         "columns": 2,
+         "columnsWhenCompact": 1,
+         "spacing": "none",
+         "margins": "none"
         },
-        "validityRule": {
-         "kind": "ValidityRule",
-         "id": 1016,
-         "code": "year_validity",
-         "expressionRef": "eventYearValid",
-         "ids": {
-          "expressionRef": 1017
+        "children": [
+         {
+          "kind": "DataFormElement",
+          "id": 1011,
+          "code": "year",
+          "editor": "YEAR_PICKER",
+          "binding": "year",
+          "mandatory": true,
+          "editable": true,
+          "ids": {
+           "editor": 1012,
+           "binding": 1013,
+           "mandatory": 1014,
+           "editable": 1015
+          },
+          "validityRule": {
+           "kind": "ValidityRule",
+           "id": 1016,
+           "code": "year_validity",
+           "expressionRef": "eventYearValid",
+           "ids": {
+            "expressionRef": 1017
+           }
+          }
+         },
+         {
+          "kind": "DataFormElement",
+          "id": 1018,
+          "code": "date",
+          "editor": "DATE_PICKER",
+          "binding": "eventDate",
+          "mandatory": false,
+          "editable": true,
+          "reloadOnChangeOf": [
+           "year"
+          ],
+          "ids": {
+           "editor": 1019,
+           "binding": 1020,
+           "editable": 1021
+          },
+          "validityRule": {
+           "kind": "ValidityRule",
+           "id": 1023,
+           "code": "date_validity",
+           "expressionRef": "eventDateInYear",
+           "ids": {
+            "expressionRef": 1024
+           }
+          }
+         },
+         {
+          "kind": "DataFormElement",
+          "id": 1025,
+          "code": "start",
+          "editor": "TIME_PICKER",
+          "binding": "startTime",
+          "mandatory": false,
+          "editable": true,
+          "ids": {
+           "editor": 1026,
+           "binding": 1027,
+           "editable": 1028
+          }
+         },
+         {
+          "kind": "DataFormElement",
+          "id": 1029,
+          "code": "end",
+          "editor": "TIME_PICKER",
+          "binding": "endTime",
+          "mandatory": false,
+          "editable": true,
+          "ids": {
+           "editor": 1030,
+           "binding": 1031,
+           "editable": 1032
+          },
+          "validityRule": {
+           "kind": "ValidityRule",
+           "id": 1033,
+           "code": "end_validity",
+           "expressionRef": "endTimeAfterStart",
+           "ids": {
+            "expressionRef": 1034
+           }
+          }
          }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 1018,
-        "code": "date",
-        "editor": "DATE_PICKER",
-        "binding": "eventDate",
-        "mandatory": false,
-        "editable": true,
-        "reloadOnChangeOf": [
-         "year"
         ],
-        "ids": {
-         "editor": 1019,
-         "binding": 1020,
-         "editable": 1021
-        },
-        "validityRule": {
-         "kind": "ValidityRule",
-         "id": 1023,
-         "code": "date_validity",
-         "expressionRef": "eventDateInYear",
-         "ids": {
-          "expressionRef": 1024
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 1025,
-        "code": "start",
-        "editor": "TIME_PICKER",
-        "binding": "startTime",
-        "mandatory": false,
-        "editable": true,
-        "ids": {
-         "editor": 1026,
-         "binding": 1027,
-         "editable": 1028
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 1029,
-        "code": "end",
-        "editor": "TIME_PICKER",
-        "binding": "endTime",
-        "mandatory": false,
-        "editable": true,
-        "ids": {
-         "editor": 1030,
-         "binding": 1031,
-         "editable": 1032
-        },
-        "validityRule": {
-         "kind": "ValidityRule",
-         "id": 1033,
-         "code": "end_validity",
-         "expressionRef": "endTimeAfterStart",
-         "ids": {
-          "expressionRef": 1034
-         }
-        }
+        "holdsFields": true
        },
        {
         "kind": "DataFormElement",

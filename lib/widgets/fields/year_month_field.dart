@@ -18,11 +18,24 @@ class _YearMonthFieldState extends FieldWidgetState<String?, YearMonthField> {
   late final TextEditingController _controller;
   static final _pattern = RegExp(r'^\d{4}-\d{2}$');
 
+  static String _text(String? value) {
+    final v = value ?? '';
+    return v.length > 7 ? v.substring(0, 7) : v;
+  }
+
   @override
   void initState() {
     super.initState();
-    final v = widget.model.value ?? '';
-    _controller = TextEditingController(text: v.length > 7 ? v.substring(0, 7) : v);
+    _controller = TextEditingController(text: _text(widget.model.value));
+  }
+
+  /// A value from outside replaces the text, the cursor at its end.
+  @override
+  void showValue(String? value) {
+    final t = _text(value);
+    if (t != _controller.text) {
+      _controller.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+    }
   }
 
   @override

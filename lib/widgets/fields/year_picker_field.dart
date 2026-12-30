@@ -44,6 +44,15 @@ class _YearPickerFieldState extends FieldWidgetState<num?, YearPickerField> {
     _controller = TextEditingController(text: v == null ? '' : displayText(v));
   }
 
+  /// A value from outside replaces the text (not when it is the year the
+  /// text already holds), the cursor at its end.
+  @override
+  void showValue(num? value) {
+    if (value != null && value == num.tryParse(_controller.text.trim())) return;
+    final t = value == null ? '' : displayText(value);
+    _controller.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+  }
+
   @override
   void dispose() {
     _controller.dispose();

@@ -125,6 +125,38 @@ void main() {
     });
   });
 
+  group('a value changed from outside is shown (BUG-datetext A)', () {
+    testWidgets('reloadOnChangeOf empties the date and time fields on screen too', (tester) async {
+      await pumpForm(tester, [
+        element('year', 'yearPicker'),
+        element('a', 'datePicker', reloadOnChangeOf: const ['year']),
+        element('t', 'timePicker', reloadOnChangeOf: const ['year']),
+        element('d', 'dateTimePicker', reloadOnChangeOf: const ['year']),
+        element('r', 'dateRangePicker', reloadOnChangeOf: const ['year']),
+        element('m', 'datePickerYearMonth', reloadOnChangeOf: const ['year']),
+        element('y', 'yearPicker', reloadOnChangeOf: const ['year']),
+      ], initialValues: {
+        'year': 2026,
+        'a': '2026-03-14',
+        't': '10:00',
+        'd': '2026-03-14T10:00',
+        'r': '2026-03-14/2026-03-20',
+        'm': '2026-03',
+        'y': 2020,
+      }, onValuesChanged: track);
+      for (final text in ['2026-03-14', '10:00', '2026-03-14 10:00', '2026-03-14 – 2026-03-20', '2026-03', '2020']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      await tester.enterText(find.byType(TextFormField).first, '2027');
+      await tester.pumpAndSettle();
+      expect(last, containsPair('a', null));
+      for (final text in ['2026-03-14', '10:00', '2026-03-14 10:00', '2026-03-14 – 2026-03-20', '2026-03', '2020']) {
+        expect(find.text(text), findsNothing, reason: '$text emptied on screen');
+      }
+      expect(find.text('2027'), findsOneWidget, reason: 'the typed year stays');
+    });
+  });
+
   group('mandatory', () {
     testWidgets('marked, and an empty field blocks saving', (tester) async {
       final link = await pumpForm(tester, [element('name', 'inputString', mandatory: true)],
