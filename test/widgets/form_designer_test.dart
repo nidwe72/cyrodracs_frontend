@@ -198,7 +198,7 @@ void main() {
       ConfigIssueInfo(code: 'X', severity: 'WARNING', nodeId: 474, message: 'partOf: check it'),
     ])!;
     expect(form.contentId, 1849);
-    expect(form.boxes.length, 23);
+    expect(form.boxes.length, 24); // 23 until RIMG (contactForm's Input picture)
     final first = form.box(428)!;
     expect(first.title, 'Input firstName · INPUT_STRING');
     expect(first.badges, contains('👁 isPerson ← kind'));

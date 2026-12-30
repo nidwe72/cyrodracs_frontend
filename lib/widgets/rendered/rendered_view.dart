@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import '../../backend_url.dart';
 
 import '../../core/display.dart';
 import '../../core/rendered.dart';
@@ -1001,7 +1002,8 @@ class RenderedImage extends StatelessWidget {
     this.alt,
   });
 
-  /// The checked URL (https or a relative path), or null.
+  /// The checked URL (https or a relative path), or null. A relative path
+  /// names a file of the app's own server, the backend ([resolveImageUrl]).
   final String? url;
 
   /// The longer side in logical pixels.
@@ -1034,7 +1036,7 @@ class RenderedImage extends StatelessWidget {
       picture = placeholder();
     } else {
       picture = Image.network(
-        url!,
+        resolveImageUrl(url!),
         width: size,
         height: size,
         fit: fit == 'cover' ? BoxFit.cover : BoxFit.contain,
@@ -1053,6 +1055,18 @@ class RenderedImage extends StatelessWidget {
         ? ExcludeSemantics(child: shaped)
         : Semantics(image: true, label: label, child: shaped);
   }
+}
+
+/// The address an Image loads (renderables.md RN14.6; phase RIMG): an
+/// `https:` URL as it is; a relative path (`/pictures/a.png`, `files/a.png`)
+/// names a file of the app's own server, which is the backend, not the
+/// server of the web app: it is resolved against [base] (default
+/// [backendUrl]), so `/pictures/a.png` becomes
+/// `http://localhost:8091/pictures/a.png` for the demo. The server's URL
+/// check has already refused every other form.
+String resolveImageUrl(String url, {String base = backendUrl}) {
+  if (url.toLowerCase().startsWith('https:')) return url;
+  return Uri.parse(base.endsWith('/') ? base : '$base/').resolve(url).toString();
 }
 
 /// A cell's line (fix 4a, phase R2B): the text first, as wide as it needs

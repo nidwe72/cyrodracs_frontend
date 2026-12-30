@@ -85,8 +85,9 @@ void main() {
     // 108 until V0076 (phase 3-6): contactOverviewForm's five display elements are pieces; tActions' Input since 3-7;
     // tTableSlots' Input and Table since 3-8; since 3-10 contactForm.phones is a FormRef (not an element of the
     // description, its own node), tPhones brings a Table and an Input, tFormRefs two Inputs; since 3-11
-    // newEventWizard eleven Inputs in its steps and tContactWizard two (its FormRef is its own node)
-    expect((fields, tables), (105, 17), reason: "109 elements, 17 of them tables (renderables.md RN15.16, 3-2)");
+    // newEventWizard eleven Inputs in its steps and tContactWizard two (its FormRef is its own node); since RIMG
+    // contactForm's Input picture (its Image avatar is a piece)
+    expect((fields, tables), (106, 17), reason: "109 elements, 17 of them tables (renderables.md RN15.16, 3-2)");
   });
 
   // phase 3-7 (renderables.md RN15.16 "3-7 built", P97 A): the actions slot the

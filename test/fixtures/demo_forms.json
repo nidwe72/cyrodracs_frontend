@@ -2,7 +2,7 @@
  "appConfig": {
   "id": 1,
   "code": "default",
-  "version": "f6045076:1",
+  "version": "b0a23b9e:1",
   "dataForms": [
    {
     "id": 420,
@@ -44,6 +44,16 @@
            "id": 1921,
            "code": "tabDetails_content",
            "children": [
+            {
+             "kind": "Image",
+             "id": 2027,
+             "code": "avatar",
+             "source": "picture",
+             "size": "medium",
+             "shape": "circle",
+             "fit": "cover",
+             "whenEmpty": "hide"
+            },
             {
              "kind": "DataFormElement",
              "id": 423,
@@ -431,6 +441,22 @@
               "editor": 520,
               "binding": 521,
               "editable": 522
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 2034,
+             "code": "picture",
+             "editor": "INPUT_STRING",
+             "binding": "picture",
+             "label": "Picture URL",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 2035,
+              "binding": 2036,
+              "label": 2038,
+              "editable": 2037
              }
             },
             {
