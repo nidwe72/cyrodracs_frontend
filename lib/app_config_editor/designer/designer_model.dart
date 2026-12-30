@@ -1,11 +1,24 @@
-// What the designer's canvas draws (formDesigner.md DS3.3, DS3.4; phase
-// D1b): a form read from its tree (`dataForms.tree`, version 1) as boxes,
-// with their badges, the red boxes of broken pieces and the ⚠ of checker
-// warnings by node id. Read from the same JSON the tree editor reads, so
-// the canvas and the tree always show the same rows.
+// What the designer's canvas draws (formDesigner.md DS3.3, DS3.4, DS3.8,
+// DS3.9; phases D1b, D2b): a form (an owner node; list cells may follow,
+// FD6 A) read from its tree (`dataForms.tree`, version 1) and the kind
+// descriptions (`configKinds`): every slot of every piece with what it
+// holds (fields, actions, display, tabs, steps; D2a's attribute), the
+// children of a Box, a Tabs and a Wizard as places of the piece itself,
+// the pages of Tabs and Wizards, the ghost buttons of the form and its
+// Tables (from their flags, the off ones too), the badges, the red boxes of
+// broken pieces and the ⚠ of checker warnings by node id. Read from the
+// same JSON the tree editor reads, with the tree's own slot function
+// ([pieceSlots]), so the canvas and the tree always show the same places.
+//
+// The model is a pure function of the form's tree, the kinds and the
+// checker's issues; the rule "what fits where" ([placeVerdict]) is the
+// server's (`Places`, `checkPlacement`, `refuseUndrawn`) read from the
+// same descriptions: one rule table (RN15.3).
 
 import '../../core/models/app_config_node.dart';
 import '../app_config_service.dart';
+import '../config_kinds.dart';
+import '../editor_tree.dart' show pieceSlots;
 
 /// The kind of an Input in the server's tree.
 const inputKind = 'DataFormElement';
@@ -13,9 +26,35 @@ const inputKind = 'DataFormElement';
 /// The kind of a Table in the server's tree.
 const tableKind = 'Table';
 
+/// The kind of inline forms (phase 3-10).
+const formRefKind = 'FormRef';
+
 /// The editors an Input never gets in the designer (no display editors
 /// for Inputs, formDesigner.md DS4.5; 3-6 makes them display pieces).
 const displayEditors = {'ALERT', 'BADGE', 'CHIP', 'CARD', 'STATUS_DOT'};
+
+/// The form pieces (the server's `FORM_PIECE_TYPES`): drawn only where every
+/// place up to the form's content draws fields (BUG-place, DS3.8).
+const formPieceKinds = {'DataFormElement', 'Table', 'Action', 'Tabs', 'Tab', 'FormRef', 'Wizard', 'Step'};
+
+/// What a place holds (formDesigner.md DS3.8; the descriptors' `holds`).
+enum PlaceHolds {
+  fields,
+  actions,
+  display,
+  tabs,
+  steps,
+  none;
+
+  static PlaceHolds of(String? word) => switch (word) {
+        'fields' => fields,
+        'actions' => actions,
+        'display' => display,
+        'tabs' => tabs,
+        'steps' => steps,
+        _ => none,
+      };
+}
 
 /// One column of a Table (a header box).
 class DesignerColumn {
@@ -30,7 +69,121 @@ class DesignerColumn {
   String get title => header ?? key ?? code;
 }
 
-/// One box of the canvas: a piece of the form's content slot.
+/// A button the server draws without a row (DS3.8, DS3.9): the form's Save
+/// and Delete from its flags, a Table's Add, Edit and Delete from its flags
+/// (the off ones derived here: the server sends only the "on" ones), a
+/// wizard's Cancel, Back, Next, Finish and summary. Faint, never dragged;
+/// a click selects its [ownerId].
+class DesignerGhost {
+  const DesignerGhost({required this.ownerCode, required this.ownerId, required this.action, required this.on, this.reason});
+
+  final String ownerCode;
+  final int? ownerId;
+
+  /// `save`, `delete`, `add`, `edit`, `cancel`, `back`, `next`, `finish`, `summary`.
+  final String action;
+  final bool on;
+
+  /// Why it is off ("table not editable").
+  final String? reason;
+
+  /// "Delete · off", "Add · on", "Finish".
+  String get text {
+    final name = action[0].toUpperCase() + action.substring(1);
+    if (const {'cancel', 'back', 'next', 'finish', 'summary'}.contains(action)) return name;
+    return '$name · ${on ? 'on' : 'off'}${!on && reason != null ? ': $reason' : ''}';
+  }
+
+  String get testId => 'designer.ghost.$ownerCode.$action';
+}
+
+/// One place list of an owner (DS3.8): a slot of a piece or of the form
+/// (a Group's content, a Table's footer, the form's title), or the
+/// children of a Box, a Tabs or a Wizard ([children], places of the piece
+/// itself). Its drop places are kept by index (D2-8).
+class DesignerSlot {
+  DesignerSlot({
+    required this.name,
+    required this.kind,
+    required this.ownerId,
+    required this.ownerCode,
+    required this.ownerKind,
+    required this.code,
+    required this.holds,
+    this.id,
+    this.actionTypes = const [],
+    this.allowed = const [],
+    this.layout,
+    this.children = false,
+    this.formContent = false,
+  });
+
+  /// The relation (`content`, `title`, `footer`; `children`).
+  final String name;
+
+  /// The slot's kind (`GroupContent`; for [children] the owner's kind).
+  final String kind;
+
+  /// The slot's row; null: not stored yet (the first drop creates it). For
+  /// [children] the owner's row.
+  final int? id;
+
+  /// The owner's row (a step names it with the slot's name).
+  final int? ownerId;
+  final String ownerCode;
+  final String ownerKind;
+
+  /// The slot's code as stored, else `<owner>_<slot>`; for [children] the
+  /// owner's code (the test ids of its places, D2-2).
+  final String code;
+  final PlaceHolds holds;
+  final List<String> actionTypes;
+
+  /// The kinds the descriptors allow here.
+  final List<String> allowed;
+
+  /// The layout kind (`FormLayout` when none is stored).
+  final String? layout;
+  final bool children;
+
+  /// The form's own content slot (its places keep the D1 ids `designer.gap.N`).
+  final bool formContent;
+
+  /// The pieces in it, in order; set by the reader.
+  List<DesignerBox> pieces = const [];
+
+  /// The buttons drawn without rows in it (a Table's actions, the form's).
+  List<DesignerGhost> ghosts = const [];
+
+  /// The piece that owns it (null: the form).
+  DesignerBox? owner;
+
+  /// The slot its owner stands in (null: the form's own slot).
+  DesignerSlot? get up => owner?.slot;
+
+  /// Where a step puts something into this place: the owner's row and the
+  /// slot's name (null for [children]; the server creates a missing slot).
+  int? get parentId => ownerId;
+  String? get slotName => children ? null : name;
+
+  /// The test id prefix of its places: `designer.gap` for the form's
+  /// content, else `designer.gap.<code>`.
+  String get gapId => formContent ? 'designer.gap' : 'designer.gap.$code';
+
+  /// The tag on its frame: "name · content (FormLayout)", "name_row (HBoxLayout)".
+  String get tag {
+    final l = layout == null ? '' : ' ($layout)';
+    return children ? '$ownerCode$l' : '$ownerCode · $name$l';
+  }
+
+  /// The place's name for a refusal or a hover: "Group name · content".
+  String get place => children ? '${kindLabel(ownerKind)} $ownerCode' : '${kindLabel(ownerKind)} $ownerCode · $name';
+
+  /// A Wizard stands here: the form's content draws no place beside it (D2-11).
+  bool get holdsWizard => pieces.any((p) => p.kind == 'Wizard');
+}
+
+/// One box of the canvas: a piece (or a ghost without a row).
 class DesignerBox {
   DesignerBox({
     required this.kind,
@@ -46,21 +199,28 @@ class DesignerBox {
     this.editabilityRule,
     this.reloadOnChangeOf = const [],
     this.columns = const [],
-    this.children = const [],
+    this.slots = const [],
     this.problems = const [],
     this.warnings = const [],
     this.provider,
     this.rowForm,
     this.parentReference,
     this.actionType,
+    this.allowAdd = true,
+    this.allowEdit = true,
+    this.allowDelete = true,
+    this.json = const {},
   });
 
-  /// The kind (`DataFormElement`, `Table`, or one the canvas does not know).
+  /// The kind (`DataFormElement`, `Table`, `Group` …).
   final String kind;
   final String code;
+
+  /// The row id; null: a ghost the server draws without a row.
   final int? id;
 
-  /// An Input's label (FD31 B); null: none stored (the app shows the code).
+  /// An Input's label (FD31 B), a Tab's or Step's label, a piece's hint
+  /// label; null: none stored.
   final String? label;
   final String? binding;
   final String? editor;
@@ -74,8 +234,8 @@ class DesignerBox {
   /// A Table's columns.
   final List<DesignerColumn> columns;
 
-  /// The pieces inside a kind the canvas does not know (drawn as plain boxes).
-  final List<DesignerBox> children;
+  /// Its slots and children, in the order of its kind's relations.
+  final List<DesignerSlot> slots;
 
   /// Why the piece cannot work (a red box, DS3.4); empty: it works.
   final List<String> problems;
@@ -83,7 +243,8 @@ class DesignerBox {
   /// The checker's warnings on this piece (⚠, FD10 A).
   final List<String> warnings;
 
-  /// A select's or a Table's provider; a Table's row form and its link.
+  /// A select's or a Table's list (provider); a Table's or FormRef's row
+  /// form and its link.
   final String? provider;
   final String? rowForm;
   final String? parentReference;
@@ -91,38 +252,64 @@ class DesignerBox {
   /// An Action's type (`SAVE`, `DELETE`; phase 3-7); null for other kinds.
   final String? actionType;
 
-  bool get isAction => kind == 'Action';
+  /// A Table's flags (3-8): Add, Edit, Delete when editable.
+  final bool allowAdd;
+  final bool allowEdit;
+  final bool allowDelete;
 
+  /// The piece's JSON from the tree.
+  final Map<String, dynamic> json;
+
+  /// The slot it stands in; set by the reader.
+  DesignerSlot? slot;
+
+  bool get isAction => kind == 'Action';
   bool get isInput => kind == inputKind;
   bool get isTable => kind == tableKind;
+  bool get isFormRef => kind == formRefKind;
+  bool get isGhost => id == null;
 
-  /// A kind the canvas knows (D1: Inputs and Tables, FD26 A; since 3-6
-  /// the renderer pieces a form draws, renderables.md RN10; since 3-7 a
-  /// stored Action, a known box "Action save2 · SAVE"). The kinds of later
-  /// phases (Tabs, FormRef, Wizard) stay plain boxes.
-  bool get known => isInput || isTable || !laterKinds.contains(kind);
+  /// A page of a Tabs or a Wizard (drawn stacked in D2, FD39 B: one page at
+  /// a time is D3).
+  bool get isPage => kind == 'Tab' || kind == 'Step';
 
-  /// The form kinds of later phases (3-8 to 3-11): plain boxes on the canvas.
-  static const laterKinds = {'Tabs', 'Tab', 'FormRef', 'Wizard', '?'};
+  /// A form piece (BUG-place's chain applies to it).
+  bool get isFormPiece => formPieceKinds.contains(kind);
 
   bool get broken => problems.isNotEmpty;
 
-  /// The box's title: `Input founded · YEAR_PICKER`, `Table addresses`.
+  /// Every piece inside, in tree order (not itself).
+  Iterable<DesignerBox> get inside sync* {
+    for (final s in slots) {
+      for (final p in s.pieces) {
+        yield p;
+        yield* p.inside;
+      }
+    }
+  }
+
+  /// A form piece inside it (moving it then follows BUG-place's chain).
+  bool get holdsFormPieces => inside.any((b) => b.isFormPiece);
+
+  /// The box's title: `Input founded · YEAR_PICKER`, `Table addresses`,
+  /// `Tab tabDetails · "Details"`.
   String get title {
     if (isInput) return 'Input $code${editor == null ? '' : ' · $editor'}';
-    if (isTable) return 'Table $code';
     if (isAction) return 'Action $code${actionType == null ? '' : ' · $actionType'}';
+    if (isFormRef) return 'Inline forms $code';
+    if (isPage) return '$kind $code · ${label == null || label!.isEmpty ? 'no label' : '"$label"'}';
     return '$kind $code';
   }
 
   /// The second line: the label and the binding, or the row form and link.
   String get subtitle {
     final parts = <String>[
-      if (label != null && label!.isNotEmpty) '"$label"',
+      if (label != null && label!.isNotEmpty && !isPage) '"$label"',
       if (isInput && binding != null) 'binding $binding',
-      if (!isInput && !isTable && binding != null) 'path $binding',
-      if (isTable && rowForm != null) 'rows $rowForm',
-      if (isTable && parentReference != null) 'link $parentReference',
+      if (!isInput && !isTable && !isFormRef && binding != null) 'path $binding',
+      if ((isTable || isFormRef) && rowForm != null) 'rows $rowForm',
+      if ((isTable || isFormRef) && parentReference != null) 'link $parentReference',
+      if (isTable && provider != null) 'list $provider',
     ];
     return parts.join(' · ');
   }
@@ -134,21 +321,25 @@ class DesignerBox {
           '👁 $visibilityRule${reloadOnChangeOf.isEmpty ? '' : ' ← ${reloadOnChangeOf.join(', ')}'}',
         if (visibilityRule == null && reloadOnChangeOf.isNotEmpty) '↻ ${reloadOnChangeOf.join(', ')}',
         if (validityRule != null) '✓ $validityRule',
-        if (!editable || editabilityRule != null) '🔒${editabilityRule == null ? '' : ' $editabilityRule'}',
+        if ((isInput || isTable || isFormRef) && (!editable || editabilityRule != null))
+          '🔒${editabilityRule == null ? '' : ' $editabilityRule'}',
         if (warnings.isNotEmpty) '⚠ ${warnings.length}',
       ];
 }
 
-/// A form as the canvas draws it.
+/// A form as the canvas draws it: an owner node with its slots (title,
+/// content; the actions as ghosts), FD6 A.
 class DesignerForm {
   DesignerForm({
     required this.id,
     required this.code,
     this.entity,
     this.label,
-    this.contentId,
-    this.layout,
-    this.boxes = const [],
+    this.fillsWindow = false,
+    this.save = true,
+    this.delete = false,
+    this.slots = const [],
+    this.actions = const [],
   });
 
   final int id;
@@ -158,39 +349,91 @@ class DesignerForm {
   final String? entity;
   final String? label;
 
-  /// The content slot's row id; null: not stored yet (an insert creates it
-  /// through `slot: "content"`).
-  final int? contentId;
+  /// The form's height is "fill the window" (3-9, DS3.9).
+  final bool fillsWindow;
 
-  /// The content slot's layout kind (`FormLayout` when none is stored).
-  final String? layout;
-  final List<DesignerBox> boxes;
+  /// The flags Save and Delete (3-7).
+  final bool save;
+  final bool delete;
 
-  /// Every box, nested ones included, in tree order.
-  Iterable<DesignerBox> get allBoxes sync* {
-    Iterable<DesignerBox> walk(List<DesignerBox> list) sync* {
-      for (final b in list) {
-        yield b;
-        yield* walk(b.children);
+  /// The form's slots that hold pieces (title, content).
+  final List<DesignerSlot> slots;
+
+  /// The ghost buttons of the form's actions (DS3.9).
+  final List<DesignerGhost> actions;
+
+  /// The content slot.
+  DesignerSlot? get content => slots.where((s) => s.formContent).firstOrNull;
+
+  /// The content slot's row id (null: not stored yet).
+  int? get contentId => content?.id;
+
+  /// The content's pieces at the top level.
+  List<DesignerBox> get boxes => content?.pieces ?? const [];
+
+  /// A form whose content holds a Wizard (its own buttons, DS3.9).
+  bool get isWizard => content?.holdsWizard ?? false;
+
+  /// Every slot, nested ones included, in tree order.
+  Iterable<DesignerSlot> get allSlots sync* {
+    Iterable<DesignerSlot> walk(List<DesignerSlot> list) sync* {
+      for (final s in list) {
+        yield s;
+        for (final p in s.pieces) {
+          yield* walk(p.slots);
+        }
       }
     }
-    yield* walk(boxes);
+    yield* walk(slots);
+  }
+
+  /// Every box (ghosts excluded), nested ones included, in tree order.
+  Iterable<DesignerBox> get allBoxes sync* {
+    for (final s in slots) {
+      for (final b in s.pieces) {
+        yield b;
+        yield* b.inside;
+      }
+    }
   }
 
   /// The box with row id [id], or null.
   DesignerBox? box(int? id) => id == null ? null : allBoxes.where((b) => b.id == id).firstOrNull;
+
+  /// The box with code [code], or null.
+  DesignerBox? boxByCode(String code) => allBoxes.where((b) => b.code == code).firstOrNull;
+
+  /// The slot with row id [id] (a stored slot selected in the tree), or null.
+  DesignerSlot? slotById(int? id) => id == null ? null : allSlots.where((s) => !s.children && s.id == id).firstOrNull;
 
   /// The codes of all pieces (a new code must be new in the form, P92).
   Set<String> get codes => {for (final b in allBoxes) b.code};
 
   /// The bindings of the Inputs (✓ in the Fields tab).
   Set<String> get bindings => {for (final b in allBoxes) if (b.isInput && b.binding != null) b.binding!};
+
+  /// The place the Pieces tab offers its kinds for (DS3.6): the slot of the
+  /// selected piece, a selected stored slot, else the form's content.
+  DesignerSlot? focusSlot(int? selectedId) {
+    final s = slotById(selectedId);
+    if (s != null) return s;
+    final b = box(selectedId);
+    if (b != null) {
+      // a container: its first slot that holds pieces; else where it stands
+      final inner = b.slots.where((s) => s.holds != PlaceHolds.none).firstOrNull;
+      if (inner != null && b.slots.length == 1) return inner;
+      return b.slot ?? content;
+    }
+    return content;
+  }
 }
 
 /// Reads form [formNode] (a `DataForm` node of the configuration tree) for
-/// the canvas; [root] gives the providers and expressions a piece names
-/// (a missing one makes it a red box), [issues] the checker's warnings.
-DesignerForm? designerForm(AppConfigNode formNode, {AppConfigNode? root, List<ConfigIssueInfo> issues = const []}) {
+/// the canvas with the [kinds]; [root] gives the providers and expressions
+/// a piece names (a missing one makes it a red box), [issues] the
+/// checker's warnings.
+DesignerForm? designerForm(AppConfigNode formNode,
+    {required ConfigKinds kinds, AppConfigNode? root, List<ConfigIssueInfo> issues = const []}) {
   final tree = formNode.formTree;
   if (tree == null || formNode.id == null) return null;
   // the codes of each collection; null when the tree has no such collection
@@ -207,25 +450,76 @@ DesignerForm? designerForm(AppConfigNode formNode, {AppConfigNode? root, List<Co
   }
 
   Map<String, dynamic> map(Object? o) => o is Map ? o.cast<String, dynamic>() : const <String, dynamic>{};
-  String? rule(Map<String, dynamic> n, String name) => map(n[name])['expressionRef'] as String?;
+  String? rule(Map<String, dynamic> n, String name) {
+    final r = map(n[name]);
+    final e = r['expressionRef'] as String?;
+    if (e != null) return e;
+    final p = r['path'] as String?;
+    return p == null ? null : '${r['not'] == true ? 'not ' : ''}$p';
+  }
 
-  DesignerBox read(Map<String, dynamic> n) {
+  int? idOf(Map<String, dynamic> n) => (n['id'] as num?)?.toInt();
+
+  late DesignerBox Function(Map<String, dynamic> n) read;
+
+  /// The slots of the piece or form [n] (owner [ownerId], [ownerCode]).
+  List<DesignerSlot> slotsOf(Map<String, dynamic> n, {required bool form}) {
+    final out = <DesignerSlot>[];
+    final ownerCode = n['code'] as String? ?? '?';
+    final ownerKind = n['kind'] as String? ?? '?';
+    for (final ref in pieceSlots(kinds, n)) {
+      final kindInfo = kinds.kind(ref.kind);
+      final rel = kindInfo?.childrenRelation;
+      if (rel == null) continue;
+      final json = ref.json;
+      final slot = DesignerSlot(
+        name: ref.name,
+        kind: ref.kind,
+        id: json == null ? null : idOf(json),
+        ownerId: idOf(n),
+        ownerCode: ownerCode,
+        ownerKind: ownerKind,
+        code: ref.children ? ownerCode : (json?['code'] as String? ?? '${ownerCode}_${ref.name}'),
+        holds: PlaceHolds.of(rel.holds),
+        actionTypes: rel.actionTypes,
+        allowed: rel.allowedKinds,
+        layout: ref.children && ownerKind != 'Box'
+            ? null
+            : map(json?['layout'])['kind'] as String? ?? (ref.children && ownerKind == 'Box' ? 'FormLayout' : 'FormLayout'),
+        children: ref.children,
+        formContent: form && ref.name == 'content',
+      );
+      final pieces = <DesignerBox>[];
+      for (final c in (json?['children'] as List?) ?? const []) {
+        if (c is! Map) continue;
+        final b = read(c.cast<String, dynamic>());
+        if (b.isGhost && (b.isAction || c['kind'] == 'Action')) continue; // drawn as ghosts
+        b.slot = slot;
+        pieces.add(b);
+      }
+      slot.pieces = pieces;
+      out.add(slot);
+    }
+    return out;
+  }
+
+  read = (Map<String, dynamic> n) {
     final kind = n['kind'] as String? ?? '?';
-    final id = (n['id'] as num?)?.toInt();
+    final id = idOf(n);
     final problems = <String>[];
     final binding = n['binding'] as String?;
     final problem = n['bindingProblem'] as String?;
     if (problem != null) problems.add('binding ${binding ?? ''}: $problem');
     final provider = n['entityProviderRef'] as String?;
     if (providers != null && provider != null && !providers.contains(provider)) {
-      problems.add('provider $provider does not exist');
+      problems.add('list $provider does not exist');
     }
     final renderer = n['entityRendererRef'] as String?;
     if (renderers != null && renderer != null && !renderers.contains(renderer)) {
       problems.add('renderer $renderer does not exist');
     }
     for (final r in const ['visibilityRule', 'validityRule', 'editabilityRule']) {
-      final code = rule(n, r);
+      final code = map(n[r])['expressionRef'] as String?;
       if (expressions != null && code != null && !expressions.contains(code)) problems.add('expression $code does not exist');
     }
     // the ids of the piece and of its rows: a warning on any of them is the piece's
@@ -236,32 +530,18 @@ DesignerForm? designerForm(AppConfigNode formNode, {AppConfigNode? root, List<Co
       for (final r in const ['visibilityRule', 'validityRule', 'editabilityRule'])
         if (map(n[r])['id'] is num) (map(n[r])['id'] as num).toInt(),
     };
-    final children = <DesignerBox>[];
-    if (kind != inputKind && kind != tableKind) {
-      for (final e in n.entries) {
-        // a Group's or Alert's title is drawn by the form, not a box of its own
-        if (e.key == 'title') continue;
-        final v = e.value;
-        if (v is List) {
-          for (final c in v) {
-            if (c is Map && c['kind'] != null) children.add(read(c.cast<String, dynamic>()));
-          }
-        } else if (v is Map && v['kind'] != null && v['children'] is List) {
-          for (final c in v['children'] as List) {
-            if (c is Map && c['kind'] != null) children.add(read(c.cast<String, dynamic>()));
-          }
-        }
-      }
-    }
-    return DesignerBox(
+    final isTable = kind == tableKind;
+    final isRef = kind == formRefKind;
+    final box = DesignerBox(
       kind: kind,
       code: n['code'] as String? ?? kind,
       id: id,
       // a renderer piece's label is its hint label (phase 3-6)
       label: n['label'] as String? ?? map(n['hints'])['label'] as String?,
-      binding: binding ?? (kind != inputKind && kind != tableKind ? n['path'] as String? : null),
+      binding: binding ?? (kind != inputKind && !isTable && !isRef ? n['path'] as String? : null),
       editor: n['editor'] as String?,
       mandatory: n['mandatory'] as bool? ?? false,
+      // a Table is read-only unless stored editable, inline forms editable unless stored off (3-10)
       editable: n['editable'] as bool? ?? (kind != inputKind && kind != tableKind),
       visibilityRule: rule(n, 'visibilityRule'),
       validityRule: rule(n, 'validityRule'),
@@ -277,29 +557,242 @@ DesignerForm? designerForm(AppConfigNode formNode, {AppConfigNode? root, List<Co
               header: c['header'] as String?,
             ),
       ],
-      children: children,
+      slots: slotsOf(n, form: false),
       problems: problems,
       warnings: [for (final i in ids) ...?byNode[i]],
       provider: provider,
-      rowForm: n['dataFormRef'] as String?,
-      parentReference: n['parentReference'] as String?,
+      rowForm: isRef ? n['form'] as String? : n['dataFormRef'] as String?,
+      parentReference: isRef ? n['link'] as String? : n['parentReference'] as String?,
       actionType: kind == 'Action' ? n['type'] as String? : null,
+      allowAdd: n['allowAdd'] as bool? ?? true,
+      allowEdit: n['allowEdit'] as bool? ?? true,
+      allowDelete: n['allowDelete'] as bool? ?? true,
+      json: n,
     );
-  }
+    for (final s in box.slots) {
+      s.owner = box;
+    }
+    if (isTable) _tableGhosts(box);
+    return box;
+  };
 
-  final content = map(tree['content']);
-  return DesignerForm(
+  final slots = slotsOf(tree, form: true);
+  final save = tree['save'] != false;
+  final delete = tree['delete'] == true;
+  final form = DesignerForm(
     id: formNode.id!,
     code: formNode.label,
     entity: formNode.entityValue,
     label: formNode.formLabel,
-    contentId: (content['id'] as num?)?.toInt(),
-    layout: map(content['layout'])['kind'] as String? ?? 'FormLayout',
-    boxes: [
-      for (final c in (content['children'] as List?) ?? const [])
-        if (c is Map) read(c.cast<String, dynamic>()),
-    ],
+    fillsWindow: tree['height'] == 'fillWindow',
+    save: save,
+    delete: delete,
+    slots: slots,
+    actions: const [],
   );
+  final code = formNode.label;
+  final wizard = form.isWizard;
+  // the wizard's summary (DS3.9): a faint ghost on the last step's page while
+  // the Wizard's `summary` is on (the default)
+  for (final w in form.allBoxes.where((b) => b.kind == 'Wizard' && b.json['summary'] != false)) {
+    final steps = [for (final s in w.slots) ...s.pieces.where((p) => p.kind == 'Step')];
+    final last = steps.lastOrNull?.slots.firstOrNull;
+    if (last != null && w.id != null) {
+      last.ghosts = [...last.ghosts, DesignerGhost(ownerCode: w.code, ownerId: w.id!, action: 'summary', on: true)];
+    }
+  }
+  return DesignerForm(
+    id: form.id,
+    code: form.code,
+    entity: form.entity,
+    label: form.label,
+    fillsWindow: form.fillsWindow,
+    save: save,
+    delete: delete,
+    slots: slots,
+    actions: wizard
+        ? [
+            // a wizard form has its own buttons (DS3.9, D2-12): fixed, no flags
+            for (final a in const ['cancel', 'back', 'next', 'finish'])
+              DesignerGhost(ownerCode: code, ownerId: form.id, action: a, on: true),
+          ]
+        : [
+            DesignerGhost(ownerCode: code, ownerId: form.id, action: 'save', on: save),
+            DesignerGhost(ownerCode: code, ownerId: form.id, action: 'delete', on: delete),
+          ],
+  );
+}
+
+/// A Table's ghost buttons from its flags, the off ones too (DS3.8, rubber
+/// duck 6c): Add in its actions slot, Edit and Delete in its rowActions.
+void _tableGhosts(DesignerBox t) {
+  for (final s in t.slots) {
+    final types = s.holds == PlaceHolds.actions ? s.actionTypes : const <String>[];
+    s.ghosts = [
+      for (final type in types)
+        () {
+          final flag = switch (type) {
+            'ADD' => t.allowAdd,
+            'EDIT' => t.allowEdit,
+            'DELETE' => t.allowDelete,
+            _ => true,
+          };
+          final on = t.editable && flag;
+          return DesignerGhost(
+            ownerCode: t.code,
+            ownerId: t.id,
+            action: type.toLowerCase(),
+            on: on,
+            reason: on ? null : (!t.editable ? 'table not editable' : 'allow${type[0]}${type.substring(1).toLowerCase()} off'),
+          );
+        }(),
+    ];
+  }
+}
+
+// -----------------------------------------------------------------------------
+// What fits where (DS3.8)
+// -----------------------------------------------------------------------------
+
+/// What is being placed: its kind, its words for a refusal, and for a move
+/// the box itself.
+class Placing {
+  const Placing({required this.kind, required this.label, this.moving, this.actionType});
+
+  final String kind;
+
+  /// "Website", "Input email", "Table phones".
+  final String label;
+
+  /// The box being moved (null: something new).
+  final DesignerBox? moving;
+  final String? actionType;
+
+  /// It is, or holds, a form piece (BUG-place's chain applies).
+  bool get needsDrawnChain => formPieceKinds.contains(kind) || (moving?.holdsFormPieces ?? false);
+}
+
+/// The verdict on one place for what is being placed: blue ([ok]) or red
+/// with the [reason] in the admin's words; [rule] the visibility rule of a
+/// container on the way (the badge "👁 isOrganisation").
+class PlaceVerdict {
+  const PlaceVerdict.ok({this.rule})
+      : ok = true,
+        reason = null;
+  const PlaceVerdict.refused(this.reason)
+      : ok = false,
+        rule = null;
+
+  final bool ok;
+  final String? reason;
+  final String? rule;
+}
+
+String _a(String kind) {
+  final w = kindLabel(kind);
+  return '${RegExp('^[AEIOU]').hasMatch(w) ? 'an' : 'a'} $w';
+}
+
+/// Whether a piece of [kind] standing in [slot] is drawn there (the
+/// server's `refuseUndrawn`, step by step).
+bool _drawnIn(String kind, DesignerSlot slot) => switch (slot.holds) {
+      PlaceHolds.fields => kind != 'Tab' && kind != 'Step',
+      PlaceHolds.tabs => kind == 'Tab',
+      PlaceHolds.steps => kind == 'Step',
+      PlaceHolds.actions => kind == 'Action',
+      _ => false,
+    };
+
+/// The box whose place does not draw fields on the way up from [slot] to
+/// the form's content (BUG-place's chain); null: the chain draws fields.
+DesignerBox? undrawnAbove(DesignerSlot slot) {
+  for (var s = slot; s.owner != null; s = s.up!) {
+    final owner = s.owner!;
+    final up = owner.slot;
+    if (up == null) return null;
+    if (!_drawnIn(owner.kind, up)) return up.owner ?? owner;
+  }
+  return null;
+}
+
+/// The visibility rule of the nearest container above [slot] (DS4.19's badge).
+String? ruleAbove(DesignerSlot slot) {
+  for (DesignerSlot? s = slot; s != null; s = s.up) {
+    final r = s.owner?.visibilityRule;
+    if (r != null) return r;
+  }
+  return null;
+}
+
+/// May [what] go to place [index] of [slot] (DS3.8)? The server's rule
+/// read from the same descriptions: the kinds the slot allows, what it
+/// holds, a Wizard alone in an empty form content, and for a form piece (or
+/// a container holding one) every place up to the content drawing fields.
+PlaceVerdict placeVerdict(DesignerSlot slot, Placing what) {
+  final kind = what.kind;
+  final into = slot.place;
+  String no(String why) => '${what.label} cannot go into $into: $why';
+  final moving = what.moving;
+  if (moving != null) {
+    for (DesignerSlot? s = slot; s != null; s = s.up) {
+      if (identical(s.owner, moving)) return PlaceVerdict.refused(no('it would stand inside itself'));
+    }
+  }
+  if (slot.holdsWizard && !(moving != null && moving.kind == 'Wizard' && identical(moving.slot, slot))) {
+    return PlaceVerdict.refused(no('a wizard stands alone in its form'));
+  }
+  if (kind == 'Wizard') {
+    final others = slot.pieces.where((p) => !identical(p, moving));
+    if (!slot.formContent || others.isNotEmpty) {
+      return PlaceVerdict.refused(no('a wizard is its own form: make a new form'));
+    }
+  }
+  switch (slot.holds) {
+    case PlaceHolds.tabs:
+      if (kind != 'Tab') return PlaceVerdict.refused(no('a Tabs holds only Tabs; put it into a Tab\'s content'));
+    case PlaceHolds.steps:
+      if (kind != 'Step') return PlaceVerdict.refused(no('a Wizard holds only Steps; put it into a Step\'s content'));
+    case PlaceHolds.actions:
+      if (kind != 'Action') return PlaceVerdict.refused(no('it holds Actions only (${slot.actionTypes.join(', ')})'));
+      if (what.actionType != null && slot.actionTypes.isNotEmpty && !slot.actionTypes.contains(what.actionType)) {
+        return PlaceVerdict.refused(no('it runs ${slot.actionTypes.join(', ')} only'));
+      }
+    case PlaceHolds.fields:
+      if (kind == 'Tab') return PlaceVerdict.refused(no('a Tab stands only among the Tabs of a Tabs'));
+      if (kind == 'Step') return PlaceVerdict.refused(no('a Step stands only among the Steps of a Wizard'));
+    case PlaceHolds.display:
+    case PlaceHolds.none:
+      if (what.needsDrawnChain) {
+        return PlaceVerdict.refused(no(formPieceKinds.contains(kind)
+            ? 'no field is drawn there (it shows ${slot.holds == PlaceHolds.display ? 'text and display pieces' : 'nothing'} only)'
+            : 'it holds fields, and no field is drawn there'));
+      }
+  }
+  if (slot.allowed.isNotEmpty && !slot.allowed.contains(kind)) {
+    return PlaceVerdict.refused(no('${_a(kind)} cannot stand there'));
+  }
+  if (what.needsDrawnChain) {
+    final blocker = undrawnAbove(slot);
+    if (blocker != null) return PlaceVerdict.refused(no('it stands inside the ${kindLabel(blocker.kind)} ${blocker.code}'));
+  }
+  return PlaceVerdict.ok(rule: ruleAbove(slot));
+}
+
+/// The kinds the Pieces tab offers for [slot] (DS3.6): those that fit,
+/// without Inputs (from the Fields tab) and Actions (FD41 A); a Wizard
+/// that does not fit comes greyed with its reason.
+List<(String kind, String? greyed)> pieceKindsFor(DesignerSlot slot) {
+  final out = <(String, String?)>[];
+  for (final k in slot.allowed) {
+    if (k == inputKind || k == 'Action') continue;
+    final v = placeVerdict(slot, Placing(kind: k, label: kindLabel(k)));
+    if (v.ok) {
+      out.add((k, null));
+    } else if (k == 'Wizard') {
+      out.add((k, 'a wizard is its own form: make a new form'));
+    }
+  }
+  return out;
 }
 
 /// A new code for a piece from [base] that form [taken] does not have

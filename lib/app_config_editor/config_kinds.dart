@@ -14,6 +14,8 @@ class PropertyInfo {
     this.required = false,
     this.valueSet,
     this.enumValues,
+    this.refersTo,
+    this.askOnAdd = false,
   });
 
   factory PropertyInfo.fromJson(Map<String, dynamic> j) => PropertyInfo(
@@ -25,6 +27,8 @@ class PropertyInfo {
         required: j['required'] == true,
         valueSet: j['valueSet'] as String?,
         enumValues: (j['enumValues'] as List?)?.map((e) => '$e').toList(),
+        refersTo: j['refersTo'] as String?,
+        askOnAdd: j['askOnAdd'] == true,
       );
 
   final String name;
@@ -40,6 +44,20 @@ class PropertyInfo {
   /// The names of an enum; null: not an enum.
   final List<String>? enumValues;
 
+  /// The kind of code the value names (`form`, `provider`, `renderer`,
+  /// `expression`; formDesigner.md DS3.6, D2-19): offered as a choice of
+  /// the existing codes (`configChoices`); null: a plain value.
+  final String? refersTo;
+
+  /// Asked when the piece is added, and may be skipped (formDesigner.md
+  /// DS4.1, D2-confirm 4: a Table's row form, a Tab's and a Step's label;
+  /// one generic flag, rubber duck 11 C1).
+  final bool askOnAdd;
+
+  /// The value must be given (the descriptors' `required`; the designer's
+  /// word, rubber duck 11 C2).
+  bool get mandatory => required;
+
   bool get isBoolean => javaType == 'java.lang.Boolean' || javaType == 'boolean';
 
   /// Stored in the row's enum value (an enum or a value set), else in its code.
@@ -48,7 +66,14 @@ class PropertyInfo {
 
 /// One relation of a kind: a single child (a slot, a layout, a rule) or a list.
 class RelationInfo {
-  const RelationInfo({required this.name, this.multiple = false, this.ordered = false, this.allowedKinds = const [], this.typeCode});
+  const RelationInfo(
+      {required this.name,
+      this.multiple = false,
+      this.ordered = false,
+      this.allowedKinds = const [],
+      this.typeCode,
+      this.holds,
+      this.actionTypes = const []});
 
   factory RelationInfo.fromJson(Map<String, dynamic> j) => RelationInfo(
         name: j['name'] as String,
@@ -56,7 +81,17 @@ class RelationInfo {
         ordered: j['ordered'] == true,
         allowedKinds: [for (final k in (j['allowedKinds'] as List?) ?? const []) '$k'],
         typeCode: j['typeCode'] as String?,
+        holds: j['holds'] as String?,
+        actionTypes: [for (final t in (j['actionTypes'] as List?) ?? const []) '$t'],
       );
+
+  /// What the pieces of this relation are (formDesigner.md DS3.8; phase
+  /// D2a): `fields`, `actions`, `display`, `tabs`, `steps`; null: no rule
+  /// (a layout, a rule, a list of values).
+  final String? holds;
+
+  /// For a relation that holds actions: the action types it runs (`ADD`).
+  final List<String> actionTypes;
 
   final String name;
   final bool multiple;

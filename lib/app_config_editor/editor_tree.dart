@@ -119,6 +119,45 @@ AppConfigNode _form(AppConfigNode f, ConfigKinds? kinds) {
   return f.withChildren(_below(tree, owner, kinds, elements));
 }
 
+/// One place of a tree node that holds pieces (formDesigner.md DS3.8;
+/// phase D2b): a slot (a single relation whose one kind is a slot kind,
+/// GroupContent, TableFooter …; [json] null while it is not stored) or the
+/// node's own `children` list (a Box, a Tabs, a Wizard, a slot itself;
+/// [children] true, [json] the node).
+class SlotRef {
+  const SlotRef({required this.name, required this.kind, this.json, this.children = false});
+
+  /// The relation's name (`content`, `title`, `footer`; `children`).
+  final String name;
+
+  /// The slot's kind (`GroupContent`); for [children] the node's own kind.
+  final String kind;
+  final Map<String, dynamic>? json;
+  final bool children;
+}
+
+/// The places of the tree node [json] that hold pieces, in the order of
+/// its kind's relations: the one function the tree (its empty slots) and
+/// the designer's model (its slots and drop places) read (phase D2b).
+List<SlotRef> pieceSlots(ConfigKinds kinds, Map<String, dynamic> json) {
+  final kindCode = json['kind'] as String?;
+  final kind = kinds.kind(kindCode);
+  if (kind == null) return const [];
+  final out = <SlotRef>[];
+  for (final r in kind.relations) {
+    if (r.typeCode != null) continue; // legacy lists (columns, sort fields)
+    if (r.multiple) {
+      if (r.name == 'children') out.add(SlotRef(name: 'children', kind: kindCode!, json: json, children: true));
+      continue;
+    }
+    final slotKind = r.allowedKinds.length == 1 ? r.allowedKinds.first : null;
+    if (slotKind == null || !kinds.isSlotKind(slotKind)) continue;
+    final v = json[r.name];
+    out.add(SlotRef(name: r.name, kind: slotKind, json: v is Map ? Map<String, dynamic>.from(v) : null));
+  }
+  return out;
+}
+
 /// The nodes below the tree node [json]: its layout, rule and hints, its
 /// slots (stored or empty) and its pieces, in that order.
 List<AppConfigNode> _below(Map<String, dynamic> json, EditorOwner owner, ConfigKinds? kinds, Map<int, AppConfigNode> elements) {
@@ -144,12 +183,11 @@ List<AppConfigNode> _below(Map<String, dynamic> json, EditorOwner owner, ConfigK
     if (child is Map) {
       out.add(_node(Map<String, dynamic>.from(child), owner, kinds, elements));
     } else if (kinds != null && kind != null) {
-      final rel = kind.relation(name)!;
-      final slotKind = rel.allowedKinds.length == 1 ? rel.allowedKinds.first : null;
-      if (slotKind != null && kinds.isSlotKind(slotKind) && json['id'] != null) {
+      final slot = pieceSlots(kinds, json).where((s) => s.name == name && !s.children).firstOrNull;
+      if (slot != null && json['id'] != null) {
         out.add(EditorNode(
           label: '${json['code']}_$name',
-          typeCode: slotKind,
+          typeCode: slot.kind,
           owner: owner,
           emptySlot: name,
           slotOwnerId: (json['id'] as num).toInt(),
