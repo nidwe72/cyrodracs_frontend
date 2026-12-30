@@ -98,6 +98,64 @@ void main() {
     });
   }
 
+  // eventForm with its title (0.9.0, decision REL-fixes2 A): the title slot
+  // "Event" drawn above the content in the text role title, the year, date
+  // and times in the Box when_grid with its GridLayout of 2 columns. New
+  // picture (forms/eventForm.png); the evaluation fills the title as the
+  // server renders a slot (a Box with its words).
+  testWidgets('the demo form eventForm with its title matches its golden (light)', (tester) async {
+    installFakeGraphQl((op, vars) {
+      final answer = backend(op, vars);
+      if (answer == null) return null;
+      final elements = (answer['evaluateDataForm'] as Map)['elements'] as List;
+      elements.add({
+        'key': 'eventForm_title',
+        'value': {
+          'visible': true,
+          'filled': {
+            'plain': 'Event',
+            'filled': {
+              'v': 1,
+              'kind': 'EntityRenderer',
+              'code': 'eventForm_title',
+              'layout': {'kind': 'VBoxLayout', 'spacing': 'small', 'margins': 'none', 'alignment': 'start'},
+              'children': [
+                {
+                  'kind': 'Box',
+                  'code': 'eventForm_title',
+                  'layout': {'kind': 'HBoxLayout', 'spacing': 'small', 'margins': 'none', 'alignment': 'center', 'wrap': false},
+                  'children': ['Event'],
+                },
+              ],
+            },
+          },
+        },
+      });
+      return answer;
+    });
+    tester.view.physicalSize = const Size(1000, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    const key = ValueKey('form');
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme(),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Container(
+              key: key,
+              color: Colors.white,
+              child: FormRendererView(
+                  form: forms.form('eventForm')!,
+                  initialValues: const {'series': 2, 'year': 2026, 'date': '2026-03-14', 'start': '10:00', 'end': '16:30'})),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(byTestId('form.eventForm.title'), findsOneWidget);
+    await expectLater(find.byKey(key), matchesGoldenFile('forms/eventForm.png'));
+  });
+
   // contactOverviewForm on two stored contacts (phase 3-6, renderables.md
   // RN15.13): since V0076 its five display elements are pieces (an Alert, a
   // Badge, a StatusDot, a Chip and a Group card) drawn from what the demo's

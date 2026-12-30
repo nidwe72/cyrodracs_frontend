@@ -57,6 +57,7 @@ import '../widgets/rendered/rendered_view.dart';
 import '../widgets/grid/form_grid.dart';
 import '../widgets/test_id.dart';
 import '../widgets/widget_registry.dart';
+import '../theme/field_colors.dart';
 
 /// Callback for GRID add/edit actions: pushes a child editor.
 typedef GridActionCallback = void Function({
@@ -559,6 +560,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         pieces: [
           ..._pieces(widget.form.content.nodes),
           for (final e in widget.form.elements) ...e.tableSlots,
+          if (widget.form.title != null) widget.form.title!,
           // a FormRef's rule is re-evaluated like a piece's (phase 3-10)
           for (final r in _formRefsOf(widget.form.content.nodes))
             PieceDescription(kind: 'FormRef', key: r.key, reloadOnChangeOf: r.reloadOnChangeOf),
@@ -2083,6 +2085,28 @@ class _FormRendererViewState extends State<FormRendererView> {
   static bool _storedAction(List<ActionDescription>? slot, String type) =>
       slot != null && slot.any((a) => !a.framework && a.type == type);
 
+  /// The form's title slot (0.9.0, decision REL-fixes2 A): what the
+  /// evaluation filled for it, in the text role title (the slot's default
+  /// role: the type token title, medium weight, the strong text colour),
+  /// above the content; null when no title is stored or it shows nothing.
+  /// Drawn on a page, in the panel and the Preview and above a wizard's step
+  /// bar; a FormRef's child (embedded) never draws it, the card it sits in
+  /// has its own label.
+  Widget? _buildTitle() {
+    final slot = widget.form.title;
+    if (slot == null) return null;
+    final filled = _elementState(slot.key)?.filled;
+    if (filled == null) return null;
+    final colors = FieldColors.of(context);
+    return testId('form.$_scope.title', Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: colors.type.title, fontWeight: FontWeight.w500, color: colors.strongText),
+        child: RenderedView.fromJson(filled, context: RenderContext.page),
+      ),
+    ));
+  }
+
   /// A table's title, empty or footer slot: what the evaluation filled
   /// under the slot's code (context page); null without the slot.
   Widget? _tableSlot(PieceDescription? slot) {
@@ -2322,8 +2346,11 @@ class _FormRendererViewState extends State<FormRendererView> {
     final content = wizard != null
         ? [_buildWizard(wizard)]
         : (fill ? _buildFillNodes(widget.form.content.nodes) : _buildContent(widget.form.content));
+    final title = _buildTitle();
     final children = <Widget>[
       if (widget.header != null) widget.header!,
+      // the title slot above the content (and above a wizard's step bar)
+      if (title != null) title,
       ...content,
       // without a sharing node the free height goes before the buttons
       if (fill && !content.any((w) => w is FillSlot)) const FillSlot(flex: 1, child: SizedBox.shrink()),

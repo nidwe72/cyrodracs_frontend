@@ -4,6 +4,9 @@ import 'package:cyrodracs_frontend/widgets/fields/date_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/date_range_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/date_time_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/field_model.dart';
+import 'package:cyrodracs_frontend/widgets/fields/number_field.dart';
+import 'package:cyrodracs_frontend/widgets/fields/password_field.dart';
+import 'package:cyrodracs_frontend/widgets/fields/text_input_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/time_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/year_month_field.dart';
 import 'package:cyrodracs_frontend/widgets/fields/year_picker_field.dart';
@@ -27,6 +30,14 @@ class _Case<T> {
 }
 
 final _cases = <_Case<Object?>>[
+  _Case<String?>('text', (m) => TextInputField(model: m, label: label('Name')), 'hello', 'hello', 'world', 'world'),
+  _Case<String?>('e-mail', (m) => TextInputField(model: m, label: label('E-mail'), keyboardType: TextInputType.emailAddress),
+      'a@b.at', 'a@b.at', 'c@d.at', 'c@d.at'),
+  _Case<String?>('long text', (m) => TextInputField(model: m, label: label('Notes'), maxLines: 3, alignLabelWithHint: true),
+      'line 1\nline 2', 'line 1\nline 2', 'other', 'other'),
+  _Case<String?>('password', (m) => PasswordField(model: m, label: label('Password')), 'secret', 'secret', 'other',
+      'other'),
+  _Case<num?>('number', (m) => NumberField(model: m, label: label('Count')), 42, '42', 7.5, '7.5'),
   _Case<String?>('date', (m) => DateField(model: m, label: label('Date')), '2026-03-14', '2026-03-14',
       '2027-01-02', '2027-01-02'),
   _Case<String?>('time', (m) => TimeField(model: m, label: label('Start')), '10:00', '10:00', '16:30', '16:30'),
@@ -137,6 +148,44 @@ void main() {
       redraw(() {});
       await tester.pump();
       expect((fieldText(tester, field), value), ('  ', null));
+    });
+
+    testWidgets('number: text that is no number yet stays', (tester) async {
+      Object? value = 42;
+      final redraw = await pumpBound<Object?>(tester, () => value, (v) => value = v,
+          (m) => NumberField(model: m, label: label('Count')));
+      for (final typed in ['-', '4.', '4.0', '-0']) {
+        await tester.enterText(field, typed);
+        redraw(() {});
+        await tester.pump();
+        expect(fieldText(tester, field), typed, reason: typed);
+      }
+      await tester.enterText(field, '4.');
+      redraw(() {});
+      await tester.pump();
+      expect((fieldText(tester, field), value), ('4.', 4));
+      // then emptied from outside
+      redraw(() => value = null);
+      await tester.pump();
+      expect(fieldText(tester, field), '');
+    });
+
+    testWidgets('text: blanks the form reads as empty stay, a new value replaces them', (tester) async {
+      String? value = 'hello';
+      final redraw = await pumpBound<String?>(tester, () => value,
+          (v) => value = v == null || v.trim().isEmpty ? null : v,
+          (m) => TextInputField(model: m, label: label('Name')));
+      await tester.enterText(field, '  ');
+      redraw(() {});
+      await tester.pump();
+      expect((fieldText(tester, field), value), ('  ', null));
+      await tester.enterText(field, 'hel');
+      redraw(() {});
+      await tester.pump();
+      expect((fieldText(tester, field), value), ('hel', 'hel'));
+      redraw(() => value = 'world');
+      await tester.pump();
+      expect(fieldText(tester, field), 'world');
     });
 
     testWidgets('date: a picked value is not replaced by its own echo', (tester) async {

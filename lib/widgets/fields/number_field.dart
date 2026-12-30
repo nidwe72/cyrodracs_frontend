@@ -6,7 +6,9 @@ import 'field_model.dart';
 /// INPUT_NUMBER: typed text that counts once it is a number. Empty text is
 /// no value; other text keeps the last valid value and is marked "Not a
 /// number" when the form validates. The model may start with any value
-/// (shown as text); the field writes numbers or null.
+/// (shown as text); the field writes numbers or null. Follows a value
+/// changed from outside (also to empty); text being typed that is no
+/// number yet ("4.", "-") stays while the value does not change.
 class NumberField extends FieldWidget<Object?> {
   /// Creates a number field on [model]; [onTyping] on each keystroke.
   const NumberField({super.key, required super.model, required super.label, this.onTyping});
@@ -21,9 +23,25 @@ class NumberField extends FieldWidget<Object?> {
 }
 
 class _NumberFieldState extends FieldWidgetState<Object?, NumberField> {
+  late final TextEditingController _controller = TextEditingController(text: displayText(widget.model.value));
+
+  @override
+  void showValue(Object? value) {
+    // the text already says this number (4 and "4.0"): left as typed
+    final typed = _controller.text.trim();
+    if (value is num && num.tryParse(typed) == value) return;
+    showText(_controller, displayText(value));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => TextFormField(
-        initialValue: displayText(widget.model.value),
+        controller: _controller,
         enabled: enabled,
         decoration: InputDecoration(labelText: label, errorText: message),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),

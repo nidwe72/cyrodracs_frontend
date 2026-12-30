@@ -25,7 +25,9 @@
 // stretch hint of an Input, Table or container from its `hints`. Since
 // phase 3-10 (renderables.md RN15.16 "3-10 built") a FormRef is read as a
 // [FormRefDescription] with the embedded form as its children draw it
-// (Inputs and display pieces, without the Input on the link).
+// (Inputs and display pieces, without the Input on the link). Since 0.9.0
+// the form's title slot is read like a table's title, a piece keyed by the
+// slot's code that the evaluation fills (an embedded form has none).
 //
 // The mapping is the one the app view used before (WB4b1): the key is the
 // element's code, the label an Input's label (formDesigner.md DS4.5, FD31 B;
@@ -101,6 +103,7 @@ class ConfiguredForms {
             ]
           : null,
       height: tree['height'] as String? ?? FormDescription.scroll,
+      title: _slotPiece(tree['title']),
     );
   }
 

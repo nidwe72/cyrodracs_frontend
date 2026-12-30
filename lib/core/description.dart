@@ -804,6 +804,12 @@ class FormDescription {
   /// height and the editor area's width; its tables share the free height).
   final String height;
 
+  /// The title slot (0.9.0, decision REL-fixes2 A): its pieces, filled by
+  /// the evaluation under the slot's code like a display piece and drawn
+  /// above the content; null: no title stored (or a description without
+  /// one).
+  final PieceDescription? title;
+
   /// The default height setting: the form is as high as its content.
   static const String scroll = 'scroll';
 
@@ -830,11 +836,12 @@ class FormDescription {
   FormDescription(this.code, {this.entityValue, required List<ElementDescription> elements})
       : content = FormContentDescription(code: code == null ? null : '${code}_content', children: elements),
         actions = [ActionDescription.frameworkSave(code)],
-        height = scroll;
+        height = scroll,
+        title = null;
 
   /// Creates a form description from its tree; [actions] null: the framework's Save.
   FormDescription.tree(this.code,
-      {this.entityValue, required this.content, List<ActionDescription>? actions, this.height = scroll})
+      {this.entityValue, required this.content, List<ActionDescription>? actions, this.height = scroll, this.title})
       : actions = actions ?? [ActionDescription.frameworkSave(code)];
 
   /// The descriptions of the form's input fields and tables, in tree order
@@ -866,6 +873,7 @@ class FormDescription {
         'content': content.toJson(),
         'actions': [for (final a in actions) a.toJson()],
         if (height != scroll) 'height': height,
+        if (title != null) 'title': title!.toJson(),
       };
 
   /// Reads a form description: v2 (the tree) or v1 (a flat element list,
@@ -898,6 +906,7 @@ class FormDescription {
           ? [for (final a in actions) ActionDescription.fromJson((a as Map).cast<String, Object?>())]
           : null,
       height: json['height'] as String? ?? scroll,
+      title: json['title'] is Map ? PieceDescription.fromJson((json['title'] as Map).cast<String, Object?>()) : null,
     );
   }
 }

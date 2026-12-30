@@ -5,7 +5,8 @@ import 'field_model.dart';
 /// INPUT_STRING, INPUT_EMAIL and TEXTAREA: a text field. [keyboardType]
 /// e-mail for INPUT_EMAIL; [maxLines] above 1 and [alignLabelWithHint] for
 /// a long text. Reports every keystroke; the form turns empty text into no
-/// value.
+/// value. Follows a value changed from outside (also to empty); blanks
+/// being typed, which the form reads as no value, stay.
 class TextInputField extends FieldWidget<String?> {
   /// Creates a text field on [model].
   const TextInputField({
@@ -29,9 +30,20 @@ class TextInputField extends FieldWidget<String?> {
 }
 
 class _TextInputFieldState extends FieldWidgetState<String?, TextInputField> {
+  late final TextEditingController _controller = TextEditingController(text: widget.model.value ?? '');
+
+  @override
+  void showValue(String? value) => showText(_controller, value ?? '');
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => TextFormField(
-        initialValue: widget.model.value,
+        controller: _controller,
         enabled: enabled,
         decoration: InputDecoration(
           labelText: label,

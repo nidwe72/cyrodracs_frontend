@@ -4,15 +4,15 @@
 //
 // A field reads the model's value when it is built for the first time and
 // keeps what the user edits itself from then on. A field that keeps its
-// own text (the date, time, date-time, date-range, year, year-month and
-// completion fields) also follows a later change of the value from outside
-// (a reload that empties it, a wizard step drawn again): [FieldWidgetState]
-// compares the model's value with the one the field showed or wrote last
-// and hands a different one to [FieldWidgetState.showValue]; text being
-// typed that is not yet a value is left alone, as the value did not change.
-// The plain text and number fields do not follow (their text is the
-// TextFormField's own). The form renderer passes a [BoundValueModel], a
-// view of one field of the controller's record model, new on every redraw.
+// own text (the text, e-mail, long text, password, number, date, time,
+// date-time, date-range, year, year-month and completion fields) also
+// follows a later change of the value from outside (a reload that empties
+// it, a wizard step drawn again): [FieldWidgetState] compares the model's
+// value with the one the field showed or wrote last and hands a different
+// one to [FieldWidgetState.showValue]; text being typed that is not yet a
+// value is left alone, as the value did not change. The form renderer
+// passes a [BoundValueModel], a view of one field of the controller's
+// record model, new on every redraw.
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -60,6 +60,14 @@ void writeField<T>(ValueModel<T> model, T value, {ChangedBy? how}) {
   } else {
     m.value = value;
   }
+}
+
+/// Puts [text] into [controller] with the cursor at its end, unless the
+/// controller's text is [text] already apart from blanks at either end
+/// (blanks being typed, which the form reads as no value, stay).
+void showText(TextEditingController controller, String text) {
+  if (controller.text.trim() == text.trim()) return;
+  controller.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
 }
 
 /// A field widget: a value model and a label.

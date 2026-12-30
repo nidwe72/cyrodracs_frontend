@@ -155,6 +155,52 @@ void main() {
       }
       expect(find.text('2027'), findsOneWidget, reason: 'the typed year stays');
     });
+
+    testWidgets('reloadOnChangeOf empties the text and number fields on screen too', (tester) async {
+      await pumpForm(tester, [
+        element('year', 'yearPicker'),
+        element('s', 'inputString', reloadOnChangeOf: const ['year']),
+        element('e', 'inputEmail', reloadOnChangeOf: const ['year']),
+        element('l', 'textarea', reloadOnChangeOf: const ['year']),
+        element('p', 'inputPassword', reloadOnChangeOf: const ['year']),
+        element('n', 'inputNumber', reloadOnChangeOf: const ['year']),
+      ], initialValues: {
+        'year': 2026,
+        's': 'hello',
+        'e': 'a@b.at',
+        'l': 'long text',
+        'p': 'secret',
+        'n': 42,
+      }, onValuesChanged: track);
+      for (final text in ['hello', 'a@b.at', 'long text', 'secret', '42']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      await tester.enterText(find.byType(TextFormField).first, '2027');
+      await tester.pumpAndSettle();
+      expect(last, containsPair('s', null));
+      expect(last, containsPair('n', null));
+      for (final text in ['hello', 'a@b.at', 'long text', 'secret', '42']) {
+        expect(find.text(text), findsNothing, reason: '$text emptied on screen');
+      }
+      expect(find.text('2027'), findsOneWidget, reason: 'the typed year stays');
+    });
+
+    testWidgets('a number being typed stays while its value does not change', (tester) async {
+      await pumpForm(tester, [element('n', 'inputNumber'), element('s', 'inputString')],
+          initialValues: {'n': 4}, onValuesChanged: track);
+      final number = find.byType(TextFormField).first;
+      await tester.enterText(number, '4.');
+      await tester.pumpAndSettle();
+      expect(find.text('4.'), findsOneWidget);
+      await tester.enterText(number, '-');
+      await tester.pumpAndSettle();
+      expect(find.text('-'), findsOneWidget);
+      // another field's change redraws the form: the typing stays
+      await tester.enterText(find.byType(TextFormField).last, 'x');
+      await tester.pumpAndSettle();
+      expect(find.text('-'), findsOneWidget);
+      expect(last, containsPair('n', 4));
+    });
   });
 
   group('mandatory', () {
