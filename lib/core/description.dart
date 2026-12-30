@@ -131,18 +131,33 @@ class PieceLayoutDescription {
   final String kind;
   /// GridLayout only: the number of columns (at least 1).
   final int columns;
+  /// GridLayout only: the columns on a compact container (phase 3-9, P11 A;
+  /// at least 1, 1 by default).
+  final int columnsWhenCompact;
+  /// HBoxLayout only: stays side by side on a compact container (phase 3-9,
+  /// P11 A); else it stacks its children there.
+  final bool keepInOneLine;
 
   /// Creates a layout of [kind].
-  const PieceLayoutDescription(this.kind, {this.columns = 2});
+  const PieceLayoutDescription(this.kind, {this.columns = 2, this.columnsWhenCompact = 1, this.keepInOneLine = false});
 
   /// The layout as JSON.
-  Map<String, Object?> toJson() => {'kind': kind, if (kind == 'GridLayout') 'columns': columns};
+  Map<String, Object?> toJson() => {
+        'kind': kind,
+        if (kind == 'GridLayout') 'columns': columns,
+        if (kind == 'GridLayout' && columnsWhenCompact != 1) 'columnsWhenCompact': columnsWhenCompact,
+        if (keepInOneLine) 'keepInOneLine': true,
+      };
 
   /// Reads a layout; a missing one is [fallback].
   static PieceLayoutDescription fromJson(Object? json, String fallback) {
     if (json is! Map || json['kind'] is! String) return PieceLayoutDescription(fallback);
     final columns = (json['columns'] as num?)?.toInt() ?? 2;
-    return PieceLayoutDescription(json['kind'] as String, columns: columns < 1 ? 1 : columns);
+    final compact = (json['columnsWhenCompact'] as num?)?.toInt() ?? 1;
+    return PieceLayoutDescription(json['kind'] as String,
+        columns: columns < 1 ? 1 : columns,
+        columnsWhenCompact: compact < 1 ? 1 : compact,
+        keepInOneLine: json['keepInOneLine'] == true);
   }
 }
 
@@ -178,6 +193,11 @@ class PieceDescription implements FormNodeDescription {
   final List<String> reloadOnChangeOf;
   /// Whether the piece is a container that holds fields.
   final bool holdsFields;
+  /// A Tab's label (phase 3-9, FD40 A); null: the tab shows its code.
+  final String? label;
+  /// The stretch factor of its layout hints (phase 3-9): its share in an
+  /// HBoxLayout's width and, in a form that fills the window, of the height.
+  final int stretch;
 
   /// Creates a piece description.
   const PieceDescription({
@@ -191,7 +211,12 @@ class PieceDescription implements FormNodeDescription {
     this.children = const [],
     this.reloadOnChangeOf = const [],
     this.holdsFields = false,
+    this.label,
+    this.stretch = 0,
   });
+
+  /// The word on a Tab: its label, else its code.
+  String get tabLabel => label == null || label!.trim().isEmpty ? key : label!;
 
   /// The input fields and tables in this piece, at any depth, in tree order.
   List<ElementDescription> get elements => [
@@ -211,6 +236,8 @@ class PieceDescription implements FormNodeDescription {
         if (children.isNotEmpty) 'children': [for (final c in children) c.toJson()],
         if (reloadOnChangeOf.isNotEmpty) 'reloadOnChangeOf': reloadOnChangeOf,
         if (holdsFields) 'holdsFields': true,
+        if (label != null) 'label': label,
+        if (stretch != 0) 'stretch': stretch,
       };
 
   /// Reads a piece description.
@@ -228,6 +255,8 @@ class PieceDescription implements FormNodeDescription {
         ],
         reloadOnChangeOf: [...?(json['reloadOnChangeOf'] as List?)?.cast<String>()],
         holdsFields: json['holdsFields'] as bool? ?? false,
+        label: json['label'] as String?,
+        stretch: (json['stretch'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -321,6 +350,11 @@ class ElementDescription implements FormNodeDescription {
   /// A table's stored footer slot (phase 3-8): drawn under its rows.
   final PieceDescription? tableFooter;
 
+  /// The stretch factor of its layout hints (phase 3-9, renderables.md RN4):
+  /// its share of the width in a Box with an HBoxLayout and, for a table in a
+  /// form that fills the window, of the free height; 0: none (an equal share).
+  final int stretch;
+
   /// The table's stored slots that the evaluation fills (title, empty, footer).
   List<PieceDescription> get tableSlots =>
       [if (tableTitle != null) tableTitle!, if (tableEmpty != null) tableEmpty!, if (tableFooter != null) tableFooter!];
@@ -362,6 +396,7 @@ class ElementDescription implements FormNodeDescription {
     this.tableTitle,
     this.tableEmpty,
     this.tableFooter,
+    this.stretch = 0,
   }) : widget = widget ?? type.name;
 
   /// The attribute path the element reads and writes: its data binding,
@@ -499,6 +534,7 @@ class ElementDescription implements FormNodeDescription {
         if (tableTitle != null) 'tableTitle': tableTitle!.toJson(),
         if (tableEmpty != null) 'tableEmpty': tableEmpty!.toJson(),
         if (tableFooter != null) 'tableFooter': tableFooter!.toJson(),
+        if (stretch != 0) 'stretch': stretch,
       };
 
   /// Reads a v1 description. Throws a [FormatException] on another
@@ -552,6 +588,7 @@ class ElementDescription implements FormNodeDescription {
       tableTitle: piece(json['tableTitle']),
       tableEmpty: piece(json['tableEmpty']),
       tableFooter: piece(json['tableFooter']),
+      stretch: (json['stretch'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -653,15 +690,31 @@ class FormDescription {
   /// in its description has the one Save, as before.
   final List<ActionDescription> actions;
 
+  /// The height setting (phase 3-9, renderables.md RN4, P12 A): [scroll]
+  /// (the default, as before) or [fillWindow] (the form takes the window's
+  /// height and the editor area's width; its tables share the free height).
+  final String height;
+
+  /// The default height setting: the form is as high as its content.
+  static const String scroll = 'scroll';
+
+  /// The height setting "fill window".
+  static const String fillWindow = 'fillWindow';
+
+  /// Whether the form fills the window (phase 3-9).
+  bool get fillsWindow => height == fillWindow;
+
   /// Creates a form description with the given [code] and [elements] (the
   /// v1 shape): one content slot whose FormLayout stacks the elements, and
   /// the framework's Save.
   FormDescription(this.code, {this.entityValue, required List<ElementDescription> elements})
       : content = FormContentDescription(code: code == null ? null : '${code}_content', children: elements),
-        actions = [ActionDescription.frameworkSave(code)];
+        actions = [ActionDescription.frameworkSave(code)],
+        height = scroll;
 
   /// Creates a form description from its tree; [actions] null: the framework's Save.
-  FormDescription.tree(this.code, {this.entityValue, required this.content, List<ActionDescription>? actions})
+  FormDescription.tree(this.code,
+      {this.entityValue, required this.content, List<ActionDescription>? actions, this.height = scroll})
       : actions = actions ?? [ActionDescription.frameworkSave(code)];
 
   /// The descriptions of the form's input fields and tables, in tree order
@@ -692,6 +745,7 @@ class FormDescription {
         'entityValue': entityValue,
         'content': content.toJson(),
         'actions': [for (final a in actions) a.toJson()],
+        if (height != scroll) 'height': height,
       };
 
   /// Reads a form description: v2 (the tree) or v1 (a flat element list,
@@ -723,6 +777,7 @@ class FormDescription {
       actions: actions is List
           ? [for (final a in actions) ActionDescription.fromJson((a as Map).cast<String, Object?>())]
           : null,
+      height: json['height'] as String? ?? scroll,
     );
   }
 }

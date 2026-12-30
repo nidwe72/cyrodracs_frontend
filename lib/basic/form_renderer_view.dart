@@ -16,8 +16,9 @@ import '../core/form_data_source.dart';
 import '../core/list_model.dart';
 import '../core/reactions.dart';
 import '../core/record_model.dart';
-import '../core/rendered.dart' show RenderContext;
+import '../core/rendered.dart' show RenderContext, kCompactWidth;
 import 'entity_form_data_source.dart';
+import 'fill_column.dart';
 import '../models/data_form_element.dart';
 import '../models/editor_stack.dart';
 import '../models/form_values.dart';
@@ -556,6 +557,8 @@ class _FormRendererViewState extends State<FormRendererView> {
     setState(() {
       _typing.clear();
       _controller.showMessages();
+      // a tab that holds an error opens (phase 3-9, P134 A)
+      if (!valid) _openErrorTabs();
     });
     if (!valid) return;
     _formKey.currentState!.save();
@@ -578,6 +581,7 @@ class _FormRendererViewState extends State<FormRendererView> {
           // the button, so a blocked Save always says why (VE2.3).
           final shownKeys = {for (final e in widget.form.elements) if (_isElementVisible(e)) e.key};
           final elsewhere = messages.entries.where((m) => !shownKeys.contains(m.key)).toList();
+          _openErrorTabs();
           setState(() => _submitResult = elsewhere.isEmpty
               ? null
               : 'Not saved:\n${elsewhere.map((m) => "${m.key}: ${m.value}").join('\n')}');
@@ -833,13 +837,14 @@ class _FormRendererViewState extends State<FormRendererView> {
     final filled = _elementState(p.key)?.filled;
     final drawn = filled == null
         ? const SizedBox.shrink()
-        : RenderedView.fromJson(filled, context: RenderContext.page);
+        : RenderedView.fromJson(filled, context: RenderContext.page, adaptive: true);
     return Builder(builder: (context) => labelledDisplay(context, p.hintLabel, drawn));
   }
 
   /// A container that holds fields: a Group's frame (its title filled by
   /// the evaluation) or a Box, the nodes in its layout.
-  Widget _buildContainer(PieceDescription p) {
+  Widget _buildContainer(PieceDescription p, {bool fill = false}) {
+    if (p.kind == 'Tabs') return _buildTabs(p, fill: fill);
     final content = _layoutNodes(p);
     if (p.kind != 'Group') return content;
     final title = _elementState(p.key)?.filled;
@@ -853,27 +858,272 @@ class _FormRendererViewState extends State<FormRendererView> {
   }
 
   /// The nodes of container [p] in its layout: a VBox or FormLayout stacks
-  /// them (the form's rows), an HBox puts them side by side in equal
-  /// parts, a GridLayout in rows of its columns.
+  /// them (the form's rows), an HBox puts them side by side, each taking a
+  /// share of the width by its stretch hint (an equal share without one), a
+  /// GridLayout in rows of its columns. The width class comes from the
+  /// container's own width (phase 3-9, renderables.md RN4, P11 A, P22 A):
+  /// below [kCompactWidth] an HBox stacks its nodes unless it keeps them in
+  /// one line, and a GridLayout uses its columns when compact.
   Widget _layoutNodes(PieceDescription p) {
     final layout = p.layout;
-    if (layout.kind == 'HBoxLayout' || layout.kind == 'GridLayout') {
-      final per = layout.kind == 'HBoxLayout' ? p.children.length : layout.columns;
-      final cells = [
-        for (final n in p.children)
-          KeyedSubtree(key: ValueKey('cell.${n.key}'),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes([n]))),
-      ];
+    if (layout.kind != 'HBoxLayout' && layout.kind != 'GridLayout') {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes(p.children));
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.hasBoundedWidth && constraints.maxWidth < kCompactWidth;
+      final hbox = layout.kind == 'HBoxLayout';
+      if (compact && hbox && !layout.keepInOneLine) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes(p.children));
+      }
+      final per = hbox ? p.children.length : (compact ? layout.columnsWhenCompact : layout.columns);
+      final step = per < 1 ? 1 : per;
       final rows = <Widget>[];
-      for (var i = 0; i < cells.length; i += per < 1 ? 1 : per) {
-        final row = cells.sublist(i, (i + per).clamp(0, cells.length));
+      for (var i = 0; i < p.children.length; i += step) {
+        final row = p.children.sublist(i, (i + step).clamp(0, p.children.length));
         rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (var j = 0; j < per; j++) Expanded(child: j < row.length ? row[j] : const SizedBox.shrink()),
+          for (var j = 0; j < step; j++)
+            if (j < row.length)
+              Expanded(
+                  flex: hbox ? _stretchOf(row[j]) : 1,
+                  child: Padding(
+                      // a gap between the cells of a row
+                      padding: EdgeInsets.only(left: j == 0 ? 0 : 16),
+                      child: KeyedSubtree(
+                          key: ValueKey('cell.${row[j].key}'),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes([row[j]])))))
+            else
+              const Expanded(child: SizedBox.shrink()),
         ]));
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+    });
+  }
+
+  /// The stretch hint of node [n] as a flex factor: an equal share (1) without one.
+  static int _stretchOf(FormNodeDescription n) {
+    final s = n is ElementDescription ? n.stretch : (n is PieceDescription ? n.stretch : 0);
+    return s > 0 ? s : 1;
+  }
+
+  // ── Tabs (phase 3-9, renderables.md RN2.8, RN15.16 "3-9 built"; P17 A,
+  // P134 A) ─────────────────────────────────────────────────────────────
+
+  /// The open tab of each Tabs by its key; a Tabs without an entry (or whose
+  /// entry is no longer drawn) opens its first visible tab. Not remembered
+  /// beyond this view (P134 A).
+  final Map<String, String> _openTabs = {};
+
+  /// Is Tab [tab] drawn? Its own rule and those of its containers let it
+  /// show and at least one piece inside is shown (a Tab whose pieces are all
+  /// hidden is not drawn, P134 A); in the Preview that shows hidden pieces
+  /// every tab is drawn.
+  bool _isTabShown(PieceDescription tab) {
+    if (widget.preview && !widget.previewAsUser) return true;
+    if (!_isKeyVisible(tab.key)) return false;
+    bool shown(FormNodeDescription n) {
+      if (n is ElementDescription) return _isElementVisible(n);
+      if (n is ActionDescription) return true;
+      if (n is PieceDescription) {
+        if (!_isKeyVisible(n.key)) return false;
+        if (n.kind == 'Tabs') return n.children.whereType<PieceDescription>().any(_isTabShown);
+        return true;
+      }
+      return false;
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes(p.children));
+
+    return tab.children.any(shown);
+  }
+
+  /// Does Tab [tab] hold a field with a message (its own check, the
+  /// mandatory check of Save, a rule's message)?
+  bool _tabHasError(PieceDescription tab) => tab.elements.any((e) =>
+      (_elementFields[e.key]?.currentState?.hasError ?? false) || _controller.shownMessage(e.key) != null);
+
+  /// The tabs of Tabs [tabs] that are drawn, in order.
+  List<PieceDescription> _shownTabs(PieceDescription tabs) =>
+      [for (final t in tabs.children) if (t is PieceDescription && t.kind == 'Tab' && _isTabShown(t)) t];
+
+  /// The open tab of [tabs] among the [shown] ones (the first when none is chosen).
+  String? _openTab(PieceDescription tabs, List<PieceDescription> shown) {
+    final chosen = _openTabs[tabs.key];
+    if (chosen != null && shown.any((t) => t.key == chosen)) return chosen;
+    return shown.isEmpty ? null : shown.first.key;
+  }
+
+  /// After a blocked Save (P134 A): every Tabs opens its first drawn tab that
+  /// holds an error, so the message is in view.
+  void _openErrorTabs() {
+    for (final tabs in _pieces(widget.form.content.nodes).where((p) => p.kind == 'Tabs')) {
+      for (final t in _shownTabs(tabs)) {
+        if (_tabHasError(t)) {
+          _openTabs[tabs.key] = t.key;
+          break;
+        }
+      }
+    }
+  }
+
+  /// A Tabs piece: its tab row (a dropdown on a compact container, P11 A)
+  /// and the page of the open tab. Every drawn tab's page is built (the
+  /// others offstage), so its fields keep their values and are checked and
+  /// saved. [fill]: the form fills the window, the open page shares the
+  /// height it is given (its tables by their stretch hints).
+  Widget _buildTabs(PieceDescription tabs, {required bool fill}) {
+    final code = widget.form.code;
+    final shown = _shownTabs(tabs);
+    final open = _openTab(tabs, shown);
+    void choose(String key) => setState(() => _openTabs[tabs.key] = key);
+    Widget mark(PieceDescription t) => _tabHasError(t)
+        ? Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: testId('form.$code.tab.${t.key}.error',
+                Icon(Icons.circle, size: 8, color: Theme.of(context).colorScheme.error, semanticLabel: 'has an error')))
+        : const SizedBox.shrink();
+    final bar = LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.hasBoundedWidth && constraints.maxWidth < kCompactWidth;
+      if (compact) {
+        return testId('form.$code.tabs.${tabs.key}', DropdownButton<String>(
+          value: open,
+          isExpanded: true,
+          onChanged: widget.preview ? null : (k) => k == null ? null : choose(k),
+          items: [
+            for (final t in shown)
+              DropdownMenuItem(
+                value: t.key,
+                child: testId('form.$code.tab.${t.key}', Row(children: [Flexible(child: Text(t.tabLabel)), mark(t)])),
+              ),
+          ],
+        ));
+      }
+      final colors = Theme.of(context).colorScheme;
+      return testId('form.$code.tabs.${tabs.key}', Container(
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.outlineVariant))),
+        child: Wrap(children: [
+          for (final t in shown)
+            testId('form.$code.tab.${t.key}', InkWell(
+              onTap: widget.preview && widget.previewAsUser ? null : () => choose(t.key),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                    border: Border(
+                        bottom: BorderSide(color: t.key == open ? colors.primary : Colors.transparent, width: 2))),
+                child: Semantics(
+                  selected: t.key == open,
+                  button: true,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(t.tabLabel,
+                        style: TextStyle(
+                            color: t.key == open ? colors.primary : null,
+                            fontWeight: t.key == open ? FontWeight.w600 : FontWeight.normal)),
+                    mark(t),
+                  ]),
+                ),
+              ),
+            ), keyed: true),
+        ]),
+      ));
+    });
+    Widget page(PieceDescription t) {
+      final nodes = fill ? _buildFillNodes(t.children) : _buildNodes(t.children);
+      return testId('form.$code.tab.${t.key}.content', fill
+          ? FillColumn(children: nodes)
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: nodes));
+    }
+
+    final pages = [
+      for (final t in shown)
+        KeyedSubtree(
+            key: ValueKey('tab.${t.key}'),
+            child: Offstage(offstage: t.key != open, child: TickerMode(enabled: t.key == open, child: page(t)))),
+    ];
+    if (fill) {
+      return FillColumn(children: [
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: bar),
+        for (final (i, t) in shown.indexed) FillSlot(flex: t.key == open ? 1 : 0, tight: false, child: pages[i]),
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.only(bottom: 12), child: bar),
+      ...pages,
+    ]);
+  }
+
+  // ── Fill window (phase 3-9, renderables.md RN4, P12 A, P134 A) ─────────
+
+  /// The least height of a table that shares the window's height: its
+  /// header and about three rows. Below the tables' least heights the form
+  /// scrolls as one page.
+  static const double fillTableMinHeight = 240;
+
+  /// The widest a row of input fields gets in a form that fills the window
+  /// (as the whole form in scroll mode).
+  static const double fieldRowMaxWidth = 960;
+
+  /// The tables that share the window's height: those standing directly in
+  /// the content slot or in a tab's content of a Tabs there (a table inside a
+  /// Group or Box keeps its own height).
+  late final Set<String> _fillTables = () {
+    if (!widget.form.fillsWindow) return const <String>{};
+    final out = <String>{};
+    void level(List<FormNodeDescription> nodes) {
+      for (final n in nodes) {
+        if (n is ElementDescription && n.type == DataFormElementType.grid) out.add(n.key);
+        if (n is PieceDescription && n.kind == 'Tabs') {
+          for (final t in n.children) {
+            if (t is PieceDescription) level(t.children);
+          }
+        }
+      }
+    }
+
+    level(widget.form.content.nodes);
+    return out;
+  }();
+
+  /// The nodes of a level that shares the height (the content slot, an open
+  /// tab's page): a shown table and a Tabs take a share by their stretch
+  /// hint (1 : 1 without hints), every other row its own height, a row of
+  /// input fields or pieces at most [fieldRowMaxWidth] wide.
+  List<Widget> _buildFillNodes(List<FormNodeDescription> nodes) {
+    final out = <Widget>[];
+    var run = <FormNodeDescription>[];
+    void flush() {
+      if (run.isEmpty) return;
+      for (final w in _buildNodes(run)) {
+        out.add(Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: fieldRowMaxWidth), child: w)));
+      }
+      run = [];
+    }
+
+    for (final n in nodes) {
+      if (n is ElementDescription && _fillTables.contains(n.key)) {
+        flush();
+        if (!_isShown(n)) continue;
+        out.add(FillSlot(
+          key: ValueKey('fill.${n.key}'),
+          flex: _stretchOf(n),
+          minHeight: fillTableMinHeight,
+          child: LayoutBuilder(
+              builder: (context, constraints) => _FillHeight(
+                  height: constraints.maxHeight,
+                  child: testId('field.${widget.form.code}.${n.key}', _buildField(n)))),
+        ));
+      } else if (n is PieceDescription && n.kind == 'Tabs') {
+        flush();
+        if (!_isPieceShown(n)) continue;
+        out.add(FillSlot(
+            key: ValueKey('fill.${n.key}'),
+            flex: _stretchOf(n),
+            tight: false,
+            child: testId('field.${widget.form.code}.${n.key}', _buildContainer(n, fill: true))));
+      } else {
+        run.add(n);
+      }
+    }
+    flush();
+    return out;
   }
 
   /// Rows as configured (breakBefore), without the hidden elements. Rows
@@ -1229,6 +1479,9 @@ class _FormRendererViewState extends State<FormRendererView> {
         // The form grid on list models (widgetLibrary.md WG4.1): stored
         // rows through the data source, pending rows from the controller.
         DataFormElementType.grid => FormGrid(
+            // its share of the window's height in a form that fills it (phase
+            // 3-9): the field's height without its message place
+            height: _FillHeight.of(context) == null ? null : (_FillHeight.of(context)! - 24).clamp(0, double.infinity),
             label: e.label,
             title: _tableSlot(e.tableTitle),
             empty: _tableSlot(e.tableEmpty),
@@ -1482,15 +1735,55 @@ class _FormRendererViewState extends State<FormRendererView> {
     );
   }
 
+  /// Whether this view fills the window (phase 3-9): the form's height
+  /// setting, on a page (the configuration panel and the Preview scroll).
+  bool get _fills => widget.form.fillsWindow && widget.layout == FormLayout.page && !widget.preview;
+
   Widget _buildScrollView() {
     final panel = widget.layout == FormLayout.panel;
-    final form = testId('form.${widget.form.code}', CoreNodeScope(node: _controller, child: _NoAnnounce(child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (widget.header != null) widget.header!,
-                ..._buildContent(widget.form.content),
+    if (_fills) {
+      // fill window (renderables.md RN4, P12 A, P134 A): the form takes the
+      // window's height (less the padding) and the editor area's width; its
+      // tables and tabs share the free height; when they need more the page
+      // scrolls as one (never twice)
+      return LayoutBuilder(builder: (context, constraints) {
+        if (!constraints.hasBoundedHeight) {
+          return SingleChildScrollView(padding: const EdgeInsets.all(24), child: _formWidget(fill: false, panel: false));
+        }
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: (constraints.maxHeight - 48).clamp(0, double.infinity)),
+            child: _formWidget(fill: true, panel: false),
+          ),
+        );
+      });
+    }
+    final form = _formWidget(fill: false, panel: panel);
+    if (panel) {
+      return SingleChildScrollView(padding: const EdgeInsets.all(16), child: form);
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: form,
+        ),
+      ),
+    );
+  }
+
+  /// The form itself: header, content, buttons and result; [fill]: laid out
+  /// by a [FillColumn] (the content's tables and tabs share the height, the
+  /// buttons stay at the bottom).
+  Widget _formWidget({required bool fill, required bool panel}) {
+    final content = fill ? _buildFillNodes(widget.form.content.nodes) : _buildContent(widget.form.content);
+    final children = <Widget>[
+      if (widget.header != null) widget.header!,
+      ...content,
+      // without a sharing node the free height goes before the buttons
+      if (fill && !content.any((w) => w is FillSlot)) const FillSlot(flex: 1, child: SizedBox.shrink()),
                 if (widget.preview) ...[
                   // the Preview has no Save (DS3.5)
                 ] else if (panel) ...[
@@ -1522,21 +1815,13 @@ class _FormRendererViewState extends State<FormRendererView> {
                     style: const TextStyle(fontFamily: 'monospace'),
                   ))),
                 ],
-              ],
-            ),
+    ];
+    return testId('form.${widget.form.code}', CoreNodeScope(node: _controller, child: _NoAnnounce(child: Form(
+            key: _formKey,
+            child: fill
+                ? FillColumn(children: children)
+                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
           ))));
-    if (panel) {
-      return SingleChildScrollView(padding: const EdgeInsets.all(16), child: form);
-    }
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: form,
-        ),
-      ),
-    );
   }
 }
 
@@ -1737,4 +2022,20 @@ class _EntitySelectFieldState extends State<_EntitySelectField> {
       onSaved: (_) => widget.onSaved(_selectedId),
     );
   }
+}
+
+/// The height a table in a form that fills the window gets (phase 3-9): set
+/// around the table's field by the level that shares the height.
+class _FillHeight extends InheritedWidget {
+  const _FillHeight({required this.height, required super.child});
+
+  final double height;
+
+  static double? of(BuildContext context) {
+    final h = context.dependOnInheritedWidgetOfExactType<_FillHeight>()?.height;
+    return h == null || !h.isFinite ? null : h;
+  }
+
+  @override
+  bool updateShouldNotify(_FillHeight old) => old.height != height;
 }

@@ -347,6 +347,14 @@ final class RendererSummary {
   final bool hasTree;
 }
 
+/// The width below which a container is compact (renderables.md RN4, parley
+/// P11 A, P22 A; phase 3-9; Material 3's compact class): measured on the
+/// nearest container, not the window. Compact: an HBoxLayout stacks its
+/// children (unless it keeps them in one line), a GridLayout uses its columns
+/// when compact, a FormLayout puts its labels above the values, Tabs become
+/// a dropdown. Medium (600 to 839 px) is drawn as expanded.
+const double kCompactWidth = 600;
+
 /// The height of one line of an Each shown as a table (phase 3-8,
 /// renderables.md RN2.8, parley P41 A): its header, every row and the more words. A list
 /// row that holds such a table grows to its lines ([nestedTableLines]).

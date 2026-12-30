@@ -145,6 +145,12 @@ List<(String, List<String>)> insertKinds(ConfigKinds kinds, String parentKind, {
     if (fields.isNotEmpty) out.add(('Form fields', fields));
     final buttons = [for (final k in formButtonKinds) if (allowed.contains(k)) k];
     if (buttons.isNotEmpty) out.add(('Buttons', buttons));
+    // a Tabs holds only Tabs, a Tab stands only in a Tabs (phase 3-9; the server refuses it elsewhere)
+    final tabs = [
+      for (final k in formTabKinds)
+        if (allowed.contains(k) && (k == 'Tab') == (parentKind == 'Tabs')) k,
+    ];
+    if (tabs.isNotEmpty) out.add(('Tabs', tabs));
     final rest = [for (final k in allowed) if (!formOnlyKinds.contains(k)) k];
     if (rest.isNotEmpty) out.add((formPiecesGroup, rest));
   } else {

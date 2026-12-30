@@ -248,6 +248,8 @@ void main() {
     final read = FormDescription.fromJson(v1);
     expect(read.content.layout.kind, FormLayoutDescription.formLayout);
     expect(read.content.code, 'contactForm_content');
-    expect(read.toJson(), d.toJson());
+    // v1 has the fields only (contactForm's tabs and its height are v2, phase 3-9)
+    expect([for (final e in read.elements) e.toJson()], [for (final e in d.elements) e.toJson()]);
+    expect(read.content.hasPieces, isFalse);
   });
 }

@@ -94,6 +94,11 @@ class FormGrid extends StatefulWidget {
   /// (phase 3-8: false when only a stored row Action deletes).
   final bool deleteIcon;
 
+  /// A fixed height for the whole table (phase 3-9, renderables.md RN4: its
+  /// share in a form that fills the window): the rows scroll inside; null:
+  /// as high as its rows (as before).
+  final double? height;
+
   const FormGrid({
     super.key,
     required this.label,
@@ -116,6 +121,7 @@ class FormGrid extends StatefulWidget {
     this.empty,
     this.footer,
     this.deleteIcon = true,
+    this.height,
   });
 
   @override
@@ -1137,6 +1143,7 @@ class _FormGridState extends State<FormGrid> {
 
     return SizedBox(
       width: double.infinity,
+      height: widget.height,
       // GRIDs use the same border colour as the form inputs around them
       // for visual consistency inside a DataForm editor.
       child: Card(
@@ -1234,8 +1241,8 @@ class _FormGridState extends State<FormGrid> {
             // bounded parent. Height tracks the actual rendered row
             // count (gridElement.md G1.6.8); rowCount==0 reserves one
             // row for the empty/first-load state.
-            SizedBox(
-              height: computeGridBodyHeight(
+            _bodyHost(SizedBox(
+              height: widget.height != null ? null : computeGridBodyHeight(
                 rowCount: _effectiveRows().length,
                 rowHeights: _effectiveRows().map((r) => r.height),
                 headerHeight: _anyColumnFilterable
@@ -1282,7 +1289,7 @@ class _FormGridState extends State<FormGrid> {
                               ),
                       ),
               )),
-            ),
+            )),
           if (widget.footer != null) ...[
             Container(height: 1, color: separatorColor),
             Padding(
@@ -1295,6 +1302,10 @@ class _FormGridState extends State<FormGrid> {
       ),
     );
   }
+
+  /// The grid's host: with a fixed [FormGrid.height] it takes the room left
+  /// by the header and the footer (phase 3-9).
+  Widget _bodyHost(Widget body) => widget.height == null ? body : Expanded(child: body);
 
   /// Row-count badge per gridElement.md G1.6.9.
   /// `N = visibleCommitted + visiblePending`,

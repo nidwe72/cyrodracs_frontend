@@ -343,16 +343,30 @@ class AppConfigNode {
   // ---------------------------------------------------------------------------
 
   /// The Inputs (kind `DataFormElement`) and Tables (kind `Table`) of a
-  /// form's tree JSON (`dataForms.tree`), in tree order: the pieces of its
-  /// content slot. Other pieces (not drawn in forms yet) are left out.
+  /// form's tree JSON (`dataForms.tree`), in tree order, at any depth: in its
+  /// content slot and in the containers there that hold fields (since phase
+  /// 3-9: Groups, Boxes, Tabs and their Tabs). Other pieces are left out.
   static List<Map<String, dynamic>> formFields(Object? tree) {
     if (tree is! Map) return const [];
     final content = tree['content'];
     if (content is! Map) return const [];
-    return [
-      for (final c in (content['children'] as List?) ?? const [])
-        if (c is Map && (c['kind'] == 'DataFormElement' || c['kind'] == 'Table')) c.cast<String, dynamic>(),
-    ];
+    // at any depth, in tree order: through the containers that hold fields
+    // (a Group's and, since phase 3-9, a Tab's content; a Box's and a Tabs' children)
+    final out = <Map<String, dynamic>>[];
+    void walk(Object? children) {
+      for (final c in (children as List?) ?? const []) {
+        if (c is! Map) continue;
+        if (c['kind'] == 'DataFormElement' || c['kind'] == 'Table') {
+          out.add(c.cast<String, dynamic>());
+        } else if (c['holdsFields'] == true) {
+          final slot = c['content'];
+          walk(slot is Map ? slot['children'] : c['children']);
+        }
+      }
+    }
+
+    walk(content['children']);
+    return out;
   }
 
   /// The node of one Input or Table of a form tree (see [formFields]).

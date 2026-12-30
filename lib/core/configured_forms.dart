@@ -18,7 +18,11 @@
 // form's actions come from the tree's actions slot (the server fills it from
 // the flags Save and Delete; a tree without one keeps the one Save). Since 0.9.0 (phase RFLAT)
 // the tree is the only shape: the server's flat list `dataForms.elements`
-// is gone, and a form without a tree has no fields here.
+// is gone, and a form without a tree has no fields here. Since phase 3-9
+// (renderables.md RN15.16 "3-9 built") a Tabs is read with its Tabs (each
+// with its label and content slot, FormLayout by default), the form's
+// height (scroll or fill the window) from the tree's `height`, and the
+// stretch hint of an Input, Table or container from its `hints`.
 //
 // The mapping is the one the app view used before (WB4b1): the key is the
 // element's code, the label an Input's label (formDesigner.md DS4.5, FD31 B;
@@ -93,6 +97,7 @@ class ConfiguredForms {
                 if (a is Map && a['kind'] == _actionKind) _action(a.cast<String, dynamic>(), framework: true),
             ]
           : null,
+      height: tree['height'] as String? ?? FormDescription.scroll,
     );
   }
 
@@ -165,7 +170,10 @@ class ConfiguredForms {
     final hints = n['hints'];
     final label = hints is Map ? hints['label'] as String? : null;
     final groupContent = n['content'];
-    final slot = kind == 'Group' && groupContent is Map ? groupContent.cast<String, dynamic>() : n;
+    // a Group's and (phase 3-9) a Tab's nodes stand in their content slot;
+    // a Tabs' Tabs stand in its own children
+    final slot = (kind == 'Group' || kind == 'Tab') && groupContent is Map ? groupContent.cast<String, dynamic>() : n;
+    final stretch = hints is Map ? (hints['stretch'] as num?)?.toInt() ?? 0 : 0;
     return PieceDescription(
       kind: kind,
       key: n['code'] as String,
@@ -173,10 +181,13 @@ class ConfiguredForms {
       frame: kind == 'Group' ? n['frame'] as String? ?? 'card' : null,
       tone: n['tone'] as String?,
       collapsible: n['collapsible'] as String? ?? 'no',
-      layout: PieceLayoutDescription.fromJson(slot['layout'], kind == 'Box' ? 'HBoxLayout' : 'VBoxLayout'),
+      layout: PieceLayoutDescription.fromJson(
+          slot['layout'], kind == 'Box' ? 'HBoxLayout' : (kind == 'Tab' ? 'FormLayout' : 'VBoxLayout')),
       children: holds ? _nodes(forms, slot['children']) : const [],
       reloadOnChangeOf: {...strings(n['reloadOnChangeOf']), ...strings(n['autoReloadOnChangeOf'])}.toList(),
       holdsFields: holds,
+      label: kind == 'Tab' ? n['label'] as String? : null,
+      stretch: stretch,
     );
   }
 
@@ -190,6 +201,7 @@ class ConfiguredForms {
     final rule = n['editabilityRule'];
     final dataFormRef = n['dataFormRef'] as String?;
     final label = table ? null : n['label'] as String?;
+    final hints = n['hints'];
     return ElementDescription(
       key: code,
       label: label == null || label.trim().isEmpty ? code : label,
@@ -225,6 +237,7 @@ class ConfiguredForms {
       tableTitle: table ? _slotPiece(n['title']) : null,
       tableEmpty: table ? _slotPiece(n['empty']) : null,
       tableFooter: table ? _slotPiece(n['footer']) : null,
+      stretch: hints is Map ? (hints['stretch'] as num?)?.toInt() ?? 0 : 0,
       rowFormLabel: dataFormRef == null
           ? null
           : (forms.children.where((f) => f.label == dataFormRef).map((f) => f.formLabel).firstOrNull ?? dataFormRef),

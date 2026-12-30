@@ -59,11 +59,21 @@ import 'rendered_text.dart';
 /// the tree editor's preview too.
 class RenderedView extends StatelessWidget {
   /// Draws [value] in [context].
-  const RenderedView(this.value, {super.key, this.context = RenderContext.cell, this.highlight});
+  const RenderedView(this.value, {super.key, this.context = RenderContext.cell, this.highlight, this.adaptive = false});
 
   /// Draws the transport [json] (read by [RenderedValue.fromJson]) in [context].
-  RenderedView.fromJson(Object? json, {Key? key, RenderContext context = RenderContext.cell, String? highlight})
-      : this(RenderedValue.fromJson(json), key: key, context: context, highlight: highlight);
+  RenderedView.fromJson(Object? json,
+      {Key? key, RenderContext context = RenderContext.cell, String? highlight, bool adaptive = false})
+      : this(RenderedValue.fromJson(json), key: key, context: context, highlight: highlight, adaptive: adaptive);
+
+  /// Whether the drawing follows the width class of its container (phase
+  /// 3-9, renderables.md RN4, P11 A, P22 A; context page only): below
+  /// [kCompactWidth] an HBoxLayout stacks unless it keeps its children in one
+  /// line, a GridLayout uses its columns when compact, a FormLayout puts its
+  /// labels above the values. On in forms (their display pieces); the other
+  /// places (the playground, cards, the editor's preview) keep their look
+  /// until they are switched on.
+  final bool adaptive;
 
   /// The rendered value.
   final RenderedValue value;
@@ -83,7 +93,15 @@ class RenderedView extends StatelessWidget {
     if (tree == null || this.context == RenderContext.plain) return RenderedText(value, context: this.context);
     return LayoutBuilder(
       builder: (context, constraints) =>
-          FilledPainter(context, this.context, boundedWidth: constraints.hasBoundedWidth, highlight: highlight)
+          FilledPainter(context, this.context,
+                  boundedWidth: constraints.hasBoundedWidth,
+                  // the width class of the nearest container (renderables.md RN4,
+                  // P11 A, P22 A; phase 3-9): compact below 600 px, never in a cell
+                  compact: adaptive &&
+                      this.context == RenderContext.page &&
+                      constraints.hasBoundedWidth &&
+                      constraints.maxWidth < kCompactWidth,
+                  highlight: highlight)
               .root(tree),
     );
   }
@@ -106,7 +124,15 @@ class RenderedView extends StatelessWidget {
 class FilledPainter {
   /// A painter below [buildContext] for [renderContext]; [boundedWidth]
   /// false (an unbounded row) draws runs without flexing.
-  FilledPainter(this.buildContext, this.renderContext, {this.boundedWidth = true, this.onTone = false, this.highlight});
+  FilledPainter(this.buildContext, this.renderContext,
+      {this.boundedWidth = true, this.onTone = false, this.highlight, this.compact = false});
+
+  /// The container is compact (below [kCompactWidth], context page only;
+  /// phase 3-9, renderables.md RN4, P11 A): an HBoxLayout stacks its
+  /// children unless it keeps them in one line, a GridLayout uses its
+  /// columns when compact (1 by default), a FormLayout puts its labels above
+  /// the values.
+  final bool compact;
 
   /// The piece code to outline ([RenderedView.highlight]); a marked node's
   /// inside is painted without it, so outlines do not nest.
@@ -117,7 +143,8 @@ class FilledPainter {
 
   bool _marked(FilledNode n) => highlight != null && (n.pieces?.contains(highlight) ?? false);
 
-  FilledPainter get _plain => FilledPainter(buildContext, renderContext, boundedWidth: boundedWidth, onTone: onTone);
+  FilledPainter get _plain =>
+      FilledPainter(buildContext, renderContext, boundedWidth: boundedWidth, onTone: onTone, compact: compact);
 
   Widget _outline(Widget child) => Container(
         key: const ValueKey('rendered.highlight'),
@@ -360,9 +387,11 @@ class FilledPainter {
     final layout = node.layout ?? const {'kind': 'HBoxLayout', 'spacing': 'small', 'alignment': 'center'};
     if (layout['kind'] == 'GridLayout') return _grid(node, layout, bounded: bounded);
     if (layout['kind'] == 'FormLayout' && !_cell) return _form(node, layout, bounded: bounded);
-    final vertical = layout['kind'] == 'VBoxLayout' && !_cell;
+    // compact (phase 3-9): an HBoxLayout stacks, unless it keeps its children in one line
+    final stacked = compact && layout['kind'] == 'HBoxLayout' && layout['keepInOneLine'] != true;
+    final vertical = (layout['kind'] == 'VBoxLayout' || stacked) && !_cell;
     final gap = size(layout['spacing'] ?? 'small');
-    final alignment = layout['alignment'] as String? ?? (vertical ? 'start' : 'center');
+    final alignment = stacked ? 'start' : layout['alignment'] as String? ?? (vertical ? 'start' : 'center');
     final Widget body;
     if (vertical) {
       body = _flex(node.children, Axis.vertical, gap, alignment, bounded: false);
@@ -507,6 +536,10 @@ class FilledPainter {
         : List.filled(columns, 1);
     final gap = size(layout['spacing']);
     final cells = [for (final c in node.children) if (c is FilledNode && c.kind == 'cell') c];
+    if (compact && !_cell && bounded) {
+      final narrow = switch (layout['columnsWhenCompact']) { final num n when n >= 1 => n.toInt(), _ => 1 };
+      if (narrow < columns) return _compactGrid(cells, narrow, gap, layout);
+    }
     if (_cell || !bounded) {
       // one line: the cells side by side, at least the small step apart
       return _flex(node.children, Axis.horizontal, gap < colors.spacing.small ? colors.spacing.small : gap, 'center',
@@ -547,6 +580,40 @@ class FilledPainter {
       if (rowWidgets.isNotEmpty) rowWidgets.add(SizedBox(height: gap));
       rowWidgets.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: items));
     }
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: rowWidgets);
+    final margins = size(layout['margins']);
+    return margins == 0 ? body : Padding(padding: EdgeInsets.all(margins), child: body);
+  }
+
+  /// A GridLayout on a compact container (phase 3-9, P11 A): the cells in
+  /// position order, flowing into [columns] equal columns (a span is cut to
+  /// them; a cell that does not fit starts a row).
+  Widget _compactGrid(List<FilledNode> cells, int columns, double gap, Map<String, Object?> layout) {
+    int intOf(Object? v, int fallback) => v is num ? v.toInt() : fallback;
+    final rowWidgets = <Widget>[];
+    var items = <Widget>[];
+    var at = 0;
+    void close() {
+      if (items.isEmpty) return;
+      if (at < columns) items.add(Spacer(flex: columns - at));
+      if (rowWidgets.isNotEmpty) rowWidgets.add(SizedBox(height: gap));
+      rowWidgets.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: items));
+      items = <Widget>[];
+      at = 0;
+    }
+
+    final ordered = [...cells]..sort((a, b) {
+        final r = intOf(a.values['row'], 0).compareTo(intOf(b.values['row'], 0));
+        return r != 0 ? r : intOf(a.values['column'], 0).compareTo(intOf(b.values['column'], 0));
+      });
+    for (final c in ordered) {
+      final span = intOf(c.values['span'], 1).clamp(1, columns);
+      if (at + span > columns) close();
+      if (items.isNotEmpty) items.add(SizedBox(width: gap));
+      items.add(Expanded(flex: span, child: Align(alignment: AlignmentDirectional.topStart, child: _cellContent(c))));
+      at += span;
+    }
+    close();
     final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: rowWidgets);
     final margins = size(layout['margins']);
     return margins == 0 ? body : Padding(padding: EdgeInsets.all(margins), child: body);
@@ -593,6 +660,21 @@ class FilledPainter {
         continue;
       }
       final label = row.stringValue('label');
+      if (compact) {
+        // compact (phase 3-9, duck 13): the label above its value
+        closeTable();
+        final Widget v = row.values['empty'] == true
+            ? Semantics(label: 'empty', excludeSemantics: true, child: Text('–', style: TextStyle(color: colors.quietText)))
+            : container(row, bounded: bounded);
+        parts.add(Padding(
+          padding: EdgeInsets.only(bottom: bottom),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            if (label != null) Text(label, style: TextStyle(color: colors.secondaryText, fontSize: 12)),
+            v,
+          ]),
+        ));
+        continue;
+      }
       final Widget value = row.values['empty'] == true
           ? Semantics(label: 'empty', excludeSemantics: true, child: Text('–', style: TextStyle(color: colors.quietText)))
           : container(row, bounded: bounded);
@@ -719,7 +801,8 @@ class FilledPainter {
     final title = _slot(n, 'AlertTitle');
     final wide = axis == Axis.vertical && bounded;
     // on the tone's fill, roles keep the "on" colour (phase R2B)
-    final inside = FilledPainter(buildContext, renderContext, boundedWidth: boundedWidth, onTone: true, highlight: highlight);
+    final inside = FilledPainter(buildContext, renderContext,
+        boundedWidth: boundedWidth, onTone: true, highlight: highlight, compact: compact);
     final text = DefaultTextStyle.merge(
       style: TextStyle(color: on, fontSize: colors.type.body),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [

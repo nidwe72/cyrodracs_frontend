@@ -23,8 +23,8 @@ import '../support/finders.dart';
 /// first undo of a step on another form opening it, the Preview with its
 /// record picker, and the banner of a form nothing opens.
 void main() {
-  final fixture = (jsonDecode(File('test/fixtures/demo_forms.json').readAsStringSync()) as Map)['appConfig']
-      as Map<String, dynamic>;
+  final fixture = _flatContactForm((jsonDecode(File('test/fixtures/demo_forms.json').readAsStringSync()) as Map)['appConfig']
+      as Map<String, dynamic>);
   final source = jsonEncode(fixture);
   Set<String> refs(String key) => {for (final m in RegExp('"$key": "(\\w+)"').allMatches(source)) m[1]!};
 
@@ -532,4 +532,30 @@ void main() {
     await tapRow(tester, 'dataForms');
     expect(byTestId('editor.mode.designer'), findsNothing);
   });
+}
+
+/// The demo's contactForm with its fields back in the content slot, in tree
+/// order (phase 3-9): since 3-9 they stand in tabs (and in the Boxes name_row
+/// and born_row), which the designer does not draw yet (FD39 B, designer
+/// phase D3); these tests keep checking the canvas on the long form.
+Map<String, dynamic> _flatContactForm(Map<String, dynamic> appConfig) {
+  for (final f in (appConfig['dataForms'] as List).cast<Map<String, dynamic>>()) {
+    if (f['code'] != 'contactForm') continue;
+    final content = (f['tree'] as Map<String, dynamic>)['content'] as Map<String, dynamic>;
+    final flat = <Object?>[];
+    void walk(List<Object?> nodes) {
+      for (final n in nodes.cast<Map<String, dynamic>>()) {
+        if (n['kind'] == 'DataFormElement' || n['kind'] == 'Table') {
+          flat.add(n);
+        } else {
+          final slot = n['content'];
+          walk(((slot is Map ? slot['children'] : n['children']) as List?) ?? const []);
+        }
+      }
+    }
+
+    walk((content['children'] as List).cast<Object?>());
+    content['children'] = flat;
+  }
+  return appConfig;
 }

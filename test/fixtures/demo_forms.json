@@ -2,7 +2,7 @@
  "appConfig": {
   "id": 1,
   "code": "default",
-  "version": "c4cbca89:1",
+  "version": "369cfa11:1",
   "dataForms": [
    {
     "id": 420,
@@ -18,9 +18,11 @@
      "label": "Contact",
      "save": true,
      "delete": false,
+     "height": "fillWindow",
      "ids": {
       "entity": 421,
-      "label": 422
+      "label": 422,
+      "height": 1917
      },
      "content": {
       "kind": "FormContent",
@@ -28,1195 +30,1291 @@
       "code": "contactForm_content",
       "children": [
        {
-        "kind": "DataFormElement",
-        "id": 423,
-        "code": "kind",
-        "editor": "RADIO_GROUP",
-        "binding": "kind",
-        "mandatory": true,
-        "editable": true,
-        "ids": {
-         "editor": 424,
-         "binding": 425,
-         "mandatory": 426,
-         "editable": 427
-        },
-        "options": [
-         "PERSON",
-         "ORGANISATION"
-        ]
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 428,
-        "code": "firstName",
-        "editor": "INPUT_STRING",
-        "binding": "firstName",
-        "mandatory": false,
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 429,
-         "binding": 430,
-         "editable": 431
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 433,
-         "code": "firstName_visibility",
-         "expressionRef": "isPerson",
-         "negate": false,
-         "ids": {
-          "expressionRef": 434
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 435,
-        "code": "lastName",
-        "editor": "INPUT_STRING",
-        "binding": "lastName",
-        "mandatory": true,
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 436,
-         "binding": 437,
-         "mandatory": 438,
-         "editable": 439
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 441,
-         "code": "lastName_visibility",
-         "expressionRef": "isPerson",
-         "negate": false,
-         "ids": {
-          "expressionRef": 442
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 443,
-        "code": "birthDate",
-        "editor": "DATE_PICKER",
-        "binding": "birthDate",
-        "mandatory": false,
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 444,
-         "binding": 445,
-         "editable": 446
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 448,
-         "code": "birthDate_visibility",
-         "expressionRef": "isPerson",
-         "negate": false,
-         "ids": {
-          "expressionRef": 449
-         }
-        },
-        "validityRule": {
-         "kind": "ValidityRule",
-         "id": 450,
-         "code": "birthDate_validity",
-         "expressionRef": "birthDateNotInFuture",
-         "ids": {
-          "expressionRef": 451
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 452,
-        "code": "nationality",
-        "editor": "ENTITY_SELECT",
-        "binding": "nationality",
-        "mandatory": false,
-        "editable": true,
-        "entityProviderRef": "allCountries",
-        "entityRendererRef": "countryCaption",
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 453,
-         "binding": 454,
-         "editable": 457,
-         "entityProviderRef": 455,
-         "entityRendererRef": 456
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 459,
-         "code": "nationality_visibility",
-         "expressionRef": "isPerson",
-         "negate": false,
-         "ids": {
-          "expressionRef": 460
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 461,
-        "code": "organisation",
-        "editor": "INPUT_STRING",
-        "binding": "organisationName",
-        "mandatory": true,
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 462,
-         "binding": 463,
-         "mandatory": 464,
-         "editable": 465
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 467,
-         "code": "organisation_visibility",
-         "expressionRef": "isOrganisation",
-         "negate": false,
-         "ids": {
-          "expressionRef": 468
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 469,
-        "code": "partOf",
-        "editor": "ENTITY_SELECT",
-        "binding": "partOf",
-        "mandatory": false,
-        "editable": true,
-        "entityProviderRef": "organisations",
-        "entityRendererRef": "contactName",
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 470,
-         "binding": 471,
-         "editable": 474,
-         "entityProviderRef": 472,
-         "entityRendererRef": 473
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 476,
-         "code": "partOf_visibility",
-         "expressionRef": "isOrganisation",
-         "negate": false,
-         "ids": {
-          "expressionRef": 477
-         }
-        },
-        "validityRule": {
-         "kind": "ValidityRule",
-         "id": 478,
-         "code": "partOf_validity",
-         "expressionRef": "partOfNoCycle",
-         "ids": {
-          "expressionRef": 479
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 480,
-        "code": "founded",
-        "editor": "YEAR_PICKER",
-        "binding": "foundedYear",
-        "mandatory": false,
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 481,
-         "binding": 482,
-         "editable": 483
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 485,
-         "code": "founded_visibility",
-         "expressionRef": "isOrganisation",
-         "negate": false,
-         "ids": {
-          "expressionRef": 486
-         }
-        },
-        "validityRule": {
-         "kind": "ValidityRule",
-         "id": 487,
-         "code": "founded_validity",
-         "expressionRef": "foundedYearValid",
-         "ids": {
-          "expressionRef": 488
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 489,
-        "code": "closed",
-        "editor": "YEAR_PICKER",
-        "binding": "closedYear",
-        "mandatory": false,
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 490,
-         "binding": 491,
-         "editable": 492
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 494,
-         "code": "closed_visibility",
-         "expressionRef": "isOrganisation",
-         "negate": false,
-         "ids": {
-          "expressionRef": 495
-         }
-        },
-        "validityRule": {
-         "kind": "ValidityRule",
-         "id": 496,
-         "code": "closed_validity",
-         "expressionRef": "closedYearValid",
-         "ids": {
-          "expressionRef": 497
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 498,
-        "code": "website",
-        "editor": "INPUT_STRING",
-        "binding": "website",
-        "mandatory": false,
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "ids": {
-         "editor": 499,
-         "binding": 500,
-         "editable": 501
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 503,
-         "code": "website_visibility",
-         "expressionRef": "isOrganisation",
-         "negate": false,
-         "ids": {
-          "expressionRef": 504
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 505,
-        "code": "email",
-        "editor": "INPUT_EMAIL",
-        "binding": "email",
-        "mandatory": false,
-        "editable": true,
-        "ids": {
-         "editor": 506,
-         "binding": 507,
-         "editable": 508
-        },
-        "validityRule": {
-         "kind": "ValidityRule",
-         "id": 509,
-         "code": "email_validity",
-         "expressionRef": "emailValid",
-         "ids": {
-          "expressionRef": 510
-         }
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 511,
-        "code": "newsletter",
-        "editor": "TOGGLE",
-        "binding": "newsletter",
-        "mandatory": false,
-        "editable": true,
-        "ids": {
-         "editor": 512,
-         "binding": 513,
-         "editable": 514
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 515,
-        "code": "active",
-        "editor": "CHECKBOX",
-        "binding": "active",
-        "mandatory": false,
-        "editable": true,
-        "ids": {
-         "editor": 516,
-         "binding": 517,
-         "editable": 518
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 519,
-        "code": "note",
-        "editor": "TEXTAREA",
-        "binding": "note",
-        "mandatory": false,
-        "editable": true,
-        "ids": {
-         "editor": 520,
-         "binding": 521,
-         "editable": 522
-        }
-       },
-       {
-        "kind": "DataFormElement",
-        "id": 523,
-        "code": "created",
-        "editor": "DATE_TIME_PICKER",
-        "binding": "createdAt",
-        "mandatory": false,
-        "editable": false,
-        "ids": {
-         "editor": 524,
-         "binding": 525,
-         "editable": 526
-        }
-       },
-       {
-        "kind": "Table",
-        "id": 527,
-        "code": "addresses",
-        "entityProviderRef": "allAddresses",
-        "editable": true,
-        "dataFormRef": "addressForm",
-        "allowAdd": true,
-        "allowEdit": true,
-        "allowDelete": true,
-        "parentReference": "contact",
-        "ids": {
-         "entityProviderRef": 529,
-         "editable": 530,
-         "dataFormRef": 532,
-         "parentReference": 531
-        },
-        "tableColumns": [
+        "kind": "Tabs",
+        "id": 1918,
+        "code": "contactForm_tabs",
+        "children": [
          {
-          "kind": "TableColumn",
-          "id": 533,
-          "code": "col_type",
-          "key": "type",
-          "header": "Type",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 534,
-           "header": 535
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 536,
-          "code": "col_street",
-          "key": "street",
-          "header": "Street",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 537,
-           "header": 538
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 539,
-          "code": "col_city",
-          "key": "city",
-          "header": "City",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 540,
-           "header": 541
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 542,
-          "code": "col_country",
-          "key": "country",
-          "header": "Country",
-          "entityRendererRef": "countryCaption",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 543,
-           "header": 544,
-           "entityRendererRef": 545
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 546,
-          "code": "col_fromYear",
-          "key": "fromYear",
-          "header": "From",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 547,
-           "header": 548
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 549,
-          "code": "col_toYear",
-          "key": "toYear",
-          "header": "To",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 550,
-           "header": 551
-          }
-         }
-        ],
-        "actions": {
-         "kind": "TableActions",
-         "code": "addresses_actions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "addresses_add",
-           "type": "ADD",
-           "style": "NORMAL"
-          }
-         ]
-        },
-        "rowActions": {
-         "kind": "TableRowActions",
-         "code": "addresses_rowActions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "addresses_edit",
-           "type": "EDIT",
-           "style": "NORMAL"
+          "kind": "Tab",
+          "id": 1919,
+          "code": "tabDetails",
+          "label": "Details",
+          "content": {
+           "kind": "TabContent",
+           "id": 1921,
+           "code": "tabDetails_content",
+           "children": [
+            {
+             "kind": "DataFormElement",
+             "id": 423,
+             "code": "kind",
+             "editor": "RADIO_GROUP",
+             "binding": "kind",
+             "mandatory": true,
+             "editable": true,
+             "ids": {
+              "editor": 424,
+              "binding": 425,
+              "mandatory": 426,
+              "editable": 427
+             },
+             "options": [
+              "PERSON",
+              "ORGANISATION"
+             ]
+            },
+            {
+             "kind": "Box",
+             "id": 1931,
+             "code": "name_row",
+             "children": [
+              {
+               "kind": "DataFormElement",
+               "id": 428,
+               "code": "firstName",
+               "editor": "INPUT_STRING",
+               "binding": "firstName",
+               "mandatory": false,
+               "editable": true,
+               "reloadOnChangeOf": [
+                "kind"
+               ],
+               "ids": {
+                "editor": 429,
+                "binding": 430,
+                "editable": 431
+               },
+               "visibilityRule": {
+                "kind": "VisibilityRule",
+                "id": 433,
+                "code": "firstName_visibility",
+                "expressionRef": "isPerson",
+                "negate": false,
+                "ids": {
+                 "expressionRef": 434
+                }
+               }
+              },
+              {
+               "kind": "DataFormElement",
+               "id": 435,
+               "code": "lastName",
+               "editor": "INPUT_STRING",
+               "binding": "lastName",
+               "mandatory": true,
+               "editable": true,
+               "reloadOnChangeOf": [
+                "kind"
+               ],
+               "ids": {
+                "editor": 436,
+                "binding": 437,
+                "mandatory": 438,
+                "editable": 439
+               },
+               "visibilityRule": {
+                "kind": "VisibilityRule",
+                "id": 441,
+                "code": "lastName_visibility",
+                "expressionRef": "isPerson",
+                "negate": false,
+                "ids": {
+                 "expressionRef": 442
+                }
+               }
+              }
+             ],
+             "holdsFields": true
+            },
+            {
+             "kind": "Box",
+             "id": 1932,
+             "code": "born_row",
+             "children": [
+              {
+               "kind": "DataFormElement",
+               "id": 443,
+               "code": "birthDate",
+               "editor": "DATE_PICKER",
+               "binding": "birthDate",
+               "mandatory": false,
+               "editable": true,
+               "reloadOnChangeOf": [
+                "kind"
+               ],
+               "ids": {
+                "editor": 444,
+                "binding": 445,
+                "editable": 446
+               },
+               "visibilityRule": {
+                "kind": "VisibilityRule",
+                "id": 448,
+                "code": "birthDate_visibility",
+                "expressionRef": "isPerson",
+                "negate": false,
+                "ids": {
+                 "expressionRef": 449
+                }
+               },
+               "validityRule": {
+                "kind": "ValidityRule",
+                "id": 450,
+                "code": "birthDate_validity",
+                "expressionRef": "birthDateNotInFuture",
+                "ids": {
+                 "expressionRef": 451
+                }
+               }
+              },
+              {
+               "kind": "DataFormElement",
+               "id": 452,
+               "code": "nationality",
+               "editor": "ENTITY_SELECT",
+               "binding": "nationality",
+               "mandatory": false,
+               "editable": true,
+               "entityProviderRef": "allCountries",
+               "entityRendererRef": "countryCaption",
+               "reloadOnChangeOf": [
+                "kind"
+               ],
+               "ids": {
+                "editor": 453,
+                "binding": 454,
+                "editable": 457,
+                "entityProviderRef": 455,
+                "entityRendererRef": 456
+               },
+               "visibilityRule": {
+                "kind": "VisibilityRule",
+                "id": 459,
+                "code": "nationality_visibility",
+                "expressionRef": "isPerson",
+                "negate": false,
+                "ids": {
+                 "expressionRef": 460
+                }
+               }
+              }
+             ],
+             "holdsFields": true
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 461,
+             "code": "organisation",
+             "editor": "INPUT_STRING",
+             "binding": "organisationName",
+             "mandatory": true,
+             "editable": true,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "ids": {
+              "editor": 462,
+              "binding": 463,
+              "mandatory": 464,
+              "editable": 465
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 467,
+              "code": "organisation_visibility",
+              "expressionRef": "isOrganisation",
+              "negate": false,
+              "ids": {
+               "expressionRef": 468
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 469,
+             "code": "partOf",
+             "editor": "ENTITY_SELECT",
+             "binding": "partOf",
+             "mandatory": false,
+             "editable": true,
+             "entityProviderRef": "organisations",
+             "entityRendererRef": "contactName",
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "ids": {
+              "editor": 470,
+              "binding": 471,
+              "editable": 474,
+              "entityProviderRef": 472,
+              "entityRendererRef": 473
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 476,
+              "code": "partOf_visibility",
+              "expressionRef": "isOrganisation",
+              "negate": false,
+              "ids": {
+               "expressionRef": 477
+              }
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 478,
+              "code": "partOf_validity",
+              "expressionRef": "partOfNoCycle",
+              "ids": {
+               "expressionRef": 479
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 480,
+             "code": "founded",
+             "editor": "YEAR_PICKER",
+             "binding": "foundedYear",
+             "mandatory": false,
+             "editable": true,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "ids": {
+              "editor": 481,
+              "binding": 482,
+              "editable": 483
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 485,
+              "code": "founded_visibility",
+              "expressionRef": "isOrganisation",
+              "negate": false,
+              "ids": {
+               "expressionRef": 486
+              }
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 487,
+              "code": "founded_validity",
+              "expressionRef": "foundedYearValid",
+              "ids": {
+               "expressionRef": 488
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 489,
+             "code": "closed",
+             "editor": "YEAR_PICKER",
+             "binding": "closedYear",
+             "mandatory": false,
+             "editable": true,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "ids": {
+              "editor": 490,
+              "binding": 491,
+              "editable": 492
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 494,
+              "code": "closed_visibility",
+              "expressionRef": "isOrganisation",
+              "negate": false,
+              "ids": {
+               "expressionRef": 495
+              }
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 496,
+              "code": "closed_validity",
+              "expressionRef": "closedYearValid",
+              "ids": {
+               "expressionRef": 497
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 498,
+             "code": "website",
+             "editor": "INPUT_STRING",
+             "binding": "website",
+             "mandatory": false,
+             "editable": true,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "ids": {
+              "editor": 499,
+              "binding": 500,
+              "editable": 501
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 503,
+              "code": "website_visibility",
+              "expressionRef": "isOrganisation",
+              "negate": false,
+              "ids": {
+               "expressionRef": 504
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 505,
+             "code": "email",
+             "editor": "INPUT_EMAIL",
+             "binding": "email",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 506,
+              "binding": 507,
+              "editable": 508
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 509,
+              "code": "email_validity",
+              "expressionRef": "emailValid",
+              "ids": {
+               "expressionRef": 510
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 511,
+             "code": "newsletter",
+             "editor": "TOGGLE",
+             "binding": "newsletter",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 512,
+              "binding": 513,
+              "editable": 514
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 515,
+             "code": "active",
+             "editor": "CHECKBOX",
+             "binding": "active",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 516,
+              "binding": 517,
+              "editable": 518
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 519,
+             "code": "note",
+             "editor": "TEXTAREA",
+             "binding": "note",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 520,
+              "binding": 521,
+              "editable": 522
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 523,
+             "code": "created",
+             "editor": "DATE_TIME_PICKER",
+             "binding": "createdAt",
+             "mandatory": false,
+             "editable": false,
+             "ids": {
+              "editor": 524,
+              "binding": 525,
+              "editable": 526
+             }
+            }
+           ]
           },
-          {
-           "kind": "Action",
-           "code": "addresses_delete",
-           "type": "DELETE",
-           "style": "DESTRUCTIVE"
-          }
-         ]
-        }
-       },
-       {
-        "kind": "Table",
-        "id": 552,
-        "code": "phones",
-        "editable": true,
-        "dataFormRef": "phoneNumberForm",
-        "allowAdd": true,
-        "allowEdit": true,
-        "allowDelete": true,
-        "parentReference": "contact",
-        "ids": {
-         "editable": 554,
-         "dataFormRef": 556,
-         "parentReference": 555
-        },
-        "tableColumns": [
-         {
-          "kind": "TableColumn",
-          "id": 557,
-          "code": "col_type",
-          "key": "type",
-          "header": "Type",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 558,
-           "header": 559
-          }
+          "holdsFields": true
          },
          {
-          "kind": "TableColumn",
-          "id": 560,
-          "code": "col_number",
-          "key": "number",
-          "header": "Number",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 561,
-           "header": 562
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 563,
-          "code": "col_country_callingCode",
-          "key": "country.callingCode",
-          "header": "Calling code",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 564,
-           "header": 565
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 566,
-          "code": "col_preferred",
-          "key": "preferred",
-          "header": "Preferred",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 567,
-           "header": 568
-          }
-         }
-        ],
-        "actions": {
-         "kind": "TableActions",
-         "code": "phones_actions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "phones_add",
-           "type": "ADD",
-           "style": "NORMAL"
-          }
-         ]
-        },
-        "rowActions": {
-         "kind": "TableRowActions",
-         "code": "phones_rowActions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "phones_edit",
-           "type": "EDIT",
-           "style": "NORMAL"
+          "kind": "Tab",
+          "id": 1922,
+          "code": "tabAddresses",
+          "label": "Addresses",
+          "content": {
+           "kind": "TabContent",
+           "id": 1924,
+           "code": "tabAddresses_content",
+           "children": [
+            {
+             "kind": "Table",
+             "id": 527,
+             "code": "addresses",
+             "entityProviderRef": "allAddresses",
+             "editable": true,
+             "dataFormRef": "addressForm",
+             "allowAdd": true,
+             "allowEdit": true,
+             "allowDelete": true,
+             "parentReference": "contact",
+             "ids": {
+              "entityProviderRef": 529,
+              "editable": 530,
+              "dataFormRef": 532,
+              "parentReference": 531
+             },
+             "tableColumns": [
+              {
+               "kind": "TableColumn",
+               "id": 533,
+               "code": "col_type",
+               "key": "type",
+               "header": "Type",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 534,
+                "header": 535
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 536,
+               "code": "col_street",
+               "key": "street",
+               "header": "Street",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 537,
+                "header": 538
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 539,
+               "code": "col_city",
+               "key": "city",
+               "header": "City",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 540,
+                "header": 541
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 542,
+               "code": "col_country",
+               "key": "country",
+               "header": "Country",
+               "entityRendererRef": "countryCaption",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 543,
+                "header": 544,
+                "entityRendererRef": 545
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 546,
+               "code": "col_fromYear",
+               "key": "fromYear",
+               "header": "From",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 547,
+                "header": 548
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 549,
+               "code": "col_toYear",
+               "key": "toYear",
+               "header": "To",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 550,
+                "header": 551
+               }
+              }
+             ],
+             "actions": {
+              "kind": "TableActions",
+              "code": "addresses_actions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "addresses_add",
+                "type": "ADD",
+                "style": "NORMAL"
+               }
+              ]
+             },
+             "rowActions": {
+              "kind": "TableRowActions",
+              "code": "addresses_rowActions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "addresses_edit",
+                "type": "EDIT",
+                "style": "NORMAL"
+               },
+               {
+                "kind": "Action",
+                "code": "addresses_delete",
+                "type": "DELETE",
+                "style": "DESTRUCTIVE"
+               }
+              ]
+             }
+            },
+            {
+             "kind": "Table",
+             "id": 552,
+             "code": "phones",
+             "editable": true,
+             "dataFormRef": "phoneNumberForm",
+             "allowAdd": true,
+             "allowEdit": true,
+             "allowDelete": true,
+             "parentReference": "contact",
+             "ids": {
+              "editable": 554,
+              "dataFormRef": 556,
+              "parentReference": 555
+             },
+             "tableColumns": [
+              {
+               "kind": "TableColumn",
+               "id": 557,
+               "code": "col_type",
+               "key": "type",
+               "header": "Type",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 558,
+                "header": 559
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 560,
+               "code": "col_number",
+               "key": "number",
+               "header": "Number",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 561,
+                "header": 562
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 563,
+               "code": "col_country_callingCode",
+               "key": "country.callingCode",
+               "header": "Calling code",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 564,
+                "header": 565
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 566,
+               "code": "col_preferred",
+               "key": "preferred",
+               "header": "Preferred",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 567,
+                "header": 568
+               }
+              }
+             ],
+             "actions": {
+              "kind": "TableActions",
+              "code": "phones_actions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "phones_add",
+                "type": "ADD",
+                "style": "NORMAL"
+               }
+              ]
+             },
+             "rowActions": {
+              "kind": "TableRowActions",
+              "code": "phones_rowActions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "phones_edit",
+                "type": "EDIT",
+                "style": "NORMAL"
+               },
+               {
+                "kind": "Action",
+                "code": "phones_delete",
+                "type": "DELETE",
+                "style": "DESTRUCTIVE"
+               }
+              ]
+             }
+            }
+           ]
           },
-          {
-           "kind": "Action",
-           "code": "phones_delete",
-           "type": "DELETE",
-           "style": "DESTRUCTIVE"
-          }
-         ]
-        }
-       },
-       {
-        "kind": "Table",
-        "id": 569,
-        "code": "jobs",
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "dataFormRef": "employmentForm",
-        "allowAdd": true,
-        "allowEdit": true,
-        "allowDelete": true,
-        "parentReference": "employee",
-        "ids": {
-         "editable": 571,
-         "dataFormRef": 576,
-         "parentReference": 575
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 573,
-         "code": "jobs_visibility",
-         "expressionRef": "showJobs",
-         "negate": false,
-         "ids": {
-          "expressionRef": 574
-         }
-        },
-        "tableColumns": [
-         {
-          "kind": "TableColumn",
-          "id": 577,
-          "code": "col_employer",
-          "key": "employer",
-          "header": "Employer",
-          "entityRendererRef": "contactName",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 578,
-           "header": 579,
-           "entityRendererRef": 580
-          }
+          "holdsFields": true
          },
          {
-          "kind": "TableColumn",
-          "id": 581,
-          "code": "col_jobTitle",
-          "key": "jobTitle",
-          "header": "Job title",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 582,
-           "header": 583
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 584,
-          "code": "col_type",
-          "key": "type",
-          "header": "Type",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 585,
-           "header": 586
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 587,
-          "code": "col_fromMonth",
-          "key": "fromMonth",
-          "header": "From",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 588,
-           "header": 589
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 590,
-          "code": "col_toMonth",
-          "key": "toMonth",
-          "header": "To",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 591,
-           "header": 592
-          }
-         }
-        ],
-        "actions": {
-         "kind": "TableActions",
-         "code": "jobs_actions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "jobs_add",
-           "type": "ADD",
-           "style": "NORMAL"
-          }
-         ]
-        },
-        "rowActions": {
-         "kind": "TableRowActions",
-         "code": "jobs_rowActions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "jobs_edit",
-           "type": "EDIT",
-           "style": "NORMAL"
+          "kind": "Tab",
+          "id": 1925,
+          "code": "tabJobs",
+          "label": "Jobs & members",
+          "content": {
+           "kind": "TabContent",
+           "id": 1927,
+           "code": "tabJobs_content",
+           "children": [
+            {
+             "kind": "Table",
+             "id": 569,
+             "code": "jobs",
+             "editable": true,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "dataFormRef": "employmentForm",
+             "allowAdd": true,
+             "allowEdit": true,
+             "allowDelete": true,
+             "parentReference": "employee",
+             "ids": {
+              "editable": 571,
+              "dataFormRef": 576,
+              "parentReference": 575
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 573,
+              "code": "jobs_visibility",
+              "expressionRef": "showJobs",
+              "negate": false,
+              "ids": {
+               "expressionRef": 574
+              }
+             },
+             "tableColumns": [
+              {
+               "kind": "TableColumn",
+               "id": 577,
+               "code": "col_employer",
+               "key": "employer",
+               "header": "Employer",
+               "entityRendererRef": "contactName",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 578,
+                "header": 579,
+                "entityRendererRef": 580
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 581,
+               "code": "col_jobTitle",
+               "key": "jobTitle",
+               "header": "Job title",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 582,
+                "header": 583
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 584,
+               "code": "col_type",
+               "key": "type",
+               "header": "Type",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 585,
+                "header": 586
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 587,
+               "code": "col_fromMonth",
+               "key": "fromMonth",
+               "header": "From",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 588,
+                "header": 589
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 590,
+               "code": "col_toMonth",
+               "key": "toMonth",
+               "header": "To",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 591,
+                "header": 592
+               }
+              }
+             ],
+             "actions": {
+              "kind": "TableActions",
+              "code": "jobs_actions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "jobs_add",
+                "type": "ADD",
+                "style": "NORMAL"
+               }
+              ]
+             },
+             "rowActions": {
+              "kind": "TableRowActions",
+              "code": "jobs_rowActions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "jobs_edit",
+                "type": "EDIT",
+                "style": "NORMAL"
+               },
+               {
+                "kind": "Action",
+                "code": "jobs_delete",
+                "type": "DELETE",
+                "style": "DESTRUCTIVE"
+               }
+              ]
+             }
+            },
+            {
+             "kind": "Table",
+             "id": 593,
+             "code": "staff",
+             "entityProviderRef": "allEmployments",
+             "editable": true,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "dataFormRef": "employmentForm",
+             "allowAdd": true,
+             "allowEdit": true,
+             "allowDelete": true,
+             "parentReference": "employer",
+             "ids": {
+              "entityProviderRef": 595,
+              "editable": 596,
+              "dataFormRef": 601,
+              "parentReference": 600
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 598,
+              "code": "staff_visibility",
+              "expressionRef": "showStaff",
+              "negate": false,
+              "ids": {
+               "expressionRef": 599
+              }
+             },
+             "tableColumns": [
+              {
+               "kind": "TableColumn",
+               "id": 602,
+               "code": "col_employee",
+               "key": "employee",
+               "header": "Employee",
+               "entityRendererRef": "contactName",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 603,
+                "header": 604,
+                "entityRendererRef": 605
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 606,
+               "code": "col_employee_nationality",
+               "key": "employee.nationality",
+               "header": "Nationality",
+               "entityRendererRef": "countryCaption",
+               "restrictByVisibleRows": false,
+               "ids": {
+                "key": 607,
+                "header": 608,
+                "entityRendererRef": 609,
+                "restrictByVisibleRows": 610
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 611,
+               "code": "col_jobTitle",
+               "key": "jobTitle",
+               "header": "Job title",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 612,
+                "header": 613
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 614,
+               "code": "col_type",
+               "key": "type",
+               "header": "Type",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 615,
+                "header": 616
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 617,
+               "code": "col_workplace",
+               "key": "workplace",
+               "header": "Workplace",
+               "entityRendererRef": "addressCaption",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 618,
+                "header": 619,
+                "entityRendererRef": 620
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 621,
+               "code": "col_workloadPercent",
+               "key": "workloadPercent",
+               "header": "Workload %",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 622,
+                "header": 623
+               }
+              }
+             ],
+             "hints": {
+              "kind": "LayoutHints",
+              "id": 1933,
+              "code": "staff_hints",
+              "stretch": 2,
+              "columnSpan": 1,
+              "spanBothColumns": false
+             },
+             "actions": {
+              "kind": "TableActions",
+              "code": "staff_actions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "staff_add",
+                "type": "ADD",
+                "style": "NORMAL"
+               }
+              ]
+             },
+             "rowActions": {
+              "kind": "TableRowActions",
+              "code": "staff_rowActions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "staff_edit",
+                "type": "EDIT",
+                "style": "NORMAL"
+               },
+               {
+                "kind": "Action",
+                "code": "staff_delete",
+                "type": "DELETE",
+                "style": "DESTRUCTIVE"
+               }
+              ]
+             }
+            },
+            {
+             "kind": "Table",
+             "id": 624,
+             "code": "members",
+             "editable": true,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "dataFormRef": "contactForm",
+             "allowAdd": false,
+             "allowEdit": true,
+             "allowDelete": true,
+             "parentReference": "partOf",
+             "ids": {
+              "editable": 626,
+              "dataFormRef": 631,
+              "allowAdd": 632,
+              "parentReference": 630
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 628,
+              "code": "members_visibility",
+              "expressionRef": "showMembers",
+              "negate": false,
+              "ids": {
+               "expressionRef": 629
+              }
+             },
+             "tableColumns": [
+              {
+               "kind": "TableColumn",
+               "id": 633,
+               "code": "col_name",
+               "key": "name",
+               "header": "Name",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 634,
+                "header": 635
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 636,
+               "code": "col_foundedYear",
+               "key": "foundedYear",
+               "header": "Founded",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 637,
+                "header": 638
+               }
+              }
+             ],
+             "hints": {
+              "kind": "LayoutHints",
+              "id": 1935,
+              "code": "members_hints",
+              "stretch": 1,
+              "columnSpan": 1,
+              "spanBothColumns": false
+             },
+             "actions": {
+              "kind": "TableActions",
+              "code": "members_actions",
+              "children": []
+             },
+             "rowActions": {
+              "kind": "TableRowActions",
+              "code": "members_rowActions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "members_edit",
+                "type": "EDIT",
+                "style": "NORMAL"
+               },
+               {
+                "kind": "Action",
+                "code": "members_delete",
+                "type": "DELETE",
+                "style": "DESTRUCTIVE"
+               }
+              ]
+             }
+            }
+           ]
           },
-          {
-           "kind": "Action",
-           "code": "jobs_delete",
-           "type": "DELETE",
-           "style": "DESTRUCTIVE"
-          }
-         ]
-        }
-       },
-       {
-        "kind": "Table",
-        "id": 593,
-        "code": "staff",
-        "entityProviderRef": "allEmployments",
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "dataFormRef": "employmentForm",
-        "allowAdd": true,
-        "allowEdit": true,
-        "allowDelete": true,
-        "parentReference": "employer",
-        "ids": {
-         "entityProviderRef": 595,
-         "editable": 596,
-         "dataFormRef": 601,
-         "parentReference": 600
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 598,
-         "code": "staff_visibility",
-         "expressionRef": "showStaff",
-         "negate": false,
-         "ids": {
-          "expressionRef": 599
-         }
-        },
-        "tableColumns": [
-         {
-          "kind": "TableColumn",
-          "id": 602,
-          "code": "col_employee",
-          "key": "employee",
-          "header": "Employee",
-          "entityRendererRef": "contactName",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 603,
-           "header": 604,
-           "entityRendererRef": 605
-          }
+          "holdsFields": true
          },
          {
-          "kind": "TableColumn",
-          "id": 606,
-          "code": "col_employee_nationality",
-          "key": "employee.nationality",
-          "header": "Nationality",
-          "entityRendererRef": "countryCaption",
-          "restrictByVisibleRows": false,
-          "ids": {
-           "key": 607,
-           "header": 608,
-           "entityRendererRef": 609,
-           "restrictByVisibleRows": 610
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 611,
-          "code": "col_jobTitle",
-          "key": "jobTitle",
-          "header": "Job title",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 612,
-           "header": 613
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 614,
-          "code": "col_type",
-          "key": "type",
-          "header": "Type",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 615,
-           "header": 616
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 617,
-          "code": "col_workplace",
-          "key": "workplace",
-          "header": "Workplace",
-          "entityRendererRef": "addressCaption",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 618,
-           "header": 619,
-           "entityRendererRef": 620
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 621,
-          "code": "col_workloadPercent",
-          "key": "workloadPercent",
-          "header": "Workload %",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 622,
-           "header": 623
-          }
-         }
-        ],
-        "actions": {
-         "kind": "TableActions",
-         "code": "staff_actions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "staff_add",
-           "type": "ADD",
-           "style": "NORMAL"
-          }
-         ]
-        },
-        "rowActions": {
-         "kind": "TableRowActions",
-         "code": "staff_rowActions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "staff_edit",
-           "type": "EDIT",
-           "style": "NORMAL"
+          "kind": "Tab",
+          "id": 1928,
+          "code": "tabTagsEvents",
+          "label": "Tags & events",
+          "content": {
+           "kind": "TabContent",
+           "id": 1930,
+           "code": "tabTagsEvents_content",
+           "children": [
+            {
+             "kind": "Table",
+             "id": 639,
+             "code": "series",
+             "editable": true,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "dataFormRef": "eventSeriesForm",
+             "allowAdd": true,
+             "allowEdit": true,
+             "allowDelete": true,
+             "parentReference": "organiser",
+             "ids": {
+              "editable": 641,
+              "dataFormRef": 646,
+              "parentReference": 645
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 643,
+              "code": "series_visibility",
+              "expressionRef": "showSeries",
+              "negate": false,
+              "ids": {
+               "expressionRef": 644
+              }
+             },
+             "tableColumns": [
+              {
+               "kind": "TableColumn",
+               "id": 647,
+               "code": "col_name",
+               "key": "name",
+               "header": "Name",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 648,
+                "header": 649
+               }
+              }
+             ],
+             "actions": {
+              "kind": "TableActions",
+              "code": "series_actions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "series_add",
+                "type": "ADD",
+                "style": "NORMAL"
+               }
+              ]
+             },
+             "rowActions": {
+              "kind": "TableRowActions",
+              "code": "series_rowActions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "series_edit",
+                "type": "EDIT",
+                "style": "NORMAL"
+               },
+               {
+                "kind": "Action",
+                "code": "series_delete",
+                "type": "DELETE",
+                "style": "DESTRUCTIVE"
+               }
+              ]
+             }
+            },
+            {
+             "kind": "Table",
+             "id": 650,
+             "code": "tags",
+             "editable": true,
+             "dataFormRef": "contactTagForm",
+             "allowAdd": true,
+             "allowEdit": true,
+             "allowDelete": true,
+             "parentReference": "contact",
+             "ids": {
+              "editable": 652,
+              "dataFormRef": 654,
+              "parentReference": 653
+             },
+             "tableColumns": [
+              {
+               "kind": "TableColumn",
+               "id": 655,
+               "code": "col_tag",
+               "key": "tag",
+               "header": "Tag",
+               "entityRendererRef": "tagName",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 656,
+                "header": 657,
+                "entityRendererRef": 658
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 659,
+               "code": "col_note",
+               "key": "note",
+               "header": "Note",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 660,
+                "header": 661
+               }
+              }
+             ],
+             "actions": {
+              "kind": "TableActions",
+              "code": "tags_actions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "tags_add",
+                "type": "ADD",
+                "style": "NORMAL"
+               }
+              ]
+             },
+             "rowActions": {
+              "kind": "TableRowActions",
+              "code": "tags_rowActions",
+              "children": [
+               {
+                "kind": "Action",
+                "code": "tags_edit",
+                "type": "EDIT",
+                "style": "NORMAL"
+               },
+               {
+                "kind": "Action",
+                "code": "tags_delete",
+                "type": "DELETE",
+                "style": "DESTRUCTIVE"
+               }
+              ]
+             }
+            },
+            {
+             "kind": "Table",
+             "id": 662,
+             "code": "registrations",
+             "entityProviderRef": "allRegistrations",
+             "editable": false,
+             "reloadOnChangeOf": [
+              "kind"
+             ],
+             "allowAdd": true,
+             "allowEdit": true,
+             "allowDelete": true,
+             "parentReference": "attendee",
+             "ids": {
+              "entityProviderRef": 664,
+              "editable": 665,
+              "parentReference": 669
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 667,
+              "code": "registrations_visibility",
+              "expressionRef": "isPerson",
+              "negate": false,
+              "ids": {
+               "expressionRef": 668
+              }
+             },
+             "tableColumns": [
+              {
+               "kind": "TableColumn",
+               "id": 670,
+               "code": "col_event",
+               "key": "event",
+               "header": "Event",
+               "entityRendererRef": "eventCaption",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 671,
+                "header": 672,
+                "entityRendererRef": 673
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 674,
+               "code": "col_event_series_organiser",
+               "key": "event.series.organiser",
+               "header": "Organiser",
+               "entityRendererRef": "contactName",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 675,
+                "header": 676,
+                "entityRendererRef": 677
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 678,
+               "code": "col_paid",
+               "key": "paid",
+               "header": "Paid",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 679,
+                "header": 680
+               }
+              },
+              {
+               "kind": "TableColumn",
+               "id": 681,
+               "code": "col_rating",
+               "key": "rating",
+               "header": "Rating",
+               "restrictByVisibleRows": true,
+               "ids": {
+                "key": 682,
+                "header": 683
+               }
+              }
+             ],
+             "actions": {
+              "kind": "TableActions",
+              "code": "registrations_actions",
+              "children": []
+             },
+             "rowActions": {
+              "kind": "TableRowActions",
+              "code": "registrations_rowActions",
+              "children": []
+             }
+            }
+           ]
           },
-          {
-           "kind": "Action",
-           "code": "staff_delete",
-           "type": "DELETE",
-           "style": "DESTRUCTIVE"
-          }
-         ]
-        }
-       },
-       {
-        "kind": "Table",
-        "id": 624,
-        "code": "members",
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "dataFormRef": "contactForm",
-        "allowAdd": false,
-        "allowEdit": true,
-        "allowDelete": true,
-        "parentReference": "partOf",
-        "ids": {
-         "editable": 626,
-         "dataFormRef": 631,
-         "allowAdd": 632,
-         "parentReference": 630
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 628,
-         "code": "members_visibility",
-         "expressionRef": "showMembers",
-         "negate": false,
-         "ids": {
-          "expressionRef": 629
-         }
-        },
-        "tableColumns": [
-         {
-          "kind": "TableColumn",
-          "id": 633,
-          "code": "col_name",
-          "key": "name",
-          "header": "Name",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 634,
-           "header": 635
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 636,
-          "code": "col_foundedYear",
-          "key": "foundedYear",
-          "header": "Founded",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 637,
-           "header": 638
-          }
+          "holdsFields": true
          }
         ],
-        "actions": {
-         "kind": "TableActions",
-         "code": "members_actions",
-         "children": []
-        },
-        "rowActions": {
-         "kind": "TableRowActions",
-         "code": "members_rowActions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "members_edit",
-           "type": "EDIT",
-           "style": "NORMAL"
-          },
-          {
-           "kind": "Action",
-           "code": "members_delete",
-           "type": "DELETE",
-           "style": "DESTRUCTIVE"
-          }
-         ]
-        }
-       },
-       {
-        "kind": "Table",
-        "id": 639,
-        "code": "series",
-        "editable": true,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "dataFormRef": "eventSeriesForm",
-        "allowAdd": true,
-        "allowEdit": true,
-        "allowDelete": true,
-        "parentReference": "organiser",
-        "ids": {
-         "editable": 641,
-         "dataFormRef": 646,
-         "parentReference": 645
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 643,
-         "code": "series_visibility",
-         "expressionRef": "showSeries",
-         "negate": false,
-         "ids": {
-          "expressionRef": 644
-         }
-        },
-        "tableColumns": [
-         {
-          "kind": "TableColumn",
-          "id": 647,
-          "code": "col_name",
-          "key": "name",
-          "header": "Name",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 648,
-           "header": 649
-          }
-         }
-        ],
-        "actions": {
-         "kind": "TableActions",
-         "code": "series_actions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "series_add",
-           "type": "ADD",
-           "style": "NORMAL"
-          }
-         ]
-        },
-        "rowActions": {
-         "kind": "TableRowActions",
-         "code": "series_rowActions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "series_edit",
-           "type": "EDIT",
-           "style": "NORMAL"
-          },
-          {
-           "kind": "Action",
-           "code": "series_delete",
-           "type": "DELETE",
-           "style": "DESTRUCTIVE"
-          }
-         ]
-        }
-       },
-       {
-        "kind": "Table",
-        "id": 650,
-        "code": "tags",
-        "editable": true,
-        "dataFormRef": "contactTagForm",
-        "allowAdd": true,
-        "allowEdit": true,
-        "allowDelete": true,
-        "parentReference": "contact",
-        "ids": {
-         "editable": 652,
-         "dataFormRef": 654,
-         "parentReference": 653
-        },
-        "tableColumns": [
-         {
-          "kind": "TableColumn",
-          "id": 655,
-          "code": "col_tag",
-          "key": "tag",
-          "header": "Tag",
-          "entityRendererRef": "tagName",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 656,
-           "header": 657,
-           "entityRendererRef": 658
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 659,
-          "code": "col_note",
-          "key": "note",
-          "header": "Note",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 660,
-           "header": 661
-          }
-         }
-        ],
-        "actions": {
-         "kind": "TableActions",
-         "code": "tags_actions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "tags_add",
-           "type": "ADD",
-           "style": "NORMAL"
-          }
-         ]
-        },
-        "rowActions": {
-         "kind": "TableRowActions",
-         "code": "tags_rowActions",
-         "children": [
-          {
-           "kind": "Action",
-           "code": "tags_edit",
-           "type": "EDIT",
-           "style": "NORMAL"
-          },
-          {
-           "kind": "Action",
-           "code": "tags_delete",
-           "type": "DELETE",
-           "style": "DESTRUCTIVE"
-          }
-         ]
-        }
-       },
-       {
-        "kind": "Table",
-        "id": 662,
-        "code": "registrations",
-        "entityProviderRef": "allRegistrations",
-        "editable": false,
-        "reloadOnChangeOf": [
-         "kind"
-        ],
-        "allowAdd": true,
-        "allowEdit": true,
-        "allowDelete": true,
-        "parentReference": "attendee",
-        "ids": {
-         "entityProviderRef": 664,
-         "editable": 665,
-         "parentReference": 669
-        },
-        "visibilityRule": {
-         "kind": "VisibilityRule",
-         "id": 667,
-         "code": "registrations_visibility",
-         "expressionRef": "isPerson",
-         "negate": false,
-         "ids": {
-          "expressionRef": 668
-         }
-        },
-        "tableColumns": [
-         {
-          "kind": "TableColumn",
-          "id": 670,
-          "code": "col_event",
-          "key": "event",
-          "header": "Event",
-          "entityRendererRef": "eventCaption",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 671,
-           "header": 672,
-           "entityRendererRef": 673
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 674,
-          "code": "col_event_series_organiser",
-          "key": "event.series.organiser",
-          "header": "Organiser",
-          "entityRendererRef": "contactName",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 675,
-           "header": 676,
-           "entityRendererRef": 677
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 678,
-          "code": "col_paid",
-          "key": "paid",
-          "header": "Paid",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 679,
-           "header": 680
-          }
-         },
-         {
-          "kind": "TableColumn",
-          "id": 681,
-          "code": "col_rating",
-          "key": "rating",
-          "header": "Rating",
-          "restrictByVisibleRows": true,
-          "ids": {
-           "key": 682,
-           "header": 683
-          }
-         }
-        ],
-        "actions": {
-         "kind": "TableActions",
-         "code": "registrations_actions",
-         "children": []
-        },
-        "rowActions": {
-         "kind": "TableRowActions",
-         "code": "registrations_rowActions",
-         "children": []
-        }
+        "holdsFields": true
        }
       ]
      },
@@ -1248,6 +1346,7 @@
      "label": "Address",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 685,
       "label": 686
@@ -1552,6 +1651,7 @@
      "label": "Phone number",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 761,
       "label": 762
@@ -1703,6 +1803,7 @@
      "label": "Country",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 798,
       "label": 799
@@ -1903,6 +2004,7 @@
      "label": "Tag",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 841,
       "label": 842
@@ -2039,6 +2141,7 @@
      "label": "Tag on contact",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 866,
       "label": 867
@@ -2130,6 +2233,7 @@
      "label": "Employment",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 887,
       "label": 888
@@ -2355,6 +2459,7 @@
      "label": "Event series",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 946,
       "label": 947
@@ -2620,6 +2725,7 @@
      "label": "Event",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 1002,
       "label": 1003
@@ -3017,6 +3123,7 @@
      "label": "Registration",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 1097,
       "label": 1098
@@ -3179,6 +3286,7 @@
      "label": "Contact overview",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 1642,
       "label": 1643
@@ -3365,6 +3473,7 @@
      "label": "Framework test fields",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 100001,
       "label": 100002
@@ -3469,6 +3578,7 @@
      "label": "Framework test search",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "label": 100102
      },
@@ -3555,6 +3665,7 @@
      "label": "Framework test validity",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 100201,
       "label": 100202
@@ -3673,6 +3784,7 @@
      "label": "Framework test locked field",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 100301,
       "label": 100302
@@ -3758,6 +3870,7 @@
      "label": "Framework test filter values",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 100401,
       "label": 100402
@@ -3814,6 +3927,7 @@
      "label": "Framework test list value",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "label": 100432
      },
@@ -3868,6 +3982,7 @@
      "label": "Framework test labels",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 100711,
       "label": 100712
@@ -3963,6 +4078,7 @@
      "label": "Framework test actions",
      "save": true,
      "delete": true,
+     "height": "scroll",
      "ids": {
       "entity": 100921,
       "label": 100922,
@@ -4044,6 +4160,7 @@
      "label": "Framework test table slots",
      "save": true,
      "delete": false,
+     "height": "scroll",
      "ids": {
       "entity": 100961,
       "label": 100962

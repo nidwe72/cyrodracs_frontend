@@ -190,6 +190,26 @@ void main() {
       expect(renderer.expand((g) => g.$2), isNot(contains('DataFormElement')));
     });
 
+    test('the insert list of a form offers Tabs where fields stand and Tab only in a Tabs (phase 3-9)', () {
+      final withTabs = ConfigKinds.fromJson([
+        {'code': 'FormContent', 'properties': [],
+         'relations': [rel('children', ['DataFormElement', 'Table', 'Tabs', 'Tab', 'Box'], multiple: true)]},
+        {'code': 'Tabs', 'properties': [], 'relations': [rel('children', ['Tab'], multiple: true)]},
+        {'code': 'Tab', 'properties': [], 'relations': [rel('content', ['TabContent'])]},
+        {'code': 'TabContent', 'properties': [],
+         'relations': [rel('children', ['DataFormElement', 'Table', 'Tabs', 'Tab', 'Box'], multiple: true)]},
+      ]);
+      final content = insertKinds(withTabs, 'FormContent', form: true);
+      expect(content.map((g) => g.$1), ['Form fields', 'Tabs', formPiecesGroup]);
+      expect(content[1].$2, ['Tabs'], reason: 'no Tab outside a Tabs');
+      final inTabs = insertKinds(withTabs, 'Tabs', form: true);
+      expect(inTabs.map((g) => g.$1), ['Tabs']);
+      expect(inTabs.first.$2, ['Tab']);
+      expect(insertKinds(withTabs, 'TabContent', form: true)[1].$2, ['Tabs']);
+      expect(insertKinds(withTabs, 'FormContent', form: false).expand((g) => g.$2), isNot(contains('Tabs')),
+          reason: 'a renderer never offers them');
+    });
+
     test('suggested codes are new in the renderer', () {
       expect(suggestCode('Field', {'field1', 'field2'}), 'field3');
       expect(suggestCode('DataFormElement', {}), 'input1');

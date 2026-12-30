@@ -142,8 +142,11 @@ const formFieldKinds = ['DataFormElement', 'Table'];
 /// The buttons of a form (phase 3-7, the Action leaf): the second group.
 const formButtonKinds = ['Action'];
 
+/// The tabs of a form (phase 3-9): a Tabs where fields stand, a Tab only in a Tabs.
+const formTabKinds = ['Tabs', 'Tab'];
+
 /// Kinds only a form draws: never offered in a renderer (the server refuses them there).
-const formOnlyKinds = [...formFieldKinds, ...formButtonKinds];
+const formOnlyKinds = [...formFieldKinds, ...formButtonKinds, ...formTabKinds];
 
 /// The heading of the kinds a form stores but does not draw yet (parley P128 A).
 /// The group of the other pieces in a form's insert list (drawn in forms since phase 3-6).
