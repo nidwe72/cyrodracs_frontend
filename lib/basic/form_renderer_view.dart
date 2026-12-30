@@ -805,11 +805,18 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// May the user edit [e] now? [ElementDescription.isWritable], and for an
   /// element with an editability rule the rule's result for this record
   /// (locked until the evaluation answers).
+  /// A second piece on the same value is drawn read-only for this record
+  /// (one field, one writer: formDesigner.md DS4.20, FD65 A; the server's
+  /// evaluation names the writer, recomputed whenever visibility changes).
   bool _canEdit(ElementDescription e) {
     if (widget.readOnly || !e.isWritable) return false;
+    if (_writtenBy(e) != null) return false;
     if (e.editabilityExpressionRef == null) return true;
     return _elementState(e.key)?.editable ?? false;
   }
+
+  /// The piece that writes [e]'s value for this record; null: [e] itself.
+  String? _writtenBy(ElementDescription e) => _elementState(e.key)?.writtenBy;
 
   bool _isElementVisible(ElementDescription e) {
     if (!_containersVisible(e.key)) return false;
@@ -1862,13 +1869,21 @@ class _FormRendererViewState extends State<FormRendererView> {
       if (e.type == DataFormElementType.entitySelect) {
         return _lockedSelectText(e);
       }
+      final locked = LockedValue(
+          label: core.Text.literal(e.label),
+          text: displayText(v),
+          testIdBase: 'field.$_scope.${e.key}');
+      final writer = _writtenBy(e);
       return Padding(
         padding: EdgeInsets.zero,
         // Plain text, not a disabled input: readable for screen readers and tests.
-        child: LockedValue(
-            label: core.Text.literal(e.label),
-            text: displayText(v),
-            testIdBase: 'field.$_scope.${e.key}'),
+        child: writer == null
+            ? locked
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                locked,
+                testId('field.$_scope.${e.key}.writtenBy',
+                    Text('edited in another place', style: TextStyle(fontSize: 11, color: Colors.grey.shade600))),
+              ]),
       );
     }
     // An element type the application registered (WG12.2) replaces the

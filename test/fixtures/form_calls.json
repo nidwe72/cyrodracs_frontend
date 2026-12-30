@@ -38,7 +38,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":1,\"changedElement\":null,\"formState\":[{\"key\":\"series\",\"value\":\"1\"},{\"key\":\"description\",\"value\":\"Summer party\"},{\"key\":\"venue\",\"value\":\"11\"}],\"lockedElements\":[]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",
@@ -53,7 +53,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":1,\"changedElement\":\"series\",\"formState\":[{\"key\":\"series\",\"value\":\"2\"},{\"key\":\"description\",\"value\":\"Summer party\"}],\"lockedElements\":[]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",
@@ -73,7 +73,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"registrationForm\",\"entityId\":7,\"changedElement\":null,\"formState\":[{\"key\":\"event\",\"value\":\"1\"},{\"key\":\"comment\",\"value\":\"early\"},{\"key\":\"paid\",\"value\":\"true\"}],\"lockedElements\":[\"event\"]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",
@@ -103,7 +103,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":1,\"changedElement\":null,\"formState\":[{\"key\":\"series\",\"value\":\"2\"},{\"key\":\"description\",\"value\":\"bad\"}],\"lockedElements\":[]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",
@@ -118,7 +118,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":1,\"changedElement\":\"registrations\",\"formState\":[{\"key\":\"series\",\"value\":\"2\"},{\"key\":\"description\",\"value\":\"bad\"}],\"lockedElements\":[]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "GridData",
@@ -158,7 +158,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":null,\"changedElement\":null,\"formState\":[],\"lockedElements\":[]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",
@@ -168,7 +168,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":null,\"changedElement\":\"series\",\"formState\":[{\"key\":\"series\",\"value\":\"1\"}],\"lockedElements\":[]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "AppConfigFields",
@@ -183,7 +183,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"registrationForm\",\"entityId\":null,\"changedElement\":null,\"formState\":[],\"lockedElements\":[\"event\"]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",
@@ -198,7 +198,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"eventForm\",\"entityId\":null,\"changedElement\":null,\"formState\":[{\"key\":\"series\",\"value\":\"1\"}],\"lockedElements\":[]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",
@@ -220,7 +220,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"entityId\":3,\"changedElement\":null,\"formState\":[{\"key\":\"camera\",\"value\":\"2\"},{\"key\":\"mount\",\"value\":\"1\"},{\"key\":\"name\",\"value\":\"N\"}],\"lockedElements\":[\"mount\"]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",
@@ -245,7 +245,7 @@
     {
       "op": "Evaluate",
       "variables": "{\"input\":{\"dataFormCode\":\"testForm\",\"entityId\":3,\"changedElement\":\"name\",\"formState\":[{\"key\":\"camera\",\"value\":\"5\"},{\"key\":\"name\",\"value\":\"M\"}],\"lockedElements\":[\"mount\"]}}",
-      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n      }\n    }\n  }\n}"
+      "document": "query Evaluate($input: EvaluateInput!) {\n  __typename\n  evaluateDataForm(input: $input) {\n    __typename\n    elements {\n      __typename\n      key\n      value {\n        __typename\n        visible\n        editable\n        options {\n          __typename\n          id\n          label\n        }\n        value\n        hasValue\n        label\n        missing\n        searchable\n        totalCount\n        filled\n        writtenBy\n      }\n    }\n  }\n}"
     },
     {
       "op": "CheckDataForm",

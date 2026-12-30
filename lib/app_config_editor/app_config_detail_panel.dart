@@ -186,6 +186,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   bool _allowAdd = true; // ViewNode "+" (V5)
   bool _formSave = true; // a form's flag Save (P97 A, phase 3-7)
   bool _formDelete = false; // a form's flag Delete
+
+  /// A Table's row form when the fixed rule picked it among two or more
+  /// forms of its entity (FD45 A, "chosen for you"); null: not so.
+  String? _chosenForYou;
+  String _formHeight = 'scroll'; // a form's height (3-9; in this panel since D2b, DS3.9)
   // Expression state
   String _selectedExpressionType = _kExpressionTypes.first;
   String _selectedInjectableBaseClass = _kInjectableBaseClasses.first;
@@ -275,6 +280,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _allowAdd = n?.allowAdd ?? true;
     _formSave = n?.formSave ?? true;
     _formDelete = n?.formDelete ?? false;
+    _formHeight = n?.formHeight ?? 'scroll';
     // Expression
     _selectedExpressionType = (n?.typeValue != null && _kExpressionTypes.contains(n!.typeValue))
         ? n.typeValue! : _kExpressionTypes.first;
@@ -304,6 +310,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _parentEntityType = _findParentEntityType();
     if (n != null && n.hasTypeField && _selectedType == 'GRID') {
       _loadParentReferenceOptions();
+      _loadChosenForYou(n);
     }
     final shouldFetchCompletions = _parentEntityType != null && n != null
         && (n.hasDataBindingField
@@ -327,6 +334,42 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     if (n != null && n.isInstance && n.id != null) {
       widget.pending?.attach(this, piece: n.label, count: () => _changeCount, save: () => _onSave(n));
     }
+  }
+
+  /// Asks the form's reverse links whether the Table's stored row form is
+  /// the rule's pick among two or more forms (formDesigner.md DS4.1; D2b).
+  Future<void> _loadChosenForYou(AppConfigNode n) async {
+    final link = n.parentReference;
+    final rowForm = n.dataFormRef;
+    final formCode = _formOf(n.id);
+    if (link == null || rowForm == null || formCode == null) return;
+    try {
+      final fields = await widget.service.fetchFormFields(formCode);
+      final r = fields.reverseLinks.where((r) => r.linkField == link && r.suggestedByRule).firstOrNull;
+      if (mounted && r?.suggestedForm == rowForm) setState(() => _chosenForYou = rowForm);
+    } catch (_) {
+      // no note then
+    }
+  }
+
+  /// The code of the form whose tree holds row [id].
+  String? _formOf(int? id) {
+    if (id == null) return null;
+    bool holds(Object? json) {
+      if (json is Map) {
+        if (json['id'] == id) return true;
+        return json.values.any(holds);
+      }
+      if (json is List) return json.any(holds);
+      return false;
+    }
+    for (final c in widget.root?.children ?? const <AppConfigNode>[]) {
+      if (!c.isCollection || c.label != 'dataForms') continue;
+      for (final f in c.children) {
+        if (holds(f.formTree?['content'])) return f.label;
+      }
+    }
+    return null;
   }
 
   @override
@@ -1188,9 +1231,13 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(height: 12),
             _entityDropdown(),
           ],
-          // The form's buttons from its flags (P97 A, phase 3-7)
+          // The form's buttons from its flags (P97 A, phase 3-7); a wizard form
+          // has its own buttons (DS3.9, D2-12): the flags are greyed there
           if (n.hasEntityField) ...[
             const SizedBox(height: 12),
+            if (n.formIsWizard)
+              testId('configEditor.formWizardButtons', Text('A wizard has its own buttons; Finish saves.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
             testId('configEditor.formSave', CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
@@ -1199,7 +1246,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               subtitle: const Text('Shows the save button. Off: the form only shows a record.',
                   style: TextStyle(fontSize: 11)),
               value: _formSave,
-              onChanged: (v) => setState(() => _formSave = v ?? true),
+              onChanged: n.formIsWizard ? null : (v) => setState(() => _formSave = v ?? true),
             )),
             testId('configEditor.formDelete', CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -1209,7 +1256,18 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               subtitle: const Text('Shows a delete button for a saved record; it asks first.',
                   style: TextStyle(fontSize: 11)),
               value: _formDelete,
-              onChanged: (v) => setState(() => _formDelete = v ?? false),
+              onChanged: n.formIsWizard ? null : (v) => setState(() => _formDelete = v ?? false),
+            )),
+            // the form's height (3-9's `height`; formDesigner.md DS3.9, D2-4)
+            testId('configEditor.formHeight', DropdownButtonFormField<String>(
+              initialValue: _formHeight,
+              isDense: true,
+              decoration: const InputDecoration(labelText: 'Height', isDense: true),
+              items: const [
+                DropdownMenuItem(value: 'scroll', child: Text('scroll (as high as its content)')),
+                DropdownMenuItem(value: 'fillWindow', child: Text('fill the window')),
+              ],
+              onChanged: (v) => setState(() => _formHeight = v ?? 'scroll'),
             )),
           ],
           if (n.isEntityProvider) ...[
@@ -1351,6 +1409,11 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
                 helperText: 'The form a row opens in, by "+" and by double-click. '
                     'Without a provider the table shows the records of this form\'s entity.',
                 onChanged: _loadParentReferenceOptions)),
+            // the row form the fixed rule picks among two or more forms (FD45 A):
+            // said while the stored one is that pick; never stored (DS4.1)
+            if (_chosenForYou != null && _chosenForYou == _selectedDataFormRef)
+              testId('configEditor.gridDataForm.chosenForYou', Text('chosen for you',
+                  style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade600, fontStyle: FontStyle.italic))),
             testId('configEditor.gridAllowAdd', CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
@@ -1561,7 +1624,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && !exprTypeChanged && !exprBaseClassChanged && !exprBodyChanged && !exprDescChanged
         && !filterInjectableRefChanged && !visibilityExprRefChanged && !validityExprRefChanged
         && !labelChanged
-        && !(n.hasEntityField && (_formSave != n.formSave || _formDelete != n.formDelete))
+        && !(n.hasEntityField && (_formSave != n.formSave || _formDelete != n.formDelete || _formHeight != n.formHeight))
         && !(n.isContextBinding && ((_contextTarget ?? '') != (n.contextTarget ?? '')
             || (_contextSource ?? '') != (n.contextSource ?? '')))
         && !(n.hasTypeField && (_parentReference ?? '') != (n.parentReference ?? ''))
@@ -1588,6 +1651,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       // the default (Save on, Delete off) is sent as empty: no row means the default
       if (_formSave != n.formSave) values.add(ChildValueInput.text('DataFormSave', _formSave ? null : 'false'));
       if (_formDelete != n.formDelete) values.add(ChildValueInput.text('DataFormDelete', _formDelete ? 'true' : null));
+      if (_formHeight != n.formHeight) {
+        values.add(ChildValueInput.enumValue('DataFormHeight', _formHeight == 'scroll' ? null : _formHeight, code: '${code}_height'));
+      }
     } else if (n.hasTypeField) {
       if (typeChanged) values.add(ChildValueInput.enumValue('DataFormElementType', _selectedType, code: '${code}_type'));
       if (labelChanged) values.add(ChildValueInput.text('DataFormElementLabel', emptyToNull(_inputLabelCtrl.text)));

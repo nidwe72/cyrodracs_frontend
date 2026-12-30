@@ -293,6 +293,16 @@ class AppConfigNode {
   bool get formSave => formTree?['save'] != false;
   /// A form's flag Delete (its tree's `delete`; off unless stored on).
   bool get formDelete => formTree?['delete'] == true;
+  /// A form's height (3-9): `scroll` (the default) or `fillWindow`
+  /// (formDesigner.md DS3.9; in the Form's panel since D2b).
+  String get formHeight => formTree?['height'] as String? ?? 'scroll';
+  /// A form whose content holds a Wizard: its own buttons, the flags Save
+  /// and Delete do not apply (formDesigner.md DS3.9, D2-12).
+  bool get formIsWizard {
+    final content = formTree?['content'];
+    final children = content is Map ? content['children'] : null;
+    return children is List && children.any((c) => c is Map && c['kind'] == 'Wizard');
+  }
 
   /// True when this instance node exposes a "dataBinding" field (DataFormElement).
   bool get hasDataBindingField => typeCode == 'DataFormElement';

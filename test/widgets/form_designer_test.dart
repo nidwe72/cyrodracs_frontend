@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cyrodracs_frontend/app_config_editor/app_config_editor_view.dart';
 import 'package:cyrodracs_frontend/app_config_editor/app_config_service.dart';
+import 'package:cyrodracs_frontend/app_config_editor/config_kinds.dart';
 import 'package:cyrodracs_frontend/app_config_editor/designer/designer_model.dart';
 import 'package:cyrodracs_frontend/basic/form_renderer_view.dart';
 import 'package:cyrodracs_frontend/models/app_config_node.dart';
@@ -23,31 +24,14 @@ import '../support/finders.dart';
 /// first undo of a step on another form opening it, the Preview with its
 /// record picker, and the banner of a form nothing opens.
 void main() {
-  final fixture = _flatContactForm((jsonDecode(File('test/fixtures/demo_forms.json').readAsStringSync()) as Map)['appConfig']
-      as Map<String, dynamic>);
+  final fixture = (jsonDecode(File('test/fixtures/demo_forms.json').readAsStringSync()) as Map)['appConfig']
+      as Map<String, dynamic>;
   final source = jsonEncode(fixture);
   Set<String> refs(String key) => {for (final m in RegExp('"$key": "(\\w+)"').allMatches(source)) m[1]!};
 
-  Map<String, dynamic> prop(String name, String typeCode, {bool required = false, List<String>? enums}) =>
-      {'name': name, 'typeCode': typeCode, 'javaType': 'java.lang.String', 'multiValued': false, 'default': null,
-       'required': required, 'valueSet': null, 'enumValues': enums};
-  Map<String, dynamic> rel(String name, List<String> kinds, {bool multiple = false}) =>
-      {'name': name, 'multiple': multiple, 'ordered': multiple, 'allowedKinds': kinds, 'typeCode': null};
-  final kindsJson = <Map<String, dynamic>>[
-    {'code': 'DataForm', 'properties': [prop('entity', 'DataFormEntityType')],
-     'relations': [rel('title', ['FormTitle']), rel('content', ['FormContent'])]},
-    {'code': 'FormTitle', 'properties': [], 'relations': [rel('children', ['Text'], multiple: true)]},
-    {'code': 'FormContent', 'properties': [],
-     'relations': [rel('children', ['DataFormElement', 'Table', 'Group', 'Text', 'Field', 'Action'], multiple: true)]},
-    {'code': 'DataFormElement', 'properties': [], 'relations': []},
-    {'code': 'Table', 'properties': [], 'relations': []},
-    {'code': 'Group', 'properties': [], 'relations': [rel('content', ['GroupContent'])]},
-    {'code': 'GroupContent', 'properties': [], 'relations': [rel('children', ['DataFormElement', 'Table', 'Text'], multiple: true)]},
-    // the required properties as the server's descriptors mark them (BUG-insert, phase 3-7)
-    {'code': 'Text', 'properties': [prop('words', 'TextWords', required: true)], 'relations': []},
-    {'code': 'Field', 'properties': [prop('path', 'FieldPath', required: true)], 'relations': []},
-    {'code': 'Action', 'properties': [prop('type', 'ActionType', required: true, enums: ['SAVE', 'DELETE'])], 'relations': []},
-  ];
+  // the server's kind descriptions, recorded by the demo's FormTreeTransportTest (phase D2b)
+  final kindsJson = (jsonDecode(File('test/fixtures/config_kinds.json').readAsStringSync()) as Map)['configKinds'] as List;
+  final kinds = ConfigKinds.fromJson(kindsJson.cast<Map<String, dynamic>>());
 
   /// The fixture as the configuration query answers it, with the providers,
   /// renderers and expressions its forms name (else they would be red).
@@ -71,7 +55,10 @@ void main() {
 
   late FakeLink link;
   late List<String> undoSteps;
+  late List<Map<String, dynamic>> undoTargets;
   late List<Map<String, dynamic>> formUses;
+  late Map<String, dynamic> stepHurt;
+  late List<Map<String, dynamic>> added;
 
   Map<String, dynamic> completion(String segment, {bool bound = false, String? editor, String? label}) => {
         'segment': segment, 'javaType': 'java.lang.String', 'leaf': true, 'suggestedElementType': editor,
@@ -80,6 +67,9 @@ void main() {
 
   Future<void> pump(WidgetTester tester) async {
     undoSteps = [];
+    undoTargets = [];
+    added = [];
+    stepHurt = {'rules': [], 'fields': [], 'count': 0, 'capped': false, 'exampleId': null, 'exampleLabel': null};
     formUses = [
       {'code': 'contactOverviewForm', 'kind': 'FORM', 'holderId': 3001, 'holderCode': 'overview', 'holderType': 'ViewNode',
        'ownerId': 3001, 'ownerCode': 'overview', 'ownerType': 'ViewNode', 'cleanedUp': false},
@@ -91,7 +81,21 @@ void main() {
         case 'ConfigKinds':
           return {'configKinds': kindsJson};
         case 'EditSession':
-          return {'configEditSession': {'copyTakenAt': '2026-12-29 10:00', 'undoSteps': undoSteps, 'redoSteps': []}};
+          return {'configEditSession': {'copyTakenAt': '2026-12-29 10:00', 'undoSteps': undoSteps, 'redoSteps': [],
+            'undo': undoTargets, 'redo': []}};
+        case 'BindingProposals':
+          return {'bindingProposals': {'entityLabel': 'Address', 'completions': [completion('street', label: 'Street')],
+            'reverseLinks': []}};
+        case 'StepHurt':
+          return {'recordsAStepWouldHurt': stepHurt};
+        case 'ConfigChoices':
+          return {'configChoices': switch (vars['refersTo']) {
+            'form' => ['addressForm', 'contactForm'],
+            'expression' => ['isPerson', 'showJobs'],
+            _ => ['allContacts'],
+          }};
+        case 'KindChange':
+          return {'configKindChange': {'allowed': true, 'reason': null, 'removes': ['column col_street'], 'warnings': []}};
         case 'ConfigIssues':
           return {'configIssues': [
             {'code': 'X', 'severity': 'WARNING', 'nodeId': 1663, 'message': 'name: something to look at'}
@@ -130,12 +134,18 @@ void main() {
           ]}};
         case 'InsertNode':
         case 'MoveNode':
+        case 'MoveNodes':
+        case 'CopyNode':
+        case 'ChangeKind':
         case 'DeleteNode':
         case 'SetChildValues':
         case 'UndoEdit':
           final field = switch (name) {
             'InsertNode' => 'insertConfigNode',
             'MoveNode' => 'moveConfigNode',
+            'MoveNodes' => 'moveConfigNodes',
+            'CopyNode' => 'copyAppConfigNode',
+            'ChangeKind' => 'changeConfigNodeKind',
             'DeleteNode' => 'deleteAppConfigNode',
             'SetChildValues' => 'setAppConfigChildValues',
             _ => 'undoConfigEdit',
@@ -145,12 +155,14 @@ void main() {
           } else {
             undoSteps.insert(0, (vars['edit'] as Map?)?['step'] as String? ?? name);
           }
-          final added = name == 'InsertNode' && (vars['input'] as Map)['code'] == 'email'
-              ? [
-                  {'kind': 'DataFormElement', 'id': 1700, 'code': 'email', 'editor': 'INPUT_EMAIL', 'binding': 'email',
-                   'label': 'Email', 'editable': true}
-                ]
-              : <Map<String, dynamic>>[];
+          if (name == 'InsertNode' && (vars['input'] as Map)['code'] == 'email') {
+            added.add({'kind': 'DataFormElement', 'id': 1700, 'code': 'email', 'editor': 'INPUT_EMAIL', 'binding': 'email',
+                'label': 'Email', 'editable': true});
+          }
+          if (name == 'CopyNode') {
+            added.add({'kind': 'DataFormElement', 'id': 1701, 'code': 'website2', 'editor': 'INPUT_STRING', 'binding': 'website',
+                'editable': true});
+          }
           return {field: config(version: 'v:${undoSteps.length + 1}', extraOverview: added)};
         case 'EntityTypeNames':
           return {'entityTypeNames': ['CONTACT', 'TAG']};
@@ -190,41 +202,95 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  AppConfigNode formNode(AppConfigNode root, String code) =>
+      root.children.firstWhere((c) => c.isCollection && c.label == 'dataForms').children.firstWhere((f) => f.label == code);
+  DesignerForm model(String code, {Map<String, dynamic>? json, List<ConfigIssueInfo> issues = const []}) {
+    final root = AppConfigNode.fromJson(json ?? config());
+    return designerForm(formNode(root, code), kinds: kinds, root: root, issues: issues)!;
+  }
+
   test('the canvas reads a form tree: boxes, badges, red boxes and ⚠ by node id', () {
-    final root = AppConfigNode.fromJson(config());
-    final forms = root.children.firstWhere((c) => c.isCollection && c.label == 'dataForms');
-    final contact = forms.children.firstWhere((f) => f.label == 'contactForm');
-    final form = designerForm(contact, root: root, issues: const [
+    final form = model('contactForm', issues: const [
       ConfigIssueInfo(code: 'X', severity: 'WARNING', nodeId: 474, message: 'partOf: check it'),
-    ])!;
+    ]);
     expect(form.contentId, 1849);
-    expect(form.boxes.length, 24); // 23 until RIMG (contactForm's Input picture)
+    expect(form.fillsWindow, isTrue);
     final first = form.box(428)!;
     expect(first.title, 'Input firstName · INPUT_STRING');
     expect(first.badges, contains('👁 isPerson ← kind'));
-    final jobs = form.boxes.firstWhere((b) => b.code == 'jobs');
+    final jobs = form.boxByCode('jobs')!;
     expect(jobs.isTable, isTrue);
     expect(jobs.badges.first, startsWith('👁 showJobs'));
-    expect(form.boxes.firstWhere((b) => b.code == 'addresses').columns.map((c) => c.code), contains('col_street'));
+    expect(form.boxByCode('addresses')!.columns.map((c) => c.code), contains('col_street'));
     expect(form.box(469)!.warnings, ['partOf: check it']); // a warning on a row of the piece
 
     // a missing expression makes a red box
-    final broken = AppConfigNode.fromJson(config()..['expressions'] = <Map<String, dynamic>>[]);
-    final contact2 = broken.children.firstWhere((c) => c.isCollection && c.label == 'dataForms').children.first;
-    expect(designerForm(contact2, root: broken)!.box(428)!.problems, ['expression isPerson does not exist']);
+    final broken = model('contactForm', json: config()..['expressions'] = <Map<String, dynamic>>[]);
+    expect(broken.box(428)!.problems, ['expression isPerson does not exist']);
     expect(labelOf('foundedYear'), 'Founded year');
     expect(newCode('email', {'email', 'email2'}), 'email3');
   });
 
-  test('a stored Action is a known box: "Action <code> · <type>" with its label (phase 3-7)', () {
-    final root = AppConfigNode.fromJson(config());
-    final forms = root.children.firstWhere((c) => c.isCollection && c.label == 'dataForms');
-    final form = designerForm(forms.children.firstWhere((f) => f.label == 'tActions'), root: root)!;
-    final box = form.boxes.firstWhere((b) => b.code == 'tActionsButtons');
-    final action = box.children.single;
-    expect(action.known, isTrue);
-    expect(action.title, 'Action tActionsSaveAgain · SAVE');
-    expect(action.subtitle, '"Save the address"');
+  test('contactForm: one Tabs with four pages, the Boxes inside, places by slot code (D2-1, DS3.6)', () {
+    final form = model('contactForm');
+    final tabs = form.boxByCode('contactForm_tabs')!;
+    final pages = tabs.slots.single.pieces;
+    expect(pages.map((p) => p.code), ['tabDetails', 'tabAddresses', 'tabJobs', 'tabTagsEvents']);
+    expect(pages.first.isPage, isTrue);
+    expect(pages.first.title, 'Tab tabDetails · "Details"');
+    expect(tabs.slots.single.holds, PlaceHolds.tabs);
+    expect(tabs.slots.single.gapId, 'designer.gap.contactForm_tabs');
+    final details = pages.first.slots.single;
+    expect(details.holds, PlaceHolds.fields);
+    expect(details.pieces.map((p) => p.code), containsAll(['name_row', 'born_row']));
+    expect(form.boxByCode('name_row')!.slots.single.pieces.map((p) => p.code), contains('firstName'));
+    expect(form.content!.gapId, 'designer.gap');
+  });
+
+  test('contactOverviewForm: the Group name with its title and content slots; the form ghosts', () {
+    final form = model('contactOverviewForm');
+    expect(form.boxes.map((b) => b.code), ['note', 'kind', 'active', 'nationality', 'name', 'website']);
+    final name = form.boxByCode('name')!;
+    expect(name.slots.map((s) => s.name), ['title', 'content']);
+    expect(name.slots.last.code, 'name_content');
+    expect(name.slots.last.pieces.single.code, 'name_value');
+    expect(name.slots.last.place, 'Group name · content');
+    expect(form.actions.map((g) => g.text), ['Save · on', 'Delete · off']);
+    expect(form.actions.first.testId, 'designer.ghost.contactOverviewForm.save');
+  });
+
+  test('tTableSlots: the slots of a Table and its ghosts from the flags, the off ones too (DS3.8)', () {
+    final t = model('tTableSlots').boxByCode('tSlotsAddresses')!;
+    expect(t.slots.map((s) => s.name), containsAll(['title', 'actions', 'rowActions', 'empty', 'footer']));
+    final actions = t.slots.firstWhere((s) => s.name == 'actions');
+    expect(actions.holds, PlaceHolds.actions);
+    expect(actions.pieces.map((p) => p.code), ['tSlotsAddAnother'], reason: 'the server ghost has no row');
+    expect(actions.ghosts.map((g) => g.text), ['Add · on']);
+    final rows = t.slots.firstWhere((s) => s.name == 'rowActions');
+    expect(rows.ghosts.map((g) => g.text), containsAll(['Edit · on', 'Delete · off: allowDelete off']));
+  });
+
+  test('newEventWizard: three steps, the wizard buttons and the summary ghost (DS3.9)', () {
+    final form = model('newEventWizard');
+    expect(form.isWizard, isTrue);
+    final steps = form.boxByCode('eventSteps')!.slots.single.pieces;
+    expect(steps.map((s) => s.code), ['seriesAndYear', 'whenAndWhere', 'priceAndCapacity']);
+    expect(form.actions.map((g) => g.text), ['Cancel', 'Back', 'Next', 'Finish']);
+    expect(steps.last.slots.single.ghosts.map((g) => g.text), ['Summary']);
+    expect(steps.first.slots.single.ghosts, isEmpty);
+  });
+
+  test('the verdicts: a Wizard only alone in a form, a Tab only in a Tabs, no field inside a display piece', () {
+    final form = model('contactForm');
+    final details = form.boxByCode('tabDetails')!.slots.single;
+    expect(placeVerdict(details, const Placing(kind: 'Wizard', label: 'Wizard')).ok, isFalse);
+    expect(placeVerdict(details, const Placing(kind: 'Tab', label: 'Tab')).ok, isFalse);
+    expect(placeVerdict(details, const Placing(kind: inputKind, label: 'Input email')).ok, isTrue);
+    final overview = model('contactOverviewForm');
+    final noteContent = overview.boxByCode('note')!.slots.last;
+    final v = placeVerdict(noteContent, const Placing(kind: inputKind, label: 'Input email'));
+    expect(v.ok, isFalse);
+    expect(v.reason, contains('Alert note'));
   });
 
   testWidgets('the switch shows for a form piece; the canvas and the tree share the selection', (tester) async {
@@ -307,8 +373,8 @@ void main() {
       await designer(tester);
       await tester.tap(byTestId('designer.tab.pieces'));
       await tester.pumpAndSettle();
-      expect(tester.widget<ListTile>(find.descendant(of: byTestId('designer.piece.Action'), matching: find.byType(ListTile))).enabled,
-          isFalse, reason: 'no Action in the Pieces tab (FD41)');
+      expect(byTestId('designer.piece.Action'), findsNothing, reason: 'no Action in the Pieces tab (FD41)');
+      expect(byTestId('designer.piece.DataFormElement'), findsNothing, reason: 'Inputs come from the Fields tab');
       await tester.tap(byTestId('designer.piece.$kind'));
       await tester.pumpAndSettle();
       await tester.tap(byTestId('designer.gap.0'));
@@ -330,7 +396,7 @@ void main() {
     });
   }
 
-  testWidgets('a reverse link becomes a Table with its link, row form and columns in one step', (tester) async {
+  testWidgets('a reverse link becomes an empty editable Table with its link and row form in one step (b8)', (tester) async {
     await pump(tester);
     await openOverview(tester);
     await tapRow(tester, 'website');
@@ -347,13 +413,9 @@ void main() {
     expect(input['values'], [
       {'typeCode': 'ParentReference', 'code': 'contact', 'enumValue': null},
       {'typeCode': 'GridDataFormRef', 'code': 'addressForm', 'enumValue': null},
+      {'typeCode': 'TableEditable', 'code': 'true', 'enumValue': null},
     ]);
-    final children = input['children'] as List;
-    expect(children.map((c) => (c as Map)['code']), ['addresses_type', 'addresses_street', 'addresses_postalCode', 'addresses_city']);
-    expect((children[2] as Map)['values'], [
-      {'typeCode': 'GridTableColumnKey', 'code': 'postalCode', 'enumValue': null},
-      {'typeCode': 'GridTableColumnHeader', 'code': 'Postal code', 'enumValue': null},
-    ]);
+    expect(input['children'], anyOf(isNull, isEmpty), reason: 'no columns: the admin adds them (DS4.1)');
   });
 
   testWidgets('delete shows who uses the piece; the reload entries go with it (DS4.4)', (tester) async {
@@ -362,6 +424,9 @@ void main() {
     await expand(tester, 'dataForms');
     await expand(tester, 'contactForm');
     await expand(tester, 'contactForm_content');
+    await expand(tester, 'contactForm_tabs');
+    await expand(tester, 'tabDetails');
+    await expand(tester, 'tabDetails_content');
     await tapRow(tester, 'kind');
     await tester.tap(byTestId('treeEditor.delete'));
     await tester.pumpAndSettle();
@@ -460,6 +525,10 @@ void main() {
     await openOverview(tester);
     await tapRow(tester, 'website');
     // a step in contactOverviewForm: website up
+    undoTargets = [
+      {'name': 'move website up', 'targetKind': 'FORM', 'targetId': 1641, 'targetCode': 'contactOverviewForm',
+       'nodeIds': [1667]},
+    ];
     await tester.tap(byTestId('treeEditor.up'));
     await tester.pumpAndSettle();
     expect(link.calls.where((c) => c.operationName == 'MoveNode'), hasLength(1));
@@ -472,7 +541,7 @@ void main() {
     await tester.pumpAndSettle();
     await expand(tester, 'contactForm');
     await expand(tester, 'contactForm_content');
-    await tapRow(tester, 'firstName');
+    await tapRow(tester, 'contactForm_tabs');
     await designer(tester);
     expect(find.text('Form contactForm · Contact'), findsOneWidget);
     final undo = tester.widget<IconButton>(find.descendant(of: byTestId('treeEditor.undo'), matching: find.byType(IconButton)));
@@ -532,31 +601,146 @@ void main() {
     await tapRow(tester, 'dataForms');
     expect(byTestId('editor.mode.designer'), findsNothing);
   });
-}
 
-/// The demo's contactForm with its fields back in the content slot, in tree
-/// order (phase 3-9): since 3-9 they stand in tabs (and in the Boxes name_row
-/// and born_row), which the designer does not draw yet (FD39 B, designer
-/// phase D3); these tests keep checking the canvas on the long form.
-Map<String, dynamic> _flatContactForm(Map<String, dynamic> appConfig) {
-  for (final f in (appConfig['dataForms'] as List).cast<Map<String, dynamic>>()) {
-    if (f['code'] != 'contactForm') continue;
-    final content = (f['tree'] as Map<String, dynamic>)['content'] as Map<String, dynamic>;
-    final flat = <Object?>[];
-    void walk(List<Object?> nodes) {
-      for (final n in nodes.cast<Map<String, dynamic>>()) {
-        // a FormRef (phones since phase 3-10) is a plain box of a later kind
-        if (n['kind'] == 'DataFormElement' || n['kind'] == 'Table' || n['kind'] == 'FormRef') {
-          flat.add(n);
-        } else {
-          final slot = n['content'];
-          walk(((slot is Map ? slot['children'] : n['children']) as List?) ?? const []);
-        }
-      }
+  testWidgets('a field into the Alert note is refused with its reason on the line under the toolbar (DS4.2)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.field.email'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.gap.note_content.0'));
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'InsertNode'), isEmpty);
+    expect(byTestId('designer.refusal'), findsOneWidget);
+    final said = tester.widget<Text>(find.descendant(of: byTestId('designer.refusal'), matching: find.byType(Text)).first).data;
+    expect(said, contains('Alert note'));
+  });
+
+  testWidgets('a field under a rule asks first: Cancel adds nothing, "Add anyway" adds it (DS4.19)', (tester) async {
+    await pump(tester);
+    stepHurt = {'rules': ['isPerson'], 'fields': ['Email'], 'count': 12, 'capped': false, 'exampleId': 7,
+      'exampleLabel': 'Donau Software GmbH'};
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.field.email'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.gap.6'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.ask.visibility'), findsOneWidget);
+    expect(find.textContaining('12'), findsWidgets);
+    expect(find.textContaining('Donau Software GmbH'), findsWidgets);
+    final hurt = link.calls.singleWhere((c) => c.operationName == 'StepHurt');
+    expect((hurt.variables['input'] as Map)['bindings'], ['email']);
+    expect((hurt.variables['input'] as Map)['formCode'], 'contactOverviewForm');
+    await tester.tap(byTestId('designer.ask.cancel'));
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'InsertNode'), isEmpty);
+
+    await tester.tap(byTestId('designer.gap.6'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.ask.ok'));
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'InsertNode'), hasLength(1));
+  });
+
+  testWidgets('the right-click menu: Duplicate copies without a dialog, Ctrl+D too (FD75 A, D2-16)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.box.website'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    for (final e in ['delete', 'duplicate', 'rename']) {
+      expect(byTestId('designer.menu.$e'), findsOneWidget);
     }
+    expect(byTestId('designer.menu.changeToTable'), findsNothing, reason: 'an Input changes to nothing');
+    await tester.tap(byTestId('designer.menu.duplicate'));
+    await tester.pumpAndSettle();
+    final copy = link.calls.singleWhere((c) => c.operationName == 'CopyNode');
+    expect(copy.variables['id'], 1667);
+    expect(copy.variables['newCode'], isNull, reason: 'the smallest free number, from the server (D2-22)');
+    expect((copy.variables['edit'] as Map)['step'], 'duplicate website');
+    expect(byTestId('designer.box.website2'), findsOneWidget);
 
-    walk((content['children'] as List).cast<Object?>());
-    content['children'] = flat;
-  }
-  return appConfig;
+    // the tree's Copy… is the same Duplicate (FD75 A)
+    expect(byTestId('treeEditor.copy'), findsNothing);
+    expect(byTestId('treeEditor.duplicate'), findsOneWidget);
+    await tester.tap(byTestId('designer.box.website'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'CopyNode'), hasLength(2));
+  });
+
+  testWidgets('Change to inline forms: the confirmation lists what goes, then one step (DS4.17)', (tester) async {
+    await pump(tester);
+    await expand(tester, 'default');
+    await expand(tester, 'dataForms');
+    await expand(tester, 'tTableSlots');
+    await expand(tester, 'tTableSlots_content');
+    // a non-table piece first: a selected Table's sidebar loads the columns of its rows
+    await tapRow(tester, 'tSlotsNote');
+    await designer(tester);
+    await tester.tap(find.text('Table tSlotsAddresses').first, buttons: kSecondaryButton);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.menu.changeToInlineForms'), findsOneWidget);
+    await tester.tap(byTestId('designer.menu.changeToInlineForms'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.kindChange'), findsOneWidget);
+    expect(find.text('• column col_street'), findsOneWidget);
+    await tester.tap(byTestId('designer.kindChange.ok'));
+    await tester.pumpAndSettle();
+    final change = link.calls.singleWhere((c) => c.operationName == 'ChangeKind');
+    expect(change.variables['id'], 100964);
+    expect(change.variables['kind'], 'FormRef');
+  });
+
+  testWidgets("a container's Rules: a new rule asks the question before it is saved (DS4.19, b10)", (tester) async {
+    await pump(tester);
+    stepHurt = {'rules': ['showJobs'], 'fields': ['name_value'], 'count': 3, 'capped': false, 'exampleId': 8,
+      'exampleLabel': 'Huber, Lena'};
+    await openOverview(tester);
+    await tapRow(tester, 'name');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(byTestId('pieceEditor.rules'), findsOneWidget);
+    await tester.tap(byTestId('pieceEditor.rule.expression'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('showJobs').last);
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('pieceEditor.save'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.ask.visibility'), findsOneWidget);
+    final hurt = link.calls.singleWhere((c) => c.operationName == 'StepHurt');
+    expect((hurt.variables['input'] as Map)['containerId'], 1663);
+    expect((hurt.variables['input'] as Map)['expressionRef'], 'showJobs');
+    await tester.tap(byTestId('designer.ask.ok'));
+    await tester.pumpAndSettle();
+    final save = link.calls.singleWhere((c) => c.operationName == 'SetChildValues');
+    expect((save.variables['input'] as Map)['values'], [
+      {'typeCode': 'VisibilityRule/VisibilityExpressionRef', 'code': 'showJobs', 'enumValue': null},
+      {'typeCode': 'VisibilityRule/VisibilityRulePath', 'code': null, 'enumValue': null},
+      {'typeCode': 'VisibilityRule/VisibilityRuleNegate', 'code': null, 'enumValue': null},
+    ]);
+  });
+
+  testWidgets("a wizard form greys Save and Delete in the Form's panel; the height is a choice (DS3.9)", (tester) async {
+    await pump(tester);
+    await expand(tester, 'default');
+    await expand(tester, 'dataForms');
+    await tapRow(tester, 'newEventWizard');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(byTestId('configEditor.formWizardButtons'), findsOneWidget);
+    CheckboxListTile box(String id) =>
+        tester.widget<CheckboxListTile>(find.descendant(of: byTestId(id), matching: find.byType(CheckboxListTile)));
+    expect(box('configEditor.formSave').onChanged, isNull);
+    expect(box('configEditor.formDelete').onChanged, isNull);
+    expect(byTestId('configEditor.formHeight'), findsOneWidget);
+  });
 }

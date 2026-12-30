@@ -8,7 +8,8 @@
 // only change. Phase 3-11: the AppConfig document asks for a view's
 // `addFormRef` too (the form "+ Add" opens, a wizard), changed in the
 // fixture by hand. Phase 1b-9: a renderer's `template` is no longer asked
-// (the templates are gone, V0082), removed from the fixture by hand.
+// (the templates are gone, V0082), removed from the fixture by hand. Phase
+// D2b: the evaluation asks `writtenBy` (DS4.20), added to the fixture by hand.
 import 'dart:convert';
 import 'dart:io';
 
