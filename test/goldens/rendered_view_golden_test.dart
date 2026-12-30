@@ -8,6 +8,8 @@ import 'dart:ui' as ui;
 import 'package:cyrodracs_frontend/core/rendered.dart';
 import 'package:cyrodracs_frontend/core/tokens.dart';
 import 'package:cyrodracs_frontend/theme/token_theme.dart';
+import 'package:cyrodracs_frontend/widgets/grid/rendered_cell.dart';
+import 'package:cyrodracs_frontend/widgets/grid/trina_grid_adapter.dart';
 import 'package:cyrodracs_frontend/widgets/grid/trina_grid_theme.dart';
 import 'package:cyrodracs_frontend/widgets/rendered/icon_names.dart';
 import 'package:cyrodracs_frontend/widgets/rendered/rendered_view.dart';
@@ -788,5 +790,99 @@ void main() {
     expect(tester.takeException(), isNull);
     await expectLater(picture(tester, key), matchesGoldenFile('rendered/gallery_2b.png'));
   });
-}
 
+  // ---- phase 3-8: Each shown as a table (renderables.md RN2.8, P28 A, P41 A) ----
+
+  Map<String, Object?> table(List<(String, String)> rows, {String? more, bool columns = true}) => {
+        'kind': 'Each',
+        'code': 'addresses',
+        'showAs': 'table',
+        'columns': columns
+            ? [
+                {'code': 'col_street', 'header': 'Street'},
+                {'code': 'col_city', 'header': 'City'},
+              ]
+            : <Object>[],
+        'children': [
+          for (final (street, city) in rows)
+            {
+              'kind': 'tableRow',
+              'children': [
+                {'kind': 'tableCell', 'column': 'col_street', 'children': [street]},
+                {'kind': 'tableCell', 'column': 'col_city', 'children': [city]},
+              ],
+            },
+        ],
+        if (more != null) 'more': more,
+      };
+
+  testWidgets('Each shown as a table: page, and list rows that grow with it (P41 A)', (tester) async {
+    const key = ValueKey('eachTable');
+    final federation = table([('Schachgasse 1', 'Wien'), ('Postfach 12', 'Wien')], more: '+1 more');
+    final rows = <Map<String, dynamic>>[
+      {'id': 1, 'name': 'Austrian Chess Federation', 'addresses': 'x', '@filled': {'addresses': tree('t1', [federation])['filled']}},
+      {'id': 2, 'name': 'Leitner, Lukas', 'addresses': ''},
+      {'id': 3, 'name': 'Chess Club Graz', 'addresses': 'x', '@filled': {'addresses': tree('t3', [table([('Sporgasse 3', 'Graz')])])['filled']}},
+    ];
+    TrinaColumn column(String field, double width) => TrinaColumn(
+          title: field,
+          field: field,
+          type: TrinaColumnType.text(),
+          width: width,
+          minWidth: width,
+          enableSorting: false,
+          enableContextMenu: false,
+          enableColumnDrag: false,
+          enableDropToResize: false,
+          suppressedAutoSize: true,
+          renderer: (ctx) {
+            final entity = ctx.row.data as Map<String, dynamic>;
+            final rendered = renderedCellValue(entity, field);
+            return rendered != null
+                ? RenderedCell(rendered)
+                : Align(alignment: AlignmentDirectional.centerStart, child: Text('${entity[field] ?? ''}'));
+          },
+        );
+    final trinaRows = [for (final r in rows) buildTrinaRow(entity: r, fieldKeys: const ['name', 'addresses'])];
+    await pumpPage(
+      tester,
+      Container(
+        key: key,
+        color: Colors.white,
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          caption('Page: a header, a row per item, "+n more"; without columns the item renderer per row'),
+          frame(RenderedView.fromJson(tree('page', [federation]), context: RenderContext.page)),
+          const SizedBox(height: 8),
+          frame(RenderedView.fromJson(tree('noColumns', [table([('Schachgasse 1', 'Wien')], columns: false)]),
+              context: RenderContext.page)),
+          const SizedBox(height: 12),
+          caption('List cells: the rows with a nested table grow, the other keeps 44 px'),
+          SizedBox(
+            width: 520,
+            height: computeGridBodyHeight(
+                rowCount: trinaRows.length,
+                headerHeight: kTrinaColumnHeightNoFilter,
+                rowHeights: trinaRows.map((r) => r.height)),
+            child: TrinaGrid(
+              columns: [column('name', 220), column('addresses', 280)],
+              rows: trinaRows,
+              rowWrapper: variableRowHeights(trinaRows),
+              configuration: trinaGridConfigForApp(columnHeight: kTrinaColumnHeightNoFilter),
+            ),
+          ),
+        ]),
+      ),
+      size: const Size(700, 700),
+    );
+    expect(tester.takeException(), isNull, reason: 'no overflow');
+    expect(trinaRows.map((r) => r.height).toList(),
+        [4 * kNestedTableLine + kNestedTableRowPadding, null, 2 * kNestedTableLine + kNestedTableRowPadding],
+        reason: 'a header, two rows, more: 4 lines; a header and one row: 2 lines');
+    final lukas = tester.getTopLeft(find.text('Leitner, Lukas')).dy;
+    final graz = tester.getTopLeft(find.text('Chess Club Graz')).dy;
+    expect(graz - lukas, closeTo(kTrinaRowHeight + 1 + (2 * kNestedTableLine + kNestedTableRowPadding - kTrinaRowHeight) / 2, 1.5),
+        reason: 'Lukas\'s row keeps 44 px (+ border); the next row is taller, its name centred in it');
+    await expectLater(picture(tester, key), matchesGoldenFile('rendered/each_table.png'));
+  });
+}

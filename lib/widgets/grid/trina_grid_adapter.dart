@@ -6,6 +6,7 @@ import 'trina_grid_header.dart';
 import 'trina_grid_theme.dart'
     show kTrinaCellBorderWidth, kTrinaRowHeight, kTrinaScrollbarThickness;
 import '../test_id.dart';
+import '../../core/rendered.dart' show kNestedTableLine, nestedTableLines;
 
 /// Computes the bounded pixel height for an embedded GRID's TrinaGrid host
 /// per gridElement.md G1.6.8 — sum of header height,
@@ -22,13 +23,47 @@ import '../test_id.dart';
 /// `form_renderer_view.dart`). The "+1 for empty state" convention keeps
 /// the no-rows message visible without hardcoding a separate empty
 /// height.
+///
+/// [rowHeights] (phase 3-8, renderables.md RN2.8, parley P41 A): the rows' own heights
+/// ([TrinaRow.height], set by [rowHeightFor] for a row with a nested
+/// table); a row without one counts [rowHeight].
 double computeGridBodyHeight({
   required int rowCount,
   required double headerHeight,
   double rowHeight = kTrinaRowHeight,
+  Iterable<double?> rowHeights = const [],
 }) {
   final dataRows = rowCount == 0 ? 1 : rowCount;
-  return headerHeight + dataRows * (rowHeight + kTrinaCellBorderWidth) + kTrinaScrollbarThickness;
+  var extra = 0.0;
+  for (final h in rowHeights) {
+    if (h != null && h > rowHeight) extra += h - rowHeight;
+  }
+  return headerHeight + dataRows * (rowHeight + kTrinaCellBorderWidth) + extra + kTrinaScrollbarThickness;
+}
+
+/// The row wrapper a grid needs when [rows] hold a grown row (phase 3-8,
+/// P41 A; the TrinaGrid check): TrinaGrid lays its rows out with one fixed
+/// extent unless a row wrapper is set (and
+/// `rowWrapperIsConstantHeight` is false, its default), so a grid with a
+/// grown row gets this identity wrapper and honours [TrinaRow.height]; a
+/// grid without one keeps the fixed extent (null).
+RowWrapper? variableRowHeights(Iterable<TrinaRow> rows) =>
+    rows.any((r) => r.height != null) ? (context, rowWidget, row, stateManager) => rowWidget : null;
+
+/// The vertical room around a nested table in a row (phase 3-8).
+const double kNestedTableRowPadding = 12;
+
+/// The height of the list row of [entity] (phase 3-8, renderables.md RN2.8, parley
+/// P41 A): a row whose renderer cells (`@filled`) hold an Each shown as a table
+/// grows to that table's lines (header, rows, more words; [kNestedTableLine]
+/// each); every other row keeps the fixed height (null).
+double? rowHeightFor(Map<String, dynamic>? entity) {
+  final trees = entity?['@filled'];
+  if (trees is! Map) return null;
+  final lines = nestedTableLines(trees.values.toList());
+  if (lines == 0) return null;
+  final h = lines * kNestedTableLine + kNestedTableRowPadding;
+  return h > kTrinaRowHeight ? h : null;
 }
 
 /// Builds a [TrinaColumn] for the project's table surfaces.
@@ -199,6 +234,8 @@ TrinaRow<Map<String, dynamic>> buildTrinaRow({
     cells: cells,
     data: entity,
     metadata: metadata,
+    // a row with a nested table grows (phase 3-8, P41 A); all others keep 44 px
+    height: rowHeightFor(entity),
   );
 }
 

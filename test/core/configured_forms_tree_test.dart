@@ -25,9 +25,9 @@ void main() {
   final root = AppConfigNode.fromJson(config);
   final codes = [for (final f in config['dataForms'] as List) (f as Map)['code'] as String];
 
-  test('the fixture: 19 forms, each with its tree', () {
-    // 18 until phase 3-7 (the test form tActions)
-    expect(codes.length, 19);
+  test('the fixture: 20 forms, each with its tree', () {
+    // 18 until phase 3-7 (the test form tActions), 19 until 3-8 (tTableSlots)
+    expect(codes.length, 20);
     for (final f in config['dataForms'] as List) {
       expect(((f as Map)['tree'] as Map)['v'], 1, reason: f['code'] as String);
     }
@@ -81,8 +81,9 @@ void main() {
         }
       }
     }
-    // 108 until V0076 (phase 3-6): contactOverviewForm's five display elements are pieces; tActions' Input since 3-7
-    expect((fields, tables), (88, 16), reason: "104 elements, 16 of them tables (renderables.md RN15.16, 3-2)");
+    // 108 until V0076 (phase 3-6): contactOverviewForm's five display elements are pieces; tActions' Input since 3-7;
+    // tTableSlots' Input and Table since 3-8
+    expect((fields, tables), (89, 17), reason: "106 elements, 17 of them tables (renderables.md RN15.16, 3-2)");
   });
 
   // phase 3-7 (renderables.md RN15.16 "3-7 built", P97 A): the actions slot the
@@ -112,6 +113,30 @@ void main() {
     final v1 = FormDescription('f', elements: const []);
     expect(v1.actions.single.key, 'f_save');
     expect(FormDescription.fromJson({'v': 2, 'code': 'g', 'content': {'children': []}}).actions.single.type, 'SAVE');
+  });
+
+  // phase 3-8 (renderables.md RN15.16 "3-8 built"): a table's slots
+  test('a table reads its actions slots and its title, empty and footer slots', () {
+    String row(ActionDescription a) => '${a.key} ${a.type} ${a.framework}';
+    final slots = fromTree.form('tTableSlots')!.elements.firstWhere((e) => e.key == 'tSlotsAddresses');
+    expect(slots.tableActions!.map(row), ['tSlotsAddresses_add ADD true', 'tSlotsAddAnother ADD false']);
+    expect(slots.tableActions![1].label, 'Add an address');
+    expect(slots.tableRowActions!.map(row), ['tSlotsAddresses_edit EDIT true', 'tSlotsOpen EDIT false'],
+        reason: 'the flag Delete is off');
+    expect([slots.tableTitle!.key, slots.tableEmpty!.key, slots.tableFooter!.key],
+        ['tSlotsAddresses_title', 'tSlotsAddresses_empty', 'tSlotsAddresses_footer']);
+    expect(slots.tableSlots.map((p) => p.kind), ['TableTitle', 'TableEmpty', 'TableFooter']);
+    final again = ElementDescription.fromJson(slots.toJson());
+    expect(again.tableRowActions!.map(row), slots.tableRowActions!.map(row));
+    expect(again.tableFooter!.key, 'tSlotsAddresses_footer');
+
+    final contact = fromTree.form('contactForm')!.elements;
+    final addresses = contact.firstWhere((e) => e.key == 'addresses');
+    expect(addresses.tableActions!.map(row), ['addresses_add ADD true']);
+    expect(addresses.tableRowActions!.map(row), ['addresses_edit EDIT true', 'addresses_delete DELETE true']);
+    expect(addresses.tableTitle, isNull);
+    expect(contact.firstWhere((e) => e.key == 'members').tableActions, isEmpty, reason: 'the flag Add is off');
+    expect(contact.firstWhere((e) => e.key == 'registrations').tableRowActions, isEmpty, reason: 'read-only');
   });
 
   test('the tree brings the node ids of binding, provider and renderer', () {

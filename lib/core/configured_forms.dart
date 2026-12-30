@@ -108,6 +108,30 @@ class ConfiguredForms {
         framework: framework,
       );
 
+  /// A table's actions or rowActions slot (phase 3-8): its Actions, the
+  /// framework's (no id, from the flags) first; null when the tree has no
+  /// such slot (a server before 3-8).
+  static List<ActionDescription>? _slotActions(Object? slot) {
+    if (slot is! Map) return null;
+    return [
+      for (final a in (slot['children'] as List?) ?? const [])
+        if (a is Map && a['kind'] == _actionKind && a['code'] is String)
+          _action(a.cast<String, dynamic>(), framework: a['id'] == null),
+    ];
+  }
+
+  /// A table's stored title, empty or footer slot (phase 3-8) as a piece
+  /// keyed by the slot's code: the evaluation fills it like a display piece.
+  static PieceDescription? _slotPiece(Object? slot) {
+    if (slot is! Map || slot['code'] is! String) return null;
+    List<String> strings(Object? list) => [...?(list as List?)?.cast<String>()];
+    return PieceDescription(
+      kind: slot['kind'] as String? ?? 'Box',
+      key: slot['code'] as String,
+      reloadOnChangeOf: strings(slot['autoReloadOnChangeOf']),
+    );
+  }
+
   /// The input fields and tables of [nodes], at any depth, in tree order.
   static List<ElementDescription> _elementsOf(List<FormNodeDescription> nodes) => [
         for (final n in nodes)
@@ -196,6 +220,11 @@ class ConfiguredForms {
       dataFormRef: dataFormRef,
       allowAdd: n['allowAdd'] as bool? ?? true,
       tone: n['tone'] as String?,
+      tableActions: table ? _slotActions(n['actions']) : null,
+      tableRowActions: table ? _slotActions(n['rowActions']) : null,
+      tableTitle: table ? _slotPiece(n['title']) : null,
+      tableEmpty: table ? _slotPiece(n['empty']) : null,
+      tableFooter: table ? _slotPiece(n['footer']) : null,
       rowFormLabel: dataFormRef == null
           ? null
           : (forms.children.where((f) => f.label == dataFormRef).map((f) => f.formLabel).firstOrNull ?? dataFormRef),

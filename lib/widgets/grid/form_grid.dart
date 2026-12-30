@@ -10,6 +10,14 @@
 // ([FormGrid.onDeleteAction], bug-fix plan B6); pending rows can only be
 // removed. Moved out of the form renderer in phase WB3b, behaviour, test
 // IDs and words unchanged.
+//
+// The Table's slots (renderables.md RN2.8, RN15.16 "3-8 built"; phase 3-8):
+// [FormGrid.title] replaces the code in the header, [FormGrid.headerActions]
+// (stored extra Actions of the actions slot) stand beside the "+",
+// [FormGrid.rowActions] (stored extra row Actions) get a column of their own
+// at the row's end, [FormGrid.empty] replaces "No entries." and
+// [FormGrid.footer] stands under the rows. Rows whose cells hold an Each
+// shown as a table grow to their content (P41 A, [rowHeightFor]).
 
 import 'package:flutter/material.dart';
 import 'package:trina_grid/trina_grid.dart';
@@ -66,6 +74,26 @@ class FormGrid extends StatefulWidget {
   /// The stored rows' list model; null: the grid keeps its own.
   final ListModel<Map<String, Object?>>? rows;
 
+  /// The title slot's drawing (phase 3-8); null: the [label].
+  final Widget? title;
+
+  /// Extra buttons of the actions slot (phase 3-8), before the "+".
+  final List<Widget> headerActions;
+
+  /// Extra row actions of the rowActions slot (phase 3-8), drawn for every
+  /// saved row in a column at the row's end.
+  final List<GridRowAction> rowActions;
+
+  /// The empty slot's drawing (phase 3-8); null: "No entries."
+  final Widget? empty;
+
+  /// The footer slot's drawing (phase 3-8), under the rows; null: none.
+  final Widget? footer;
+
+  /// Draw the delete icon at a saved row's end when [onDeleteAction] is set
+  /// (phase 3-8: false when only a stored row Action deletes).
+  final bool deleteIcon;
+
   const FormGrid({
     super.key,
     required this.label,
@@ -82,10 +110,42 @@ class FormGrid extends StatefulWidget {
     required this.pending,
     this.onRemovePending,
     this.rows,
+    this.title,
+    this.headerActions = const [],
+    this.rowActions = const [],
+    this.empty,
+    this.footer,
+    this.deleteIcon = true,
   });
 
   @override
   State<FormGrid> createState() => _FormGridState();
+}
+
+/// A stored extra Action of a Table's row actions slot (phase 3-8): its
+/// code (test id `grid.<form>.<table>.row.<id>.action.<code>`), its word and
+/// what it runs on a saved row: [delete] the table's delete (after the same
+/// confirmation as the row's delete icon), else [onRun] (the row form);
+/// [destructive] draws it in the destructive colour.
+class GridRowAction {
+  /// Creates a row action.
+  const GridRowAction({required this.code, required this.label, this.onRun, this.delete = false,
+      this.destructive = false});
+
+  /// The Action's code.
+  final String code;
+
+  /// The button's word.
+  final String label;
+
+  /// Runs it for the saved row with this id (not for [delete]).
+  final void Function(int rowId)? onRun;
+
+  /// Deletes the row through the table's delete.
+  final bool delete;
+
+  /// Drawn in the destructive colour.
+  final bool destructive;
 }
 
 class _FormGridState extends State<FormGrid> {
@@ -855,7 +915,7 @@ class _FormGridState extends State<FormGrid> {
   List<TrinaColumn> _buildAllTrinaColumns() {
     final cols = <TrinaColumn>[];
     final hasEdit = widget.onEditAction != null;
-    final hasDelete = widget.onDeleteAction != null;
+    final hasDelete = widget.onDeleteAction != null && widget.deleteIcon;
     final hasRemove = widget.onRemovePending != null;
     final hasTrailing = hasDelete || hasRemove;
 
@@ -925,6 +985,34 @@ class _FormGridState extends State<FormGrid> {
               onTap: () => _confirmDelete(rowId),
             ),
           ));
+        },
+      ));
+    }
+
+    if (widget.rowActions.isNotEmpty) {
+      cols.add(buildTrinaActionColumn(
+        field: '__rowActions',
+        width: 16.0 + 96.0 * widget.rowActions.length,
+        cellRenderer: (ctx) {
+          final entity = entityFromRow(ctx.row);
+          if (ctx.row.metadata?['pending'] == true) return const SizedBox.shrink();
+          final rowId = (entity?['id'] as num?)?.toInt();
+          if (rowId == null) return const SizedBox.shrink();
+          return Row(children: [
+            for (final a in widget.rowActions)
+              Flexible(child: testId('grid.${widget.dataFormCode}.${widget.elementCode}.row.$rowId.action.${a.code}', TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: a.destructive ? FieldColors.of(context).destructive : null,
+                  visualDensity: VisualDensity.compact,
+                  minimumSize: Size.zero,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                ),
+                onPressed: a.delete
+                    ? (widget.onDeleteAction == null ? null : () => _confirmDelete(rowId))
+                    : () => a.onRun?.call(rowId),
+                child: Text(a.label, overflow: TextOverflow.ellipsis, maxLines: 1),
+              ))),
+          ]);
         },
       ));
     }
@@ -1068,7 +1156,10 @@ class _FormGridState extends State<FormGrid> {
               ),
               child: Row(
                 children: [
-                  Text(widget.label, style: AppTheme.panelHeaderTitle),
+                  if (widget.title != null)
+                    Flexible(child: testId('grid.${widget.dataFormCode}.${widget.elementCode}.title', widget.title!))
+                  else
+                    Text(widget.label, style: AppTheme.panelHeaderTitle),
                   if (_rowCountBadge() != null) ...[
                     const SizedBox(width: AppTheme.spacingSm),
                     Text(
@@ -1077,6 +1168,7 @@ class _FormGridState extends State<FormGrid> {
                     ),
                   ],
                   const Spacer(),
+                  for (final a in widget.headerActions) ...[a, const SizedBox(width: AppTheme.spacingSm)],
                   if (widget.onAddRow != null)
                     testId('grid.${widget.dataFormCode}.${widget.elementCode}.add', ActionButton(
                       action: literalAction(widget.addTooltip, () async => widget.onAddRow!(), icon: 'add'),
@@ -1145,6 +1237,7 @@ class _FormGridState extends State<FormGrid> {
             SizedBox(
               height: computeGridBodyHeight(
                 rowCount: _effectiveRows().length,
+                rowHeights: _effectiveRows().map((r) => r.height),
                 headerHeight: _anyColumnFilterable
                     ? kTrinaColumnHeightWithFilter
                     : kTrinaColumnHeightNoFilter,
@@ -1155,6 +1248,7 @@ class _FormGridState extends State<FormGrid> {
                     'grid:${widget.dataFormCode}:${widget.elementCode}:$_gridGeneration'),
                 columns: _buildAllTrinaColumns(),
                 rows: _effectiveRows(),
+                rowWrapper: variableRowHeights(_effectiveRows()),
                 rowColorCallback: _rowColor,
                 configuration: trinaGridConfigForApp(
                   columnHeight: _anyColumnFilterable
@@ -1178,15 +1272,24 @@ class _FormGridState extends State<FormGrid> {
                       )
                     : Padding(
                         padding: const EdgeInsets.all(AppTheme.spacingMd),
-                        child: Text(
-                          widget.entityId == null
-                              ? 'No entries yet. Use + to add.'
-                              : 'No entries.',
-                          style: TextStyle(color: FieldColors.of(context).quietText),
-                        ),
+                        child: widget.empty != null
+                            ? testId('grid.${widget.dataFormCode}.${widget.elementCode}.empty', widget.empty!)
+                            : Text(
+                                widget.entityId == null
+                                    ? 'No entries yet. Use + to add.'
+                                    : 'No entries.',
+                                style: TextStyle(color: FieldColors.of(context).quietText),
+                              ),
                       ),
               )),
             ),
+          if (widget.footer != null) ...[
+            Container(height: 1, color: separatorColor),
+            Padding(
+              padding: AppTheme.panelHeaderPadding,
+              child: testId('grid.${widget.dataFormCode}.${widget.elementCode}.footer', widget.footer!),
+            ),
+          ],
         ],
       ),
       ),

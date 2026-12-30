@@ -1288,6 +1288,8 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                     // Trina wires `rows` into a FilteredList whose addAll
                     // mutates it; the list must be mutable (not const).
                     rows: _trinaRows.toList(),
+                    // rows with a nested table grow (phase 3-8, P41 A)
+                    rowWrapper: variableRowHeights(_trinaRows),
                     configuration: trinaGridConfigForApp(
                       columnHeight: _anyColumnFilterable ? 88 : 44,
                     ),

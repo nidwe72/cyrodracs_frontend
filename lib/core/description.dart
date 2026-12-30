@@ -21,6 +21,14 @@
 // fills from the form's flags Save and Delete, and an Action stored in the
 // content is an [ActionDescription] node. A description without actions
 // (v1, a code-written form, a server before 0.9.0) has the one Save.
+//
+// Since phase 3-8 (renderables.md RN15.16 "3-8 built", P18 A, P32 A) a table
+// has its slots: [ElementDescription.tableActions] and
+// [ElementDescription.tableRowActions] (the framework's Add, Edit and Delete
+// from the table's flags, then stored extra Actions; null: as before 3-8,
+// from the callbacks alone) and the pieces of its title, empty and footer
+// slots ([ElementDescription.tableTitle] …), filled by the evaluation under
+// their codes like display pieces.
 
 import 'list_source.dart';
 import 'models/data_form.dart';
@@ -71,8 +79,15 @@ class ActionDescription implements FormNodeDescription {
   /// The type of the action that saves the record.
   static const save = 'SAVE';
 
-  /// The type of the action that deletes the record (asks first).
+  /// The type of the action that deletes the record (asks first); in a
+  /// table's row actions the row.
   static const delete = 'DELETE';
+
+  /// The type of a table's action that opens its row form for a new row (phase 3-8).
+  static const add = 'ADD';
+
+  /// The type of a table's row action that opens its row form for the row (phase 3-8).
+  static const edit = 'EDIT';
 
   /// Creates an action description.
   const ActionDescription({required this.key, required this.type, this.label, this.style, this.framework = false});
@@ -287,6 +302,29 @@ class ElementDescription implements FormNodeDescription {
   /// configured (`WARNING`); null = neutral. In JSON only when set.
   final String? tone;
 
+  /// A table's actions slot (phase 3-8): the framework's Add from the
+  /// table's flags, then stored extra Actions; null: as before 3-8 (the
+  /// "+" from [allowAdd] and the callbacks). In JSON only when set.
+  final List<ActionDescription>? tableActions;
+
+  /// A table's row actions slot (phase 3-8): the framework's Edit and
+  /// Delete from its flags, then stored extras; null: as before 3-8.
+  final List<ActionDescription>? tableRowActions;
+
+  /// A table's stored title slot (phase 3-8), drawn in its header instead of
+  /// its code from what the evaluation filled under the slot's code.
+  final PieceDescription? tableTitle;
+
+  /// A table's stored empty slot (phase 3-8): drawn instead of "No entries."
+  final PieceDescription? tableEmpty;
+
+  /// A table's stored footer slot (phase 3-8): drawn under its rows.
+  final PieceDescription? tableFooter;
+
+  /// The table's stored slots that the evaluation fills (title, empty, footer).
+  List<PieceDescription> get tableSlots =>
+      [if (tableTitle != null) tableTitle!, if (tableEmpty != null) tableEmpty!, if (tableFooter != null) tableFooter!];
+
   /// Creates a description; [widget] defaults to the name of [type].
   ElementDescription({
     required this.key,
@@ -319,6 +357,11 @@ class ElementDescription implements FormNodeDescription {
     this.unknownType,
     this.noneOption = true,
     this.tone,
+    this.tableActions,
+    this.tableRowActions,
+    this.tableTitle,
+    this.tableEmpty,
+    this.tableFooter,
   }) : widget = widget ?? type.name;
 
   /// The attribute path the element reads and writes: its data binding,
@@ -451,6 +494,11 @@ class ElementDescription implements FormNodeDescription {
         'unknownType': unknownType,
         if (!noneOption) 'noneOption': false,
         if (tone != null) 'tone': tone,
+        if (tableActions != null) 'tableActions': [for (final a in tableActions!) a.toJson()],
+        if (tableRowActions != null) 'tableRowActions': [for (final a in tableRowActions!) a.toJson()],
+        if (tableTitle != null) 'tableTitle': tableTitle!.toJson(),
+        if (tableEmpty != null) 'tableEmpty': tableEmpty!.toJson(),
+        if (tableFooter != null) 'tableFooter': tableFooter!.toJson(),
       };
 
   /// Reads a v1 description. Throws a [FormatException] on another
@@ -499,8 +547,22 @@ class ElementDescription implements FormNodeDescription {
       unknownType: json['unknownType'] as String?,
       noneOption: json['noneOption'] as bool? ?? true,
       tone: json['tone'] as String?,
+      tableActions: actions(json['tableActions']),
+      tableRowActions: actions(json['tableRowActions']),
+      tableTitle: piece(json['tableTitle']),
+      tableEmpty: piece(json['tableEmpty']),
+      tableFooter: piece(json['tableFooter']),
     );
   }
+
+  /// Reads a table's actions slot from description JSON; null when absent.
+  static List<ActionDescription>? actions(Object? list) => list is List
+      ? [for (final a in list) ActionDescription.fromJson((a as Map).cast<String, Object?>())]
+      : null;
+
+  /// Reads a table's slot piece from description JSON; null when absent.
+  static PieceDescription? piece(Object? json) =>
+      json is Map ? PieceDescription.fromJson(json.cast<String, Object?>()) : null;
 }
 
 /// The layout of a form's content slot (renderables.md RN15.5, RN15.10):

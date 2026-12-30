@@ -2,7 +2,7 @@
  "appConfig": {
   "id": 1,
   "code": "default",
-  "version": "8af4c5b4:1",
+  "version": "c4cbca89:1",
   "dataForms": [
    {
     "id": 420,
@@ -422,6 +422,8 @@
         "editable": true,
         "dataFormRef": "addressForm",
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "contact",
         "ids": {
          "entityProviderRef": 529,
@@ -504,7 +506,37 @@
            "header": 551
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "addresses_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "addresses_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "addresses_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "addresses_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "addresses_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        },
        {
         "kind": "Table",
@@ -513,6 +545,8 @@
         "editable": true,
         "dataFormRef": "phoneNumberForm",
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "contact",
         "ids": {
          "editable": 554,
@@ -568,7 +602,37 @@
            "header": 568
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "phones_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "phones_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "phones_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "phones_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "phones_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        },
        {
         "kind": "Table",
@@ -580,6 +644,8 @@
         ],
         "dataFormRef": "employmentForm",
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "employee",
         "ids": {
          "editable": 571,
@@ -659,7 +725,37 @@
            "header": 592
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "jobs_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "jobs_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "jobs_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "jobs_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "jobs_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        },
        {
         "kind": "Table",
@@ -672,6 +768,8 @@
         ],
         "dataFormRef": "employmentForm",
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "employer",
         "ids": {
          "entityProviderRef": 595,
@@ -769,7 +867,37 @@
            "header": 623
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "staff_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "staff_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "staff_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "staff_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "staff_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        },
        {
         "kind": "Table",
@@ -781,6 +909,8 @@
         ],
         "dataFormRef": "contactForm",
         "allowAdd": false,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "partOf",
         "ids": {
          "editable": 626,
@@ -823,7 +953,30 @@
            "header": 638
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "members_actions",
+         "children": []
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "members_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "members_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "members_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        },
        {
         "kind": "Table",
@@ -835,6 +988,8 @@
         ],
         "dataFormRef": "eventSeriesForm",
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "organiser",
         "ids": {
          "editable": 641,
@@ -864,7 +1019,37 @@
            "header": 649
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "series_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "series_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "series_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "series_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "series_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        },
        {
         "kind": "Table",
@@ -873,6 +1058,8 @@
         "editable": true,
         "dataFormRef": "contactTagForm",
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "contact",
         "ids": {
          "editable": 652,
@@ -906,7 +1093,37 @@
            "header": 661
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "tags_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "tags_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "tags_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "tags_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "tags_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        },
        {
         "kind": "Table",
@@ -918,6 +1135,8 @@
          "kind"
         ],
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "attendee",
         "ids": {
          "entityProviderRef": 664,
@@ -987,7 +1206,17 @@
            "header": 683
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "registrations_actions",
+         "children": []
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "registrations_rowActions",
+         "children": []
+        }
        }
       ]
      },
@@ -1246,6 +1475,8 @@
         "entityProviderRef": "allEmployments",
         "editable": false,
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "workplace",
         "ids": {
          "entityProviderRef": 750,
@@ -1279,7 +1510,17 @@
            "header": 759
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "employees_actions",
+         "children": []
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "employees_rowActions",
+         "children": []
+        }
        }
       ]
      },
@@ -1545,6 +1786,8 @@
         "entityProviderRef": "allAddresses",
         "editable": false,
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "country",
         "ids": {
          "entityProviderRef": 822,
@@ -1578,7 +1821,17 @@
            "header": 831
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "addresses_actions",
+         "children": []
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "addresses_rowActions",
+         "children": []
+        }
        },
        {
         "kind": "Table",
@@ -1587,6 +1840,8 @@
         "entityProviderRef": "allContacts",
         "editable": false,
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "nationality",
         "ids": {
          "entityProviderRef": 834,
@@ -1606,7 +1861,17 @@
            "header": 839
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "citizens_actions",
+         "children": []
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "citizens_rowActions",
+         "children": []
+        }
        }
       ]
      },
@@ -1683,6 +1948,8 @@
         "editable": true,
         "dataFormRef": "contactTagForm",
         "allowAdd": false,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "tag",
         "ids": {
          "editable": 854,
@@ -1717,7 +1984,30 @@
            "header": 864
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "contacts_actions",
+         "children": []
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "contacts_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "contacts_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "contacts_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        }
       ]
      },
@@ -2129,6 +2419,8 @@
         "editable": true,
         "dataFormRef": "eventForm",
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "series",
         "ids": {
          "editable": 966,
@@ -2186,7 +2478,37 @@
            "header": 981
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "events_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "events_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "events_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "events_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "events_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        },
        {
         "kind": "Table",
@@ -2195,6 +2517,8 @@
         "entityProviderRef": "allRegistrations",
         "editable": false,
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "event.series",
         "ids": {
          "entityProviderRef": 984,
@@ -2254,7 +2578,17 @@
            "header": 1000
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "registrations_actions",
+         "children": []
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "registrations_rowActions",
+         "children": []
+        }
        }
       ]
      },
@@ -2561,6 +2895,8 @@
         "editable": true,
         "dataFormRef": "registrationForm",
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "event",
         "ids": {
          "entityProviderRef": 1079,
@@ -2619,7 +2955,37 @@
            "header": 1095
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "registrations_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "registrations_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "registrations_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "registrations_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "registrations_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
        }
       ]
      },
@@ -3532,6 +3898,8 @@
         "entityProviderRef": "allEmployments",
         "editable": false,
         "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
         "parentReference": "employer",
         "ids": {
          "entityProviderRef": 100722,
@@ -3553,7 +3921,17 @@
            "entityRendererRef": 100728
           }
          }
-        ]
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "tLabelStaff_actions",
+         "children": []
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "tLabelStaff_rowActions",
+         "children": []
+        }
        }
       ]
      },
@@ -3647,6 +4025,193 @@
         "code": "tActions_delete",
         "type": "DELETE",
         "style": "DESTRUCTIVE"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": 100960,
+    "code": "tTableSlots",
+    "entity": "CONTACT",
+    "label": "Framework test table slots",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100960,
+     "code": "tTableSlots",
+     "entity": "CONTACT",
+     "label": "Framework test table slots",
+     "save": true,
+     "delete": false,
+     "ids": {
+      "entity": 100961,
+      "label": 100962
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100963,
+      "code": "tTableSlots_content",
+      "children": [
+       {
+        "kind": "Table",
+        "id": 100964,
+        "code": "tSlotsAddresses",
+        "entityProviderRef": "allAddresses",
+        "editable": true,
+        "dataFormRef": "addressForm",
+        "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": false,
+        "parentReference": "contact",
+        "ids": {
+         "entityProviderRef": 100965,
+         "editable": 100966,
+         "dataFormRef": 100968,
+         "allowDelete": 100969,
+         "parentReference": 100967
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 100970,
+          "code": "col_street",
+          "key": "street",
+          "header": "Street",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 100971,
+           "header": 100972
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 100973,
+          "code": "col_contact",
+          "key": "contact",
+          "header": "All addresses of the contact",
+          "entityRendererRef": "tAddressTable",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 100974,
+           "header": 100975,
+           "entityRendererRef": 100976
+          }
+         }
+        ],
+        "title": {
+         "kind": "TableTitle",
+         "id": 100977,
+         "code": "tSlotsAddresses_title",
+         "children": [
+          {
+           "kind": "Text",
+           "id": 100978,
+           "code": "tSlotsTitleText",
+           "words": "Addresses (test slots)"
+          }
+         ]
+        },
+        "actions": {
+         "kind": "TableActions",
+         "id": 100980,
+         "code": "tSlotsAddresses_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "tSlotsAddresses_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "id": 100981,
+           "code": "tSlotsAddAnother",
+           "type": "ADD",
+           "label": "Add an address",
+           "ids": {
+            "type": 100982,
+            "label": 100983
+           }
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "id": 100984,
+         "code": "tSlotsAddresses_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "tSlotsAddresses_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "id": 100985,
+           "code": "tSlotsOpen",
+           "type": "EDIT",
+           "label": "Open",
+           "ids": {
+            "type": 100986,
+            "label": 100987
+           }
+          }
+         ]
+        },
+        "empty": {
+         "kind": "TableEmpty",
+         "id": 100988,
+         "code": "tSlotsAddresses_empty",
+         "children": [
+          {
+           "kind": "Text",
+           "id": 100989,
+           "code": "tSlotsEmptyText",
+           "words": "No address yet"
+          }
+         ]
+        },
+        "footer": {
+         "kind": "TableFooter",
+         "id": 100991,
+         "code": "tSlotsAddresses_footer",
+         "children": [
+          {
+           "kind": "Text",
+           "id": 100992,
+           "code": "tSlotsFooterText",
+           "words": "Main address first"
+          }
+         ]
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 100994,
+        "code": "tSlotsNote",
+        "editor": "TEXTAREA",
+        "binding": "note",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 100995,
+         "binding": 100996,
+         "editable": 100997
+        }
+       }
+      ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tTableSlots_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tTableSlots_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
        }
       ]
      }

@@ -104,10 +104,15 @@ final class FilledNode extends FilledChild {
   /// Phase R2B adds the leaves Icon and Image and the transport nodes `run`
   /// (a text run with roles, its value `spans`, RN8, P84 A) and `row` (a
   /// child of a FormLayout, its `label`, `empty`, `spanBothColumns`).
+  ///
+  /// Phase 3-8 adds the transport nodes of an Each shown as a table
+  /// (`showAs: table`, its `columns` and `more`): `tableRow` (one item) and
+  /// `tableCell` (one column of it).
   static const Set<String> knownKinds = {
     'EntityRenderer', 'Badge', 'Chip', 'StatusDot', 'Box', 'Stretch', 'Spacing', 'Each', 'EachEmpty', //
     'Group', 'GroupTitle', 'GroupContent', 'Alert', 'AlertTitle', 'AlertContent', 'Separator', 'cell', //
     'Icon', 'Image', 'run', 'row', //
+    'tableRow', 'tableCell', //
   };
 
   /// The layouts this library draws (the `kind` of a container's value
@@ -340,4 +345,33 @@ final class RendererSummary {
 
   /// Whether it is stored as a tree.
   final bool hasTree;
+}
+
+/// The height of one line of an Each shown as a table (phase 3-8,
+/// renderables.md RN2.8, parley P41 A): its header, every row and the more words. A list
+/// row that holds such a table grows to its lines ([nestedTableLines]).
+const double kNestedTableLine = 20;
+
+/// The lines an Each shown as a table needs in the transport tree [json]
+/// (phase 3-8, P41 A): the deepest such table below it counts its header
+/// (when it has columns), its rows and its more words; an empty table its
+/// empty slot as one line; 0 when the tree holds none.
+int nestedTableLines(Object? json) {
+  if (json is List) {
+    var most = 0;
+    for (final c in json) {
+      final n = nestedTableLines(c);
+      if (n > most) most = n;
+    }
+    return most;
+  }
+  if (json is! Map) return 0;
+  if (json['kind'] == 'Each' && json['showAs'] == 'table') {
+    final children = (json['children'] as List?) ?? const [];
+    final rows = children.where((c) => c is Map && c['kind'] == 'tableRow').length;
+    if (rows == 0) return children.isEmpty ? 0 : 1;
+    final header = ((json['columns'] as List?) ?? const []).isEmpty ? 0 : 1;
+    return header + rows + (json['more'] is String ? 1 : 0);
+  }
+  return nestedTableLines(json['children']);
 }

@@ -160,7 +160,67 @@ class FilledPainter {
 
   /// The root: its layout (the default HBoxLayout when it sends none); in a
   /// cell one flowing line ([cellLine]) where it can be one.
-  Widget root(FilledNode node) => (_cell ? cellLine(node) : null) ?? container(node, bounded: boundedWidth);
+  Widget root(FilledNode node) =>
+      (_cell && !_hasTable(node) ? cellLine(node) : null) ?? container(node, bounded: boundedWidth);
+
+  /// True when an Each shown as a table stands in the tree (phase 3-8): a
+  /// cell then draws the tree's layout, the table with its rows (the list
+  /// row grows, P41 A), not one flowing line.
+  bool _hasTable(FilledNode n) =>
+      (n.kind == 'Each' && n.values['showAs'] == 'table') ||
+      n.children.any((c) => c is FilledNode && _hasTable(c));
+
+  /// An Each shown as a read-only table (renderables.md RN2.8, P28 A, P41 A;
+  /// phase 3-8): a header row with the columns' headers (small, secondary),
+  /// a row per item, a cell per column; every line [kNestedTableLine] high
+  /// and one line long (cut with "…"), the more words in a last line; no
+  /// rows: its empty slot. Columns take their content's width.
+  Widget _eachTable(FilledNode n) {
+    final colors = FieldColors.of(buildContext);
+    final rows = [for (final c in n.children) if (c is FilledNode && c.kind == 'tableRow') c];
+    if (rows.isEmpty) {
+      final empty = _slot(n, 'EachEmpty');
+      return empty == null ? const SizedBox.shrink() : container(empty, bounded: false);
+    }
+    final small = TextStyle(fontSize: colors.type.small, color: colors.secondaryText);
+    Widget line(Widget w) => SizedBox(
+        height: kNestedTableLine,
+        child: Padding(
+            padding: EdgeInsetsDirectional.only(end: colors.spacing.medium),
+            child: Align(alignment: AlignmentDirectional.centerStart, child: w)));
+    final columns = (n.values['columns'] as List?) ?? const [];
+    final width = columns.isEmpty ? 1 : columns.length;
+    final painter = FilledPainter(buildContext, RenderContext.cell, boundedWidth: false, highlight: highlight);
+    final table = Table(
+      defaultColumnWidth: const IntrinsicColumnWidth(),
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: [
+        if (columns.isNotEmpty)
+          TableRow(children: [
+            for (final c in columns)
+              line(Text('${(c as Map)['header'] ?? ''}',
+                  style: small.copyWith(fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ]),
+        for (final r in rows)
+          TableRow(
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: colors.quietText.withValues(alpha: 0.25)))),
+            children: [
+              for (var i = 0; i < width; i++)
+                line(i < r.children.length && r.children[i] is FilledNode
+                    ? painter.container(r.children[i] as FilledNode, bounded: false)
+                    : const SizedBox.shrink()),
+            ],
+          ),
+      ],
+    );
+    final more = n.stringValue('more');
+    return ClipRect(
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        table,
+        if (more != null) SizedBox(height: kNestedTableLine, child: Text(more, style: small, maxLines: 1)),
+      ]),
+    );
+  }
 
   /// The style of a text role (renderables.md RN14.7, phase R2B): title in
   /// the type token `title`, medium weight, the strong text colour; caption
@@ -704,6 +764,7 @@ class FilledPainter {
           ? SizedBox(width: size(n.values['size']))
           : SizedBox(height: size(n.values['size'])),
       'Stretch' => const SizedBox.shrink(),
+      'Each' when n.values['showAs'] == 'table' => _eachTable(n),
       // a cell: chips that do not fit are cut at the cell's end (decided while building 1b-4); runs still end in "…"
       'Each' when _cell && n.children.any((c) => c is FilledNode) => ClipRect(
           child: SingleChildScrollView(

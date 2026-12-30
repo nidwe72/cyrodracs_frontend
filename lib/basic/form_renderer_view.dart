@@ -513,7 +513,8 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// redraws on the command "reload".
   void _attachReactions() {
     _subscriptions.add(ReloadOnChangeOf.attach(_controller, widget.form.elements,
-        evaluate: (changed) => _evaluateForm(changedElement: changed), pieces: _pieces(widget.form.content.nodes)));
+        evaluate: (changed) => _evaluateForm(changedElement: changed),
+        pieces: [..._pieces(widget.form.content.nodes), for (final e in widget.form.elements) ...e.tableSlots]));
     for (final e in widget.form.elements) {
       if (e.reloadOnChangeOf.isEmpty) continue;
       _subscriptions.add(_controller.element(e.key).onCommand('reload', (_) {
@@ -1229,6 +1230,12 @@ class _FormRendererViewState extends State<FormRendererView> {
         // rows through the data source, pending rows from the controller.
         DataFormElementType.grid => FormGrid(
             label: e.label,
+            title: _tableSlot(e.tableTitle),
+            empty: _tableSlot(e.tableEmpty),
+            footer: _tableSlot(e.tableFooter),
+            headerActions: _tableHeaderActions(e),
+            rowActions: _tableRowActions(e),
+            deleteIcon: _frameworkAction(e.tableRowActions, ActionDescription.delete),
             dataFormCode: widget.form.code ?? '',
             elementCode: e.key,
             entityId: widget.entityId,
@@ -1240,30 +1247,17 @@ class _FormRendererViewState extends State<FormRendererView> {
             // whenever it names one (G9.6). The parent link comes from the
             // table's parentReference (G9), not from a context binding.
             // A read-only table (not editable) has neither, nor delete (G9.8.4).
-            onAddRow: widget.onGridAction != null && _rowForm(e) != null && !e.isReadOnlyGrid
-                    && (e.dataFormRef == null || e.allowAdd)
-                ? () {
-                    final title = _rowFormTitle(e);
-                    widget.onGridAction!(
-                      targetDataFormRef: _rowForm(e)!,
-                      childLabel: title != null ? 'New $title' : null,
-                      sourceElementCode: e.key,
-                      parentReference: e.parentReference,
-                    );
-                  }
+            // Since phase 3-8 the table's actions slots say which of them it
+            // has (its flags); a description without them as before.
+            onAddRow: _canAddRow(e) && _frameworkAction(e.tableActions, ActionDescription.add)
+                ? () => _addRow(e)
                 : null,
-            onEditAction: widget.onGridAction != null && _rowForm(e) != null && !e.isReadOnlyGrid
-                ? (int rowEntityId) {
-                    widget.onGridAction!(
-                      targetDataFormRef: _rowForm(e)!,
-                      entityId: rowEntityId,
-                      childLabel: _rowFormTitle(e),
-                      sourceElementCode: e.key,
-                      parentReference: e.parentReference,
-                    );
-                  }
+            onEditAction: _canEditRow(e) && _frameworkAction(e.tableRowActions, ActionDescription.edit)
+                ? (int rowEntityId) => _editRow(e, rowEntityId)
                 : null,
             onDeleteAction: widget.onGridDelete != null && !e.isReadOnlyGrid
+                    && (_frameworkAction(e.tableRowActions, ActionDescription.delete)
+                        || _storedAction(e.tableRowActions, ActionDescription.delete))
                 ? (int rowEntityId) async {
                     final error = await widget.onGridDelete!(
                       dataFormCode: widget.form.code ?? '',
@@ -1287,6 +1281,85 @@ class _FormRendererViewState extends State<FormRendererView> {
       },
     );
   }
+
+  // ---- a table's slots (renderables.md RN2.8, RN15.16 "3-8 built"; phase 3-8) ----
+
+  /// May table [e] open its row form for a new row ("+" if the table names
+  /// its row form and allows adding, G9.6; not a read-only table, G9.8.4)?
+  bool _canAddRow(ElementDescription e) =>
+      widget.onGridAction != null && _rowForm(e) != null && !e.isReadOnlyGrid && (e.dataFormRef == null || e.allowAdd);
+
+  /// May table [e] open its row form for a row (whenever it names one, G9.6)?
+  bool _canEditRow(ElementDescription e) => widget.onGridAction != null && _rowForm(e) != null && !e.isReadOnlyGrid;
+
+  void _addRow(ElementDescription e) {
+    final title = _rowFormTitle(e);
+    widget.onGridAction!(
+      targetDataFormRef: _rowForm(e)!,
+      childLabel: title != null ? 'New $title' : null,
+      sourceElementCode: e.key,
+      parentReference: e.parentReference,
+    );
+  }
+
+  void _editRow(ElementDescription e, int rowEntityId) {
+    widget.onGridAction!(
+      targetDataFormRef: _rowForm(e)!,
+      entityId: rowEntityId,
+      childLabel: _rowFormTitle(e),
+      sourceElementCode: e.key,
+      parentReference: e.parentReference,
+    );
+  }
+
+  /// Does the table's actions [slot] hold the framework's action [type] (its
+  /// flag is on)? A description without the slot (before 3-8): yes.
+  static bool _frameworkAction(List<ActionDescription>? slot, String type) =>
+      slot == null || slot.any((a) => a.framework && a.type == type);
+
+  /// Does [slot] hold a stored extra Action of [type]?
+  static bool _storedAction(List<ActionDescription>? slot, String type) =>
+      slot != null && slot.any((a) => !a.framework && a.type == type);
+
+  /// A table's title, empty or footer slot: what the evaluation filled
+  /// under the slot's code (context page); null without the slot.
+  Widget? _tableSlot(PieceDescription? slot) {
+    if (slot == null) return null;
+    final filled = _elementState(slot.key)?.filled;
+    return filled == null ? const SizedBox.shrink() : RenderedView.fromJson(filled, context: RenderContext.page);
+  }
+
+  /// The stored extra Actions of a table's actions slot (type ADD): a button
+  /// with its word (else "Add") that opens the row form like the "+";
+  /// test id `grid.<form>.<table>.action.<code>`. Inert in the Preview.
+  List<Widget> _tableHeaderActions(ElementDescription e) {
+    final out = <Widget>[];
+    for (final a in e.tableActions ?? const <ActionDescription>[]) {
+      if (a.framework || a.type != ActionDescription.add || !_canAddRow(e)) continue;
+      Widget button = testId(
+          'grid.${widget.form.code}.${e.key}.action.${a.key}',
+          ActionButton(
+            key: ValueKey('action.${a.key}'),
+            action: literalAction(a.label ?? 'Add', () async => _addRow(e), icon: 'add'),
+            kind: a.styleOrDefault == 'PRIMARY' ? ActionButtonKind.elevated : ActionButtonKind.text,
+            destructive: a.styleOrDefault == 'DESTRUCTIVE',
+          ));
+      if (widget.preview) button = ExcludeFocus(child: IgnorePointer(child: button));
+      out.add(button);
+    }
+    return out;
+  }
+
+  /// The stored extra Actions of a table's rowActions slot: EDIT opens the
+  /// row form, DELETE deletes after the row delete's confirmation.
+  List<GridRowAction> _tableRowActions(ElementDescription e) => [
+        for (final a in e.tableRowActions ?? const <ActionDescription>[])
+          if (!a.framework && a.type == ActionDescription.edit && _canEditRow(e))
+            GridRowAction(code: a.key, label: a.label ?? 'Edit', onRun: (id) => _editRow(e, id),
+                destructive: a.styleOrDefault == 'DESTRUCTIVE')
+          else if (!a.framework && a.type == ActionDescription.delete && widget.onGridDelete != null && !e.isReadOnlyGrid)
+            GridRowAction(code: a.key, label: a.label ?? 'Delete', delete: true, destructive: true),
+      ];
 
   /// A select of a coded form whose list is asked by name (WG5.3): its
   /// entries come with the first evaluation; until then it shows that it
