@@ -186,6 +186,15 @@ class FormRendererView extends StatefulWidget {
   /// Every field read-only (a FormRef that is not editable, a removed child).
   final bool readOnly;
 
+  /// A wizard's Cancel (phase 3-11, P136 A): called after the form asked
+  /// (once a field changed); the caller closes the wizard. Nothing is saved.
+  final VoidCallback? onCancel;
+
+  /// A wizard's Finish saved the new record (phase 3-11, P136 A): its id and
+  /// the Wizard's form after Finish (null: back to the opener). Null: a
+  /// wizard calls [onSaved] as any form.
+  final void Function(int entityId, String? afterFinish)? onFinished;
+
   /// Creates the renderer of [form]; the record [entityId] or a new one.
   const FormRendererView({
     super.key,
@@ -216,6 +225,8 @@ class FormRendererView extends StatefulWidget {
     this.embeddedHooks,
     this.testScope,
     this.readOnly = false,
+    this.onCancel,
+    this.onFinished,
   });
 
   @override
@@ -610,9 +621,25 @@ class _FormRendererViewState extends State<FormRendererView> {
       _controller.showMessages();
       // a tab that holds an error opens (phase 3-9, P134 A)
       if (!valid) _openErrorTabs();
+      // a wizard opens the first step that holds an error (phase 3-11, P136 A)
+      if (!valid) _openErrorStep();
       _submitResult = lines.isEmpty ? _submitResult : 'Not saved:\n${lines.join('\n')}';
     });
-    if (!valid) return;
+    if (!valid) {
+      // a wizard's Finish (phase 3-11): the server's rules are checked as
+      // well, so their messages are marked in the steps too (one check of
+      // the form's "checking" marker)
+      if (_wizard != null && widget.form.hasEntity && !_saving) {
+        _saving = true;
+        try {
+          await _controller.track(() => _check(showAll: true));
+          if (mounted) setState(_openErrorStep);
+        } finally {
+          _saving = false;
+        }
+      }
+      return;
+    }
     _formKey.currentState!.save();
     for (final k in _elementForms.values) {
       k.currentState?.save();
@@ -643,6 +670,7 @@ class _FormRendererViewState extends State<FormRendererView> {
           final shownKeys = {for (final e in widget.form.elements) if (_isElementVisible(e)) e.key};
           final elsewhere = (messages ?? const <String, String>{}).entries.where((m) => !shownKeys.contains(m.key)).toList();
           _openErrorTabs();
+          _openErrorStep();
           setState(() => _submitResult = elsewhere.isEmpty && childBlocked.isEmpty
               ? null
               : 'Not saved:\n${[
@@ -750,6 +778,14 @@ class _FormRendererViewState extends State<FormRendererView> {
         return;
       }
       final entityId = saved['entityId'];
+      // a wizard's Finish (phase 3-11, P136 A): the caller opens the new
+      // record in the form after Finish, or goes back
+      final finished = widget.onFinished;
+      final id = entityId is num ? entityId.toInt() : int.tryParse('$entityId');
+      if (_wizard != null && finished != null && id != null) {
+        finished(id, _wizard!.afterFinish);
+        return;
+      }
       setState(() {
         _submitResult = 'Saved entity (id=$entityId)\n'
             '${filteredValues.entries.map((e) => '${e.key}: ${e.value ?? '-'}').join('\n')}';
@@ -1167,6 +1203,357 @@ class _FormRendererViewState extends State<FormRendererView> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.only(bottom: 12), child: bar),
       ...pages,
+    ]);
+  }
+
+  // ── Wizard (phase 3-11, renderables.md RN10, RN15.16 "3-11 built"; P23 A,
+  // P136 A, FD14 A) ─────────────────────────────────────────────────────
+
+  /// The current step of the wizard by its key; null: the first drawn step.
+  String? _wizardStep;
+
+  /// The steps reached so far (with Next, or the first): a click in the step
+  /// bar opens one of them at once (going back never checks, P136 A).
+  final Set<String> _visitedSteps = {};
+
+  /// The steps passed with Next (✓ in the bar).
+  final Set<String> _passedSteps = {};
+
+  /// A Finish was refused: the red line on top of the step it opened
+  /// (P136 A); cleared on the next move.
+  bool _finishRefused = false;
+
+  /// Is this view a wizard (the form's only node is a Wizard, FD14 A)? Not
+  /// for a FormRef's child and not in the configuration panel.
+  PieceDescription? get _wizard =>
+      widget.embedded || widget.layout == FormLayout.panel ? null : widget.form.wizard;
+
+  /// The drawn steps of [w] in order: a step hidden by its rule (or whose
+  /// pieces are all hidden) is skipped by Back and Next and left out of
+  /// "Step n of m" and the summary (P136 A), as a Tab is.
+  List<PieceDescription> _shownSteps(PieceDescription w) =>
+      [for (final s in w.children) if (s is PieceDescription && s.kind == 'Step' && _isTabShown(s)) s];
+
+  /// The current step among the [shown] ones (the first when none is chosen
+  /// or the chosen one is no longer drawn).
+  String? _currentStep(List<PieceDescription> shown) {
+    final chosen = _wizardStep;
+    if (chosen != null && shown.any((s) => s.key == chosen)) return chosen;
+    return shown.isEmpty ? null : shown.first.key;
+  }
+
+  /// Opens step [key] (a move: the red line of a refused Finish goes).
+  void _goToStep(String key) => setState(() {
+        _wizardStep = key;
+        _visitedSteps.add(key);
+        _finishRefused = false;
+        _submitResult = null;
+      });
+
+  /// Next (P23 A, P136 A): checks the current step only, the same checks as
+  /// Save (mandatory fields and value formats in the form, the rules on the
+  /// server, a FormRef's limits and its children), but only for the fields of
+  /// this step; fields of later steps are not checked yet. The server check
+  /// always runs (so a refused Next is one check of the form's "checking"
+  /// marker as well). Moves on when nothing of this step has a message.
+  Future<void> _onNext(PieceDescription w) async {
+    if (_saving) return;
+    final shown = _shownSteps(w);
+    final current = _currentStep(shown);
+    final index = shown.indexWhere((s) => s.key == current);
+    if (index < 0 || index + 1 >= shown.length) return;
+    final step = shown[index];
+    final next = shown[index + 1].key;
+    if (widget.preview) {
+      _goToStep(next);
+      return;
+    }
+    var valid = true;
+    final keys = <String>[];
+    for (final e in step.elements) {
+      if (!_isElementVisible(e)) continue;
+      keys.add(e.key);
+      final own = _elementFields[e.key]?.currentState;
+      if (own != null && !own.validate()) valid = false;
+      final inner = _elementForms[e.key]?.currentState;
+      if (inner != null && !inner.validate()) valid = false;
+    }
+    final refs = [for (final r in _formRefsOf(step.children)) if (_isFormRefShown(r)) _formRefModel(r)];
+    for (final m in refs) {
+      if (!m.validate()) valid = false;
+    }
+    setState(() {
+      _typing.clear();
+      _controller.showMessages(keys);
+    });
+    _saving = true;
+    try {
+      await _controller.track(() async {
+        final results = await Future.wait([
+          _check(),
+          for (final m in refs) m.check().then<Map<String, String>?>((ok) => ok ? const {} : null),
+        ]);
+        if (!mounted) return;
+        final messages = results.first ?? const <String, String>{};
+        final blocked = keys.any(messages.containsKey) || results.skip(1).any((r) => r == null);
+        setState(() => _controller.showMessages(keys.where(messages.containsKey)));
+        if (!valid || blocked) {
+          _announceFirstMessage();
+          return;
+        }
+        _passedSteps.add(step.key);
+        _goToStep(next);
+      });
+    } finally {
+      _saving = false;
+    }
+  }
+
+  /// Back: the step before (what was typed stays; never checks).
+  void _onBack(PieceDescription w) {
+    final shown = _shownSteps(w);
+    final index = shown.indexWhere((s) => s.key == _currentStep(shown));
+    if (index > 0) _goToStep(shown[index - 1].key);
+  }
+
+  /// After a refused Finish (P136 A): opens the first drawn step (in step
+  /// order) that holds an error and shows the red line on it; an error that
+  /// belongs to no field leaves the wizard on its last step (the text under
+  /// the buttons, as today's "Not saved:").
+  void _openErrorStep() {
+    final w = _wizard;
+    if (w == null) return;
+    for (final s in _shownSteps(w)) {
+      if (_tabHasError(s)) {
+        _wizardStep = s.key;
+        _visitedSteps.add(s.key);
+        _finishRefused = true;
+        return;
+      }
+    }
+  }
+
+  /// Cancel (P136 A): asks "Discard the new …?" once a field was changed,
+  /// else closes at once; nothing is in the database either way (one
+  /// transaction at Finish).
+  Future<void> _onCancel() async {
+    if (_controller.hasUnsavedChanges) {
+      final entity = widget.form.entityValue;
+      final what = entity == null || entity.isEmpty ? 'record' : entity.toLowerCase();
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Unsaved changes'),
+          content: Text('Discard the new $what?'),
+          actions: [
+            testId('dialog.cancel', ActionButton(
+              action: literalAction('Cancel', () async => Navigator.pop(ctx, false)),
+              kind: ActionButtonKind.text,
+            )),
+            testId('dialog.confirm', ActionButton(
+              action: literalAction('Discard', () async => Navigator.pop(ctx, true), icon: 'back'),
+              kind: ActionButtonKind.text,
+              destructive: true,
+            )),
+          ],
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    widget.onCancel?.call();
+  }
+
+  /// The wizard: its step bar (on a compact container one line "Step n of
+  /// m · label" with a thin progress line, P136 A), the summary of the
+  /// earlier steps on the last one (when its flag is on), and the page of the
+  /// current step. Every drawn step's page is built (the others offstage), so
+  /// its fields keep their values and are checked and saved at Finish.
+  Widget _buildWizard(PieceDescription w) {
+    final code = _scope;
+    final shown = _shownSteps(w);
+    final current = _currentStep(shown);
+    if (current != null) _visitedSteps.add(current);
+    final index = shown.indexWhere((s) => s.key == current);
+    final colors = Theme.of(context).colorScheme;
+    Widget errorMark(PieceDescription s) => _tabHasError(s)
+        ? Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: testId('form.$code.step.${s.key}.error',
+                Text('!', style: TextStyle(color: colors.error, fontWeight: FontWeight.bold), semanticsLabel: 'has an error')))
+        : const SizedBox.shrink();
+    final bar = LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.hasBoundedWidth && constraints.maxWidth < kCompactWidth;
+      if (compact) {
+        final step = index < 0 ? null : shown[index];
+        final hasError = step != null && _tabHasError(step);
+        return testId('form.$code.wizard', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(
+                child: Text(step == null ? '' : 'Step ${index + 1} of ${shown.length} · ${step.tabLabel}',
+                    style: const TextStyle(fontWeight: FontWeight.w600))),
+            if (step != null) errorMark(step),
+            if (!widget.preview)
+              testId('form.$code.wizard.cancel', IconButton(
+                icon: const Icon(Icons.close, size: 20),
+                tooltip: 'Cancel',
+                onPressed: _onCancel,
+              ), keyed: true),
+          ]),
+          const SizedBox(height: 4),
+          LinearProgressIndicator(
+            value: shown.isEmpty ? 0 : (index + 1) / shown.length,
+            minHeight: 3,
+            color: hasError ? colors.error : null,
+          ),
+        ]));
+      }
+      return testId('form.$code.wizard', Container(
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.outlineVariant))),
+        child: Wrap(children: [
+          for (final (i, s) in shown.indexed)
+            testId('form.$code.step.${s.key}', InkWell(
+              // a step already reached opens at once; a later one only with Next (P136 A)
+              onTap: s.key != current && (_visitedSteps.contains(s.key) || widget.preview) ? () => _goToStep(s.key) : null,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                    border: Border(
+                        bottom: BorderSide(color: s.key == current ? colors.primary : Colors.transparent, width: 2))),
+                child: Semantics(
+                  selected: s.key == current,
+                  button: true,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (_passedSteps.contains(s.key) && !_tabHasError(s))
+                      testId('form.$code.step.${s.key}.done', Icon(Icons.check, size: 16, color: colors.primary))
+                    else
+                      Text('${i + 1}', style: TextStyle(color: s.key == current ? colors.primary : colors.outline)),
+                    const SizedBox(width: 6),
+                    Text(s.tabLabel,
+                        style: TextStyle(
+                            color: s.key == current
+                                ? colors.primary
+                                : (_visitedSteps.contains(s.key) ? null : colors.outline),
+                            fontWeight: s.key == current ? FontWeight.w600 : FontWeight.normal)),
+                    errorMark(s),
+                  ]),
+                ),
+              ),
+            ), keyed: true),
+        ]),
+      ));
+    });
+    Widget page(int i, PieceDescription s) {
+      final last = i == shown.length - 1;
+      return testId('form.$code.step.${s.key}.content', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_finishRefused && s.key == current)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: testId('form.$code.wizard.notSaved', Text(
+                'Not saved. A value in the step "${s.tabLabel}" needs a fix, so the wizard opened this step. Nothing was written.',
+                style: TextStyle(color: colors.error))),
+          ),
+        if (last && w.summary && i > 0) _buildSummary(shown.sublist(0, i)),
+        ..._buildNodes(s.children),
+      ]));
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.only(bottom: 12), child: bar),
+      for (final (i, s) in shown.indexed)
+        KeyedSubtree(
+            key: ValueKey('step.${s.key}'),
+            child: Offstage(offstage: s.key != current, child: TickerMode(enabled: s.key == current, child: page(i, s)))),
+    ]);
+  }
+
+  /// The summary of the earlier [steps] on the last step (P136 A): each step
+  /// as one block with its shown fields and their values as shown (a
+  /// select's record text), and an "Edit" link that opens that step.
+  Widget _buildSummary(List<PieceDescription> steps) {
+    final code = _scope;
+    final theme = Theme.of(context);
+    return testId('form.$code.wizard.summary', Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('SUMMARY OF THE STEPS BEFORE',
+            style: TextStyle(fontSize: 11, letterSpacing: 0.8, color: theme.colorScheme.outline)),
+        for (final (i, s) in steps.indexed) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: Text('${i + 1} · ${s.tabLabel}', style: const TextStyle(fontWeight: FontWeight.w600))),
+            if (!widget.preview)
+              testId('form.$code.step.${s.key}.edit', TextButton(
+                onPressed: () => _goToStep(s.key),
+                child: const Text('Edit'),
+              ), keyed: true),
+          ]),
+          Wrap(spacing: 16, runSpacing: 2, children: [
+            for (final e in s.elements)
+              if (_isElementVisible(e) && e.type != DataFormElementType.grid)
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: '${e.label} ', style: TextStyle(color: theme.colorScheme.outline)),
+                  TextSpan(text: _summaryText(e)),
+                ])),
+            for (final r in _formRefsOf(s.children))
+              if (_isFormRefShown(r))
+                Text('${r.title}: ${_formRefModel(r).entries().length} entries'),
+          ]),
+        ],
+      ]),
+    ));
+  }
+
+  /// A field's value as the summary shows it: a select's record text (as
+  /// the select showed it, else the evaluation's), a list joined, empty "–".
+  String _summaryText(ElementDescription e) {
+    final v = _values[e.key];
+    if (_isEmptyValue(v)) return '–';
+    final label = _displayLabels[e.key] ?? _elementState(e.key)?.label;
+    if (label != null && label.isNotEmpty) return label;
+    final option = _elementState(e.key)?.options?.where((o) => o.id.toString() == v.toString()).firstOrNull;
+    if (option != null) return option.label;
+    if (v is List) return v.join(', ');
+    if (v is bool) return v ? 'yes' : 'no';
+    return '$v';
+  }
+
+  /// The wizard's buttons (P136 A; framework actions, not configured):
+  /// Cancel (on a compact container the ✕ of the bar), Back (off on the
+  /// first step) and Next, or Finish on the last drawn step. [phone]: Back
+  /// and Next share the row, each half wide.
+  Widget _buildWizardButtons(PieceDescription w, {bool phone = false}) {
+    final code = _scope;
+    final shown = _shownSteps(w);
+    final index = shown.indexWhere((s) => s.key == _currentStep(shown));
+    final last = index >= shown.length - 1;
+    final back = _actionModels.putIfAbsent('wizard.back', () => literalAction('Back', () async => _onBack(w), icon: 'back'));
+    back.setEnabled(index > 0);
+    final next = _actionModels.putIfAbsent('wizard.next', () => literalAction('Next', () => _onNext(w)));
+    final finish = _actionModels.putIfAbsent('wizard.finish', () => literalAction('Finish', _onSubmit, icon: 'save'));
+    final cancel = _actionModels.putIfAbsent('wizard.cancel', () => literalAction('Cancel', _onCancel));
+    final backButton = testId('form.$code.wizard.back', ActionButton(key: const ValueKey('wizard.back'), action: back, kind: ActionButtonKind.text));
+    final forward = last
+        ? (widget.preview
+            ? null
+            : testId('form.$code.wizard.finish', ActionButton(key: const ValueKey('wizard.finish'), action: finish)))
+        : testId('form.$code.wizard.next', ActionButton(key: const ValueKey('wizard.next'), action: next));
+    if (phone) {
+      return Row(children: [
+        Expanded(child: backButton),
+        const SizedBox(width: 8),
+        Expanded(child: forward ?? const SizedBox.shrink()),
+      ]);
+    }
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      if (!widget.preview)
+        testId('form.$code.wizard.cancel', ActionButton(key: const ValueKey('wizard.cancel'), action: cancel, kind: ActionButtonKind.text)),
+      backButton,
+      if (forward != null) forward,
     ]);
   }
 
@@ -1865,7 +2252,8 @@ class _FormRendererViewState extends State<FormRendererView> {
 
   /// Whether this view fills the window (phase 3-9): the form's height
   /// setting, on a page (the configuration panel and the Preview scroll).
-  bool get _fills => widget.form.fillsWindow && widget.layout == FormLayout.page && !widget.preview;
+  bool get _fills =>
+      widget.form.fillsWindow && widget.layout == FormLayout.page && !widget.preview && _wizard == null;
 
   Widget _buildScrollView() {
     final panel = widget.layout == FormLayout.panel;
@@ -1887,6 +2275,30 @@ class _FormRendererViewState extends State<FormRendererView> {
         );
       });
     }
+    final w = _wizard;
+    if (w != null && !widget.preview) {
+      // a wizard (phase 3-11; it never fills the window): on a compact
+      // window the buttons stay at the bottom and the fields scroll above
+      // them (P136 A); on a wide one the row stays under the fields
+      return LayoutBuilder(builder: (context, constraints) {
+        final phone = constraints.hasBoundedHeight && constraints.maxWidth < kCompactWidth;
+        if (!phone) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Center(
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 960),
+                    child: _formWidget(fill: false, panel: false))),
+          );
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+              child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16), child: _formWidget(fill: false, panel: false, buttons: false))),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: _buildWizardButtons(w, phone: true)),
+        ]);
+      });
+    }
     final form = _formWidget(fill: false, panel: panel);
     if (panel) {
       return SingleChildScrollView(padding: const EdgeInsets.all(16), child: form);
@@ -1905,14 +2317,21 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// The form itself: header, content, buttons and result; [fill]: laid out
   /// by a [FillColumn] (the content's tables and tabs share the height, the
   /// buttons stay at the bottom).
-  Widget _formWidget({required bool fill, required bool panel}) {
-    final content = fill ? _buildFillNodes(widget.form.content.nodes) : _buildContent(widget.form.content);
+  Widget _formWidget({required bool fill, required bool panel, bool buttons = true}) {
+    final wizard = _wizard;
+    final content = wizard != null
+        ? [_buildWizard(wizard)]
+        : (fill ? _buildFillNodes(widget.form.content.nodes) : _buildContent(widget.form.content));
     final children = <Widget>[
       if (widget.header != null) widget.header!,
       ...content,
       // without a sharing node the free height goes before the buttons
       if (fill && !content.any((w) => w is FillSlot)) const FillSlot(flex: 1, child: SizedBox.shrink()),
-                if (widget.preview) ...[
+                if (widget.preview && wizard != null) ...[
+                  // the Preview moves through the steps, without Finish (phase 3-11)
+                  const SizedBox(height: 8),
+                  _buildWizardButtons(wizard),
+                ] else if (widget.preview) ...[
                   // the Preview has no Save (DS3.5)
                 ] else if (panel) ...[
                   // the last field's message place is most of the gap
@@ -1928,6 +2347,12 @@ class _FormRendererViewState extends State<FormRendererView> {
                     ..._buildActions(),
                     ...widget.extraActions,
                   ]),
+                ] else if (wizard != null) ...[
+                // the wizard's buttons instead of the form's actions (phase 3-11)
+                if (buttons) ...[
+                  const SizedBox(height: 8),
+                  _buildWizardButtons(wizard),
+                ],
                 ] else ...[
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 8, children: _buildActions()),

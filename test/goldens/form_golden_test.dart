@@ -194,4 +194,39 @@ void main() {
     await tester.pumpAndSettle();
     await expectLater(find.byKey(key), matchesGoldenFile('forms/tFormRefs.png'));
   });
+  // A Wizard (phase 3-11, renderables.md RN15.16 "3-11 built", P136 A): the
+  // demo's newEventWizard on its first step (the step bar, Cancel, Back off,
+  // Next) and on its last step after two Nexts (the summary of the steps
+  // before, Finish). New pictures of 3-11 (forms/newEventWizard.png,
+  // forms/newEventWizard_last.png).
+  testWidgets('the demo wizard newEventWizard matches its goldens on its first and last step (light)', (tester) async {
+    installFakeGraphQl((op, vars) => switch (op) {
+          'CheckDataForm' => {'checkDataForm': <dynamic>[]},
+          _ => backend(op, vars),
+        });
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    const key = ValueKey('form');
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme(),
+      home: Scaffold(
+        body: Container(
+            key: key,
+            color: Colors.white,
+            child: FormRendererView(
+                form: forms.form('newEventWizard')!,
+                initialValues: const {'series': 2, 'year': 2027, 'date': '2027-05-08', 'start': '09:30', 'end': '17:45'})),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await expectLater(find.byKey(key), matchesGoldenFile('forms/newEventWizard.png'));
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(byTestId('form.newEventWizard.wizard.next'));
+      await tester.pumpAndSettle();
+    }
+    expect(byTestId('form.newEventWizard.step.priceAndCapacity.content'), findsOneWidget);
+    await expectLater(find.byKey(key), matchesGoldenFile('forms/newEventWizard_last.png'));
+  });
 }

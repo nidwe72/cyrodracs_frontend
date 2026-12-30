@@ -118,6 +118,11 @@ class AppConfigNode {
   final String? dataFormRef;           // DataForm code ref on ViewNode
   /// The DB id of the child object holding [dataFormRef].
   final int? dataFormRefNodeId;
+  /// The form a list view's "+ Add" opens (phase 3-11, FD14 A: a wizard
+  /// form, for example); null: [dataFormRef].
+  final String? addFormRef;
+  /// The DB id of the child object holding [addFormRef].
+  final int? addFormRefNodeId;
   /// Whether a list view offers "+" to add a record; default true.
   final bool allowAdd;                 // "+" on a list view (V5), default true
   /// The content identifier of a static page.
@@ -198,6 +203,8 @@ class AppConfigNode {
     this.dataFormRef,
     this.dataFormRefNodeId,
     this.allowAdd = true,
+    this.addFormRef,
+    this.addFormRefNodeId,
     this.viewContent,
     this.viewContentNodeId,
     this.restrictByVisibleRows = true,
@@ -255,6 +262,8 @@ class AppConfigNode {
         dataFormRef: dataFormRef,
         dataFormRefNodeId: dataFormRefNodeId,
         allowAdd: allowAdd,
+        addFormRef: addFormRef,
+        addFormRefNodeId: addFormRefNodeId,
         viewContent: viewContent,
         viewContentNodeId: viewContentNodeId,
         restrictByVisibleRows: restrictByVisibleRows,
@@ -763,6 +772,8 @@ class AppConfigNode {
       dataFormRef: vn['dataFormRef'] as String?,
       dataFormRefNodeId: (vn['dataFormRefNodeId'] as num?)?.toInt(),
       allowAdd: vn['allowAdd'] as bool? ?? true,
+      addFormRef: vn['addFormRef'] as String?,
+      addFormRefNodeId: (vn['addFormRefNodeId'] as num?)?.toInt(),
       viewContent: vn['content'] as String?,
       viewContentNodeId: (vn['contentNodeId'] as num?)?.toInt(),
       children: instanceChildren,

@@ -396,7 +396,7 @@ const _appConfigFields = r'''
       sortFields { id code field direction }
     }
     entityRenderers { id code entityType template hasTree tree }
-    viewNodes { id parentId code type label entityProviderRef dataFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } }
+    viewNodes { id parentId code type label entityProviderRef dataFormRef addFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } }
     expressions { id code type baseClass expression description }
   }
 

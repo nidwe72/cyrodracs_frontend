@@ -5,7 +5,9 @@
 // RECORD_FORM_CALLS=1); the same sessions must send the same operations,
 // documents and variables, in the same order. Re-recorded in phase 3-6:
 // the Evaluate document asks for `filled` too (renderables.md RN10), the
-// only change.
+// only change. Phase 3-11: the AppConfig document asks for a view's
+// `addFormRef` too (the form "+ Add" opens, a wizard), changed in the
+// fixture by hand.
 import 'dart:convert';
 import 'dart:io';
 

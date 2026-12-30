@@ -33,6 +33,9 @@ class _ViewDef {
   /// The application's page (type APP_PAGE).
   final WidgetBuilder? page;
   final String? dataFormRef;
+  /// The form "+ Add" opens (phase 3-11, FD14 A: a wizard form); null:
+  /// [dataFormRef]. Opening a row always uses [dataFormRef] (P136 A).
+  final String? addFormRef;
   /// "+" shown (ViewNode allowAdd, V5); editing is unaffected.
   final bool allowAdd;
   final String? content;
@@ -44,6 +47,7 @@ class _ViewDef {
     required this.label,
     required this.type,
     this.dataFormRef,
+    this.addFormRef,
     this.allowAdd = true,
     this.content,
     this.columns = const [],
@@ -92,6 +96,7 @@ _ViewDef _buildViewDef(AppConfigNode node) {
     label: node.viewNodeLabel ?? node.label,
     type: node.typeValue!,
     dataFormRef: node.dataFormRef,
+    addFormRef: node.addFormRef,
     allowAdd: node.allowAdd,
     content: node.viewContent,
     columns: columns,
@@ -937,13 +942,29 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
 
   void _addEntity() {
     final def = _selectedDef!;
-    if (def.dataFormRef == null) {
+    // the view's add form (a wizard, phase 3-11), else its form
+    final form = def.addFormRef ?? def.dataFormRef;
+    if (form == null) {
       setState(() => _error = 'No dataForm configured for ${def.label}');
       return;
     }
     _pushEditor(
-      dataFormCode: def.dataFormRef!,
+      dataFormCode: form,
       label: 'New ${def.label}',
+    );
+  }
+
+  /// A wizard's Finish saved a new record (phase 3-11, P136 A): the wizard
+  /// closes and the record opens in the form after Finish, so its tables can
+  /// be filled at once; without one, back to where the wizard was opened.
+  void _wizardFinished(int entityId, String? afterFinish) {
+    _popEditor(saved: true);
+    final def = _selectedDef;
+    if (afterFinish == null || afterFinish.isEmpty || _editorStack.isNotEmpty) return;
+    _pushEditor(
+      dataFormCode: afterFinish,
+      entityId: entityId,
+      label: def == null ? '#$entityId' : '${def.label} #$entityId',
     );
   }
 
@@ -1160,6 +1181,10 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
       onSaved: () {
         _popEditor(saved: true);
       },
+      // a wizard (phase 3-11): Cancel closes it (the form asked already),
+      // Finish opens the new record in the form after Finish
+      onCancel: () => _popEditor(),
+      onFinished: _wizardFinished,
       onGridAction: ({
         required String targetDataFormRef,
         int? entityId,
@@ -1246,7 +1271,7 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
                       style: TextStyle(color: Colors.grey.shade600, fontSize: 13))),
                   const Spacer(),
                   // "+" can be switched off per view (V5); edit stays
-                  if (def.dataFormRef != null && def.allowAdd)
+                  if ((def.addFormRef ?? def.dataFormRef) != null && def.allowAdd)
                     testId('grid.${def.code}.add', IconButton(
                       icon: const Icon(Icons.add, size: AppTheme.iconSize),
                       tooltip: 'Add',

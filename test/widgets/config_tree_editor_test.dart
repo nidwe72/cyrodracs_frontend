@@ -210,6 +210,27 @@ void main() {
           reason: 'a renderer never offers them');
     });
 
+    test('the insert list of a form offers a Wizard in the content slot and Step only in a Wizard (phase 3-11)', () {
+      final withWizard = ConfigKinds.fromJson([
+        {'code': 'FormContent', 'properties': [],
+         'relations': [rel('children', ['DataFormElement', 'Wizard', 'Step', 'Box'], multiple: true)]},
+        {'code': 'Wizard', 'properties': [], 'relations': [rel('children', ['Step'], multiple: true)]},
+        {'code': 'Step', 'properties': [], 'relations': [rel('content', ['StepContent'])]},
+        {'code': 'StepContent', 'properties': [],
+         'relations': [rel('children', ['DataFormElement', 'Wizard', 'Step', 'Box'], multiple: true)]},
+      ]);
+      final content = insertKinds(withWizard, 'FormContent', form: true);
+      expect(content.map((g) => g.$1), ['Form fields', 'Wizard', formPiecesGroup]);
+      expect(content[1].$2, ['Wizard'], reason: 'no Step outside a Wizard');
+      final inWizard = insertKinds(withWizard, 'Wizard', form: true);
+      expect(inWizard.map((g) => g.$1), ['Wizard']);
+      expect(inWizard.first.$2, ['Step']);
+      expect(insertKinds(withWizard, 'StepContent', form: true).map((g) => g.$1), ['Form fields', formPiecesGroup],
+          reason: 'no Wizard inside a step: a wizard is its own form');
+      expect(insertKinds(withWizard, 'FormContent', form: false).expand((g) => g.$2), isNot(contains('Wizard')),
+          reason: 'a renderer never offers them');
+    });
+
     test('suggested codes are new in the renderer', () {
       expect(suggestCode('Field', {'field1', 'field2'}), 'field3');
       expect(suggestCode('DataFormElement', {}), 'input1');

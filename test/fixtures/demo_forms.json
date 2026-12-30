@@ -2,7 +2,7 @@
  "appConfig": {
   "id": 1,
   "code": "default",
-  "version": "29797a67:1",
+  "version": "f6045076:1",
   "dataForms": [
    {
     "id": 420,
@@ -3380,6 +3380,359 @@
     }
    },
    {
+    "id": 1938,
+    "code": "newEventWizard",
+    "entity": "EVENT",
+    "label": "New event",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 1938,
+     "code": "newEventWizard",
+     "entity": "EVENT",
+     "label": "New event",
+     "save": true,
+     "delete": false,
+     "height": "scroll",
+     "ids": {
+      "entity": 1939,
+      "label": 1940
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 1941,
+      "code": "newEventWizard_content",
+      "children": [
+       {
+        "kind": "Wizard",
+        "id": 1942,
+        "code": "eventSteps",
+        "summary": true,
+        "afterFinish": "eventForm",
+        "ids": {
+         "afterFinish": 1943
+        },
+        "children": [
+         {
+          "kind": "Step",
+          "id": 1944,
+          "code": "seriesAndYear",
+          "label": "Series and year",
+          "content": {
+           "kind": "StepContent",
+           "id": 1946,
+           "code": "seriesAndYear_content",
+           "children": [
+            {
+             "kind": "DataFormElement",
+             "id": 1947,
+             "code": "series",
+             "editor": "ENTITY_SELECT",
+             "binding": "series",
+             "mandatory": true,
+             "editable": true,
+             "entityProviderRef": "allSeries",
+             "entityRendererRef": "seriesCaption",
+             "ids": {
+              "editor": 1948,
+              "binding": 1949,
+              "mandatory": 1952,
+              "editable": 1953,
+              "entityProviderRef": 1950,
+              "entityRendererRef": 1951
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 1954,
+             "code": "year",
+             "editor": "YEAR_PICKER",
+             "binding": "year",
+             "mandatory": true,
+             "editable": true,
+             "ids": {
+              "editor": 1955,
+              "binding": 1956,
+              "mandatory": 1957,
+              "editable": 1958
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 1959,
+              "code": "year_validity",
+              "expressionRef": "eventYearValid",
+              "ids": {
+               "expressionRef": 1960
+              }
+             }
+            }
+           ]
+          },
+          "holdsFields": true
+         },
+         {
+          "kind": "Step",
+          "id": 1961,
+          "code": "whenAndWhere",
+          "label": "When and where",
+          "content": {
+           "kind": "StepContent",
+           "id": 1963,
+           "code": "whenAndWhere_content",
+           "children": [
+            {
+             "kind": "DataFormElement",
+             "id": 1964,
+             "code": "date",
+             "editor": "DATE_PICKER",
+             "binding": "eventDate",
+             "mandatory": false,
+             "editable": true,
+             "reloadOnChangeOf": [
+              "year"
+             ],
+             "ids": {
+              "editor": 1965,
+              "binding": 1966,
+              "editable": 1967
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 1969,
+              "code": "date_validity",
+              "expressionRef": "eventDateInYear",
+              "ids": {
+               "expressionRef": 1970
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 1971,
+             "code": "start",
+             "editor": "TIME_PICKER",
+             "binding": "startTime",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 1972,
+              "binding": 1973,
+              "editable": 1974
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 1975,
+             "code": "end",
+             "editor": "TIME_PICKER",
+             "binding": "endTime",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 1976,
+              "binding": 1977,
+              "editable": 1978
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 1979,
+              "code": "end_validity",
+              "expressionRef": "endTimeAfterStart",
+              "ids": {
+               "expressionRef": 1980
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 1981,
+             "code": "venue",
+             "editor": "ENTITY_SELECT",
+             "binding": "venue",
+             "mandatory": false,
+             "editable": true,
+             "entityProviderRef": "venuesOfOrganiser",
+             "entityRendererRef": "addressCaption",
+             "reloadOnChangeOf": [
+              "series"
+             ],
+             "ids": {
+              "editor": 1982,
+              "binding": 1983,
+              "editable": 1986,
+              "entityProviderRef": 1984,
+              "entityRendererRef": 1985
+             }
+            }
+           ]
+          },
+          "holdsFields": true
+         },
+         {
+          "kind": "Step",
+          "id": 1988,
+          "code": "priceAndCapacity",
+          "label": "Price and capacity",
+          "content": {
+           "kind": "StepContent",
+           "id": 1990,
+           "code": "priceAndCapacity_content",
+           "children": [
+            {
+             "kind": "DataFormElement",
+             "id": 1991,
+             "code": "capacity",
+             "editor": "INPUT_NUMBER",
+             "binding": "capacity",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 1992,
+              "binding": 1993,
+              "editable": 1994
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 1995,
+              "code": "capacity_validity",
+              "expressionRef": "capacityValid",
+              "ids": {
+               "expressionRef": 1996
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 1997,
+             "code": "priceKind",
+             "editor": "RADIO_GROUP",
+             "binding": "priceKind",
+             "mandatory": true,
+             "editable": true,
+             "ids": {
+              "editor": 1998,
+              "binding": 1999,
+              "mandatory": 2000,
+              "editable": 2001
+             },
+             "options": [
+              "FREE",
+              "FIXED",
+              "RANGE"
+             ]
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 2002,
+             "code": "price",
+             "editor": "INPUT_NUMBER",
+             "binding": "price",
+             "mandatory": true,
+             "editable": true,
+             "reloadOnChangeOf": [
+              "priceKind"
+             ],
+             "ids": {
+              "editor": 2003,
+              "binding": 2004,
+              "mandatory": 2005,
+              "editable": 2006
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 2008,
+              "code": "price_visibility",
+              "expressionRef": "hasPrice",
+              "negate": false,
+              "ids": {
+               "expressionRef": 2009
+              }
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 2010,
+              "code": "price_validity",
+              "expressionRef": "priceValid",
+              "ids": {
+               "expressionRef": 2011
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 2012,
+             "code": "maxPrice",
+             "editor": "INPUT_NUMBER",
+             "binding": "maxPrice",
+             "mandatory": true,
+             "editable": true,
+             "reloadOnChangeOf": [
+              "priceKind"
+             ],
+             "ids": {
+              "editor": 2013,
+              "binding": 2014,
+              "mandatory": 2015,
+              "editable": 2016
+             },
+             "visibilityRule": {
+              "kind": "VisibilityRule",
+              "id": 2018,
+              "code": "maxPrice_visibility",
+              "expressionRef": "isPriceRange",
+              "negate": false,
+              "ids": {
+               "expressionRef": 2019
+              }
+             },
+             "validityRule": {
+              "kind": "ValidityRule",
+              "id": 2020,
+              "code": "maxPrice_validity",
+              "expressionRef": "maxPriceNotBelowPrice",
+              "ids": {
+               "expressionRef": 2021
+              }
+             }
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 2022,
+             "code": "description",
+             "editor": "TEXTAREA",
+             "binding": "description",
+             "mandatory": false,
+             "editable": true,
+             "ids": {
+              "editor": 2023,
+              "binding": 2024,
+              "editable": 2025
+             }
+            }
+           ]
+          },
+          "holdsFields": true
+         }
+        ],
+        "holdsFields": true
+       }
+      ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "newEventWizard_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "newEventWizard_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
+     }
+    }
+   },
+   {
     "id": 100000,
     "code": "tFields",
     "entity": "EMPLOYMENT",
@@ -4519,6 +4872,132 @@
        {
         "kind": "Action",
         "code": "tFormRefs_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": 101100,
+    "code": "tContactWizard",
+    "entity": "CONTACT",
+    "label": "New contact",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 101100,
+     "code": "tContactWizard",
+     "entity": "CONTACT",
+     "label": "New contact",
+     "save": true,
+     "delete": false,
+     "height": "scroll",
+     "ids": {
+      "entity": 101101,
+      "label": 101102
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 101103,
+      "code": "tContactWizard_content",
+      "children": [
+       {
+        "kind": "Wizard",
+        "id": 101104,
+        "code": "tCwSteps",
+        "summary": true,
+        "children": [
+         {
+          "kind": "Step",
+          "id": 101105,
+          "code": "tCwWho",
+          "label": "Who",
+          "content": {
+           "kind": "StepContent",
+           "id": 101107,
+           "code": "tCwWho_content",
+           "children": [
+            {
+             "kind": "DataFormElement",
+             "id": 101108,
+             "code": "tCwKind",
+             "editor": "RADIO_GROUP",
+             "binding": "kind",
+             "mandatory": true,
+             "editable": true,
+             "ids": {
+              "editor": 101109,
+              "binding": 101110,
+              "mandatory": 101111,
+              "editable": 101112
+             },
+             "options": [
+              "PERSON",
+              "ORGANISATION"
+             ]
+            },
+            {
+             "kind": "DataFormElement",
+             "id": 101113,
+             "code": "tCwLastName",
+             "editor": "INPUT_STRING",
+             "binding": "lastName",
+             "mandatory": true,
+             "editable": true,
+             "ids": {
+              "editor": 101114,
+              "binding": 101115,
+              "mandatory": 101116,
+              "editable": 101117
+             }
+            }
+           ]
+          },
+          "holdsFields": true
+         },
+         {
+          "kind": "Step",
+          "id": 101118,
+          "code": "tCwPhones",
+          "label": "Phones",
+          "content": {
+           "kind": "StepContent",
+           "id": 101120,
+           "code": "tCwPhones_content",
+           "children": [
+            {
+             "kind": "FormRef",
+             "id": 101121,
+             "code": "tCwPhonesRef",
+             "form": "phoneNumberForm",
+             "link": "contact",
+             "repeat": "many",
+             "min": 1,
+             "editable": true,
+             "ids": {
+              "form": 101122,
+              "link": 101123,
+              "min": 101124
+             }
+            }
+           ]
+          },
+          "holdsFields": true
+         }
+        ],
+        "holdsFields": true
+       }
+      ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tContactWizard_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tContactWizard_save",
         "type": "SAVE",
         "style": "PRIMARY"
        }

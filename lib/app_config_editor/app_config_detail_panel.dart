@@ -194,6 +194,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   late TextEditingController _expressionDescCtrl;
   String _selectedViewNodeType = _kViewNodeTypes.first;
   String? _selectedDataFormRef;
+  /// A list view's form for "+ Add" (phase 3-11, a wizard form); null: its form.
+  String? _selectedAddFormRef;
   String? _selectedTableColRendererRef;
   // CF3.4.5 — admin opt-out for the visible-rows restriction (TableColumn /
   // GridTableColumn). Default true mirrors the backend.
@@ -290,6 +292,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _expressionDescCtrl = TextEditingController(text: n?.template ?? '');
     _selectedViewNodeType = n?.typeValue ?? _kViewNodeTypes.first;
     _selectedDataFormRef = n?.dataFormRef;
+    _selectedAddFormRef = n?.addFormRef;
     _selectedTableColRendererRef = n?.entityRendererRef;
     _tableColRestrictByVisibleRows = n?.restrictByVisibleRows ?? true;
     _contextTarget = n?.contextTarget;
@@ -1271,6 +1274,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               _entityProviderRefDropdown(forListView: true),
               const SizedBox(height: 12),
               _dataFormRefDropdown(),
+              const SizedBox(height: 12),
+              testId('configEditor.addForm', _addFormRefDropdown()),
               testId('configEditor.allowAdd', CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
@@ -1529,6 +1534,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     final dataFormRefChanged = (n.isViewNode || isGrid)
         && (_selectedDataFormRef ?? '') != (n.dataFormRef ?? '');
     final allowAddChanged = (n.isViewNode || isGrid) && _allowAdd != n.allowAdd;
+    final addFormRefChanged = n.isViewNode && (_selectedAddFormRef ?? '') != (n.addFormRef ?? '');
     final viewProviderRefChanged = n.isViewNode
         && (_selectedEntityProviderRef ?? '') != (n.entityProviderRef ?? '');
     final viewContentChanged = n.isViewNode
@@ -1581,7 +1587,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
 
     if (!codeChanged && !typeChanged && !entityChanged && !dataBindingChanged
         && !providerRefChanged && !rendererRefChanged && !templateChanged
-        && !viewLabelChanged && !viewNodeTypeChanged && !dataFormRefChanged && !allowAddChanged
+        && !viewLabelChanged && !viewNodeTypeChanged && !dataFormRefChanged && !allowAddChanged && !addFormRefChanged
         && !viewProviderRefChanged && !viewContentChanged
         && !tableColKeyChanged && !tableColHeaderChanged && !tableColRendererChanged
         && !tableColRestrictChanged
@@ -1660,6 +1666,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (viewProviderRefChanged) values.add(ChildValueInput.text('ViewNodeProviderRef', emptyToNull(_selectedEntityProviderRef)));
       if (dataFormRefChanged) values.add(ChildValueInput.text('ViewNodeDataFormRef', emptyToNull(_selectedDataFormRef)));
       if (allowAddChanged) values.add(ChildValueInput.text('ViewNodeAllowAdd', _allowAdd ? 'true' : 'false'));
+      if (addFormRefChanged) values.add(ChildValueInput.text('ViewNodeAddFormRef', emptyToNull(_selectedAddFormRef)));
       if (viewContentChanged) values.add(ChildValueInput.text('ViewNodeContent', emptyToNull(_viewContentCtrl.text)));
     } else if (n.isAnyTableColumn) {
       // TableColumn (under a view) and GridTableColumn (under a grid
@@ -2718,6 +2725,28 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         setState(() => _selectedDataFormRef = v);
         onChanged?.call();
       },
+    );
+  }
+
+  /// The form a list view's "+ Add" opens (phase 3-11, FD14 A: a wizard
+  /// form); none: the view's form.
+  Widget _addFormRefDropdown() {
+    final codes = _dataFormCodes();
+    return DropdownButtonFormField<String>(
+      isExpanded: true,
+      // ignore: deprecated_member_use
+      value: codes.contains(_selectedAddFormRef) ? _selectedAddFormRef : null,
+      decoration: const InputDecoration(
+        labelText: 'Form for "+ Add"',
+        helperText: 'For example a wizard; none: the Data Form. Opening a row always uses the Data Form.',
+        helperMaxLines: 2,
+        isDense: true,
+      ),
+      items: [
+        const DropdownMenuItem<String>(value: null, child: Text('(the Data Form)')),
+        ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+      ],
+      onChanged: (v) => setState(() => _selectedAddFormRef = v),
     );
   }
 

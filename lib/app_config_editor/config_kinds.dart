@@ -146,8 +146,13 @@ const formButtonKinds = ['Action'];
 /// The tabs of a form (phase 3-9): a Tabs where fields stand, a Tab only in a Tabs.
 const formTabKinds = ['Tabs', 'Tab'];
 
+/// The wizard of a form (phase 3-11, FD14 A): a Wizard only in a form's
+/// content slot (alone there: the server refuses anything beside it), a Step
+/// only in a Wizard.
+const formWizardKinds = ['Wizard', 'Step'];
+
 /// Kinds only a form draws: never offered in a renderer (the server refuses them there).
-const formOnlyKinds = [...formFieldKinds, ...formButtonKinds, ...formTabKinds];
+const formOnlyKinds = [...formFieldKinds, ...formButtonKinds, ...formTabKinds, ...formWizardKinds];
 
 /// The heading of the kinds a form stores but does not draw yet (parley P128 A).
 /// The group of the other pieces in a form's insert list (drawn in forms since phase 3-6).

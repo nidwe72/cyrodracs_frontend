@@ -151,6 +151,12 @@ List<(String, List<String>)> insertKinds(ConfigKinds kinds, String parentKind, {
         if (allowed.contains(k) && (k == 'Tab') == (parentKind == 'Tabs')) k,
     ];
     if (tabs.isNotEmpty) out.add(('Tabs', tabs));
+    // a Wizard only in the content slot, a Step only in a Wizard (phase 3-11; the server refuses them elsewhere)
+    final wizard = [
+      for (final k in formWizardKinds)
+        if (allowed.contains(k) && (k == 'Step' ? parentKind == 'Wizard' : parentKind == 'FormContent')) k,
+    ];
+    if (wizard.isNotEmpty) out.add(('Wizard', wizard));
     final rest = [for (final k in allowed) if (!formOnlyKinds.contains(k)) k];
     if (rest.isNotEmpty) out.add((formPiecesGroup, rest));
   } else {

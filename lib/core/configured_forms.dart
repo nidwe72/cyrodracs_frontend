@@ -233,9 +233,11 @@ class ConfiguredForms {
     final hints = n['hints'];
     final label = hints is Map ? hints['label'] as String? : null;
     final groupContent = n['content'];
-    // a Group's and (phase 3-9) a Tab's nodes stand in their content slot;
-    // a Tabs' Tabs stand in its own children
-    final slot = (kind == 'Group' || kind == 'Tab') && groupContent is Map ? groupContent.cast<String, dynamic>() : n;
+    // a Group's, (phase 3-9) a Tab's and (phase 3-11) a Step's nodes stand in
+    // their content slot; a Tabs' Tabs and a Wizard's Steps in its own children
+    final slot = (kind == 'Group' || kind == 'Tab' || kind == 'Step') && groupContent is Map
+        ? groupContent.cast<String, dynamic>()
+        : n;
     final stretch = hints is Map ? (hints['stretch'] as num?)?.toInt() ?? 0 : 0;
     return PieceDescription(
       kind: kind,
@@ -245,12 +247,14 @@ class ConfiguredForms {
       tone: n['tone'] as String?,
       collapsible: n['collapsible'] as String? ?? 'no',
       layout: PieceLayoutDescription.fromJson(
-          slot['layout'], kind == 'Box' ? 'HBoxLayout' : (kind == 'Tab' ? 'FormLayout' : 'VBoxLayout')),
+          slot['layout'], kind == 'Box' ? 'HBoxLayout' : (kind == 'Tab' || kind == 'Step' ? 'FormLayout' : 'VBoxLayout')),
       children: holds ? _nodes(forms, slot['children'], embedded: embedded, link: link) : const [],
       reloadOnChangeOf: {...strings(n['reloadOnChangeOf']), ...strings(n['autoReloadOnChangeOf'])}.toList(),
       holdsFields: holds,
-      label: kind == 'Tab' ? n['label'] as String? : null,
+      label: kind == 'Tab' || kind == 'Step' ? n['label'] as String? : null,
       stretch: stretch,
+      summary: kind == 'Wizard' ? n['summary'] as bool? ?? true : true,
+      afterFinish: kind == 'Wizard' ? n['afterFinish'] as String? : null,
     );
   }
 

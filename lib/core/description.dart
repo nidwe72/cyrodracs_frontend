@@ -289,8 +289,15 @@ class PieceDescription implements FormNodeDescription {
   final List<String> reloadOnChangeOf;
   /// Whether the piece is a container that holds fields.
   final bool holdsFields;
-  /// A Tab's label (phase 3-9, FD40 A); null: the tab shows its code.
+  /// A Tab's label (phase 3-9, FD40 A) or a Step's (phase 3-11); null: the
+  /// tab or step shows its code.
   final String? label;
+  /// A Wizard's summary flag (phase 3-11, P136 A): the last step starts with
+  /// a read-only summary of the earlier steps; on by default.
+  final bool summary;
+  /// A Wizard's form after Finish (phase 3-11, P136 A): the new record opens
+  /// there; null: back to where the wizard was opened.
+  final String? afterFinish;
   /// The stretch factor of its layout hints (phase 3-9): its share in an
   /// HBoxLayout's width and, in a form that fills the window, of the height.
   final int stretch;
@@ -309,9 +316,11 @@ class PieceDescription implements FormNodeDescription {
     this.holdsFields = false,
     this.label,
     this.stretch = 0,
+    this.summary = true,
+    this.afterFinish,
   });
 
-  /// The word on a Tab: its label, else its code.
+  /// The word on a Tab or a Step: its label, else its code.
   String get tabLabel => label == null || label!.trim().isEmpty ? key : label!;
 
   /// The input fields and tables in this piece, at any depth, in tree order.
@@ -334,6 +343,8 @@ class PieceDescription implements FormNodeDescription {
         if (holdsFields) 'holdsFields': true,
         if (label != null) 'label': label,
         if (stretch != 0) 'stretch': stretch,
+        if (!summary) 'summary': false,
+        if (afterFinish != null) 'afterFinish': afterFinish,
       };
 
   /// Reads a piece description.
@@ -353,6 +364,8 @@ class PieceDescription implements FormNodeDescription {
         holdsFields: json['holdsFields'] as bool? ?? false,
         label: json['label'] as String?,
         stretch: (json['stretch'] as num?)?.toInt() ?? 0,
+        summary: json['summary'] as bool? ?? true,
+        afterFinish: json['afterFinish'] as String?,
       );
 }
 
@@ -799,6 +812,17 @@ class FormDescription {
 
   /// Whether the form fills the window (phase 3-9).
   bool get fillsWindow => height == fillWindow;
+
+  /// The form's Wizard (phase 3-11, renderables.md RN15.16 "3-11 built";
+  /// FD14 A: a wizard is its own form): the content's only node when it is a
+  /// Wizard, else null. A Wizard beside other pieces (the server refuses it,
+  /// WIZARD_NOT_ALONE) is drawn as its steps one under the other.
+  PieceDescription? get wizard {
+    final nodes = content.nodes;
+    if (nodes.length != 1) return null;
+    final only = nodes.first;
+    return only is PieceDescription && only.kind == 'Wizard' ? only : null;
+  }
 
   /// Creates a form description with the given [code] and [elements] (the
   /// v1 shape): one content slot whose FormLayout stacks the elements, and
