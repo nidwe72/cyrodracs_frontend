@@ -160,6 +160,12 @@ class EntityFormDataSource implements FormDataSource {
   final Map<String, dynamic>? Function() _parentLink;
   final Iterable<PendingChild> Function() _pendingRows;
 
+  /// The pending entries of the form's FormRefs (renderables.md RN15.16
+  /// "3-10 built"; phase 3-10): set by the form view, sent after the
+  /// pending rows with the check and the save (new, changed and removed
+  /// children, saved with the record in one transaction).
+  List<Map<String, dynamic>> Function()? embeddedRows;
+
   DataForm? _lastDataForm;
   FormDescription? _lastDescribed;
 
@@ -202,6 +208,7 @@ class EntityFormDataSource implements FormDataSource {
     final allPending = <Map<String, dynamic>>[
       for (final entry in byElement.entries)
         for (final pending in entry.value) pending.toJson(),
+      ...?embeddedRows?.call(),
     ];
     final parent = _parentLink();
     final sendParent = parent != null && (!forCheck || parent['entityId'] != null);

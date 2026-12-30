@@ -15,6 +15,7 @@ import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_graphql.dart';
+import '../support/finders.dart';
 
 /// Goldens of two configured forms of the demo (renderables.md RN15.10,
 /// phase 3-4), light: `forms/contactForm.png` (input fields, selects, a
@@ -135,4 +136,62 @@ void main() {
       await expectLater(find.byKey(key), matchesGoldenFile('forms/contactOverviewForm_$id.png'));
     });
   }
+
+  // A FormRef (phase 3-10, renderables.md RN15.16 "3-10 built", P135 A): the
+  // test form tFormRefs on contact 1, tRefPhones with its stored phone and
+  // one added (unsaved) card, "+ Add" off at its max with "2 of at most 2";
+  // tRefMin hidden by the evaluation. New picture of 3-10
+  // (forms/tFormRefs.png).
+  testWidgets('the test form tFormRefs with a stored and an added child matches its golden (light)', (tester) async {
+    installFakeGraphQl((op, vars) => switch (op) {
+          'Evaluate' => {
+              'evaluateDataForm': {
+                'elements': [
+                  {'key': 'tRefMin', 'value': {'visible': false}},
+                  if ((vars['input'] as Map)['dataFormCode'] == 'phoneNumberForm')
+                    {'key': 'country', 'value': {'visible': true, 'options': <dynamic>[]}},
+                ],
+              },
+            },
+          'GridData' => {
+              'gridData': {
+                'items': [
+                  {'id': 7}
+                ],
+                'totalCount': 1,
+              },
+            },
+          'LoadFormData' => {
+              'dataFormData': {
+                'values': {'contact': 1, 'type': 'MOBILE', 'number': '0664 123 4567', 'preferred': true},
+              },
+            },
+          'LoadFormDefaults' => {
+              'dataFormDefaults': {'values': {'preferred': false}},
+            },
+          'CheckDataForm' => {'checkDataForm': <dynamic>[]},
+          _ => null,
+        });
+    tester.view.physicalSize = const Size(1000, 1300);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    const key = ValueKey('form');
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme(),
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Container(
+              key: key,
+              color: Colors.white,
+              child: FormRendererView(
+                  form: forms.form('tFormRefs')!, entityId: 1, initialValues: const {'newsletter': true, 'note': null})),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('form.tFormRefs.formRef.tRefPhones.add'));
+    await tester.pumpAndSettle();
+    await expectLater(find.byKey(key), matchesGoldenFile('forms/tFormRefs.png'));
+  });
 }

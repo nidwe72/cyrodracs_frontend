@@ -545,7 +545,8 @@ Map<String, dynamic> _flatContactForm(Map<String, dynamic> appConfig) {
     final flat = <Object?>[];
     void walk(List<Object?> nodes) {
       for (final n in nodes.cast<Map<String, dynamic>>()) {
-        if (n['kind'] == 'DataFormElement' || n['kind'] == 'Table') {
+        // a FormRef (phones since phase 3-10) is a plain box of a later kind
+        if (n['kind'] == 'DataFormElement' || n['kind'] == 'Table' || n['kind'] == 'FormRef') {
           flat.add(n);
         } else {
           final slot = n['content'];

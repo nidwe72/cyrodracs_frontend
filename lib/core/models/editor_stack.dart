@@ -148,6 +148,8 @@ class EditorFrame {
   /// Changed values compared with [baseline], or pending children.
   bool get hasUnsavedChanges {
     if (pendingChildren.isNotEmpty) return true;
+    // the children of the form's FormRefs (phase 3-10)
+    if (controller?.embedded.values.any((e) => e.hasChanges) ?? false) return true;
     final baseline = this.baseline, formState = this.formState;
     if (baseline == null || formState == null) return false;
     return !formValuesEqual(baseline, formState);

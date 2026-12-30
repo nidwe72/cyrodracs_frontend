@@ -25,9 +25,9 @@ void main() {
   final root = AppConfigNode.fromJson(config);
   final codes = [for (final f in config['dataForms'] as List) (f as Map)['code'] as String];
 
-  test('the fixture: 20 forms, each with its tree', () {
-    // 18 until phase 3-7 (the test form tActions), 19 until 3-8 (tTableSlots)
-    expect(codes.length, 20);
+  test('the fixture: 22 forms, each with its tree', () {
+    // 18 until phase 3-7 (the test form tActions), 19 until 3-8 (tTableSlots), 20 until 3-10 (tPhones, tFormRefs)
+    expect(codes.length, 22);
     for (final f in config['dataForms'] as List) {
       expect(((f as Map)['tree'] as Map)['v'], 1, reason: f['code'] as String);
     }
@@ -82,8 +82,9 @@ void main() {
       }
     }
     // 108 until V0076 (phase 3-6): contactOverviewForm's five display elements are pieces; tActions' Input since 3-7;
-    // tTableSlots' Input and Table since 3-8
-    expect((fields, tables), (89, 17), reason: "106 elements, 17 of them tables (renderables.md RN15.16, 3-2)");
+    // tTableSlots' Input and Table since 3-8; since 3-10 contactForm.phones is a FormRef (not an element of the
+    // description, its own node), tPhones brings a Table and an Input, tFormRefs two Inputs
+    expect((fields, tables), (92, 17), reason: "109 elements, 17 of them tables (renderables.md RN15.16, 3-2)");
   });
 
   // phase 3-7 (renderables.md RN15.16 "3-7 built", P97 A): the actions slot the

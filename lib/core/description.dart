@@ -49,9 +49,105 @@ abstract interface class FormNodeDescription {
   /// `piece` a [PieceDescription], else an [ElementDescription] (v1).
   static FormNodeDescription fromJson(Map<String, Object?> json) => json.containsKey('action')
       ? ActionDescription.fromJson(json)
-      : json.containsKey('piece')
-          ? PieceDescription.fromJson(json)
-          : ElementDescription.fromJson(json);
+      : json.containsKey('formRef')
+          ? FormRefDescription.fromJson(json)
+          : json.containsKey('piece')
+              ? PieceDescription.fromJson(json)
+              : ElementDescription.fromJson(json);
+}
+
+/// One form inside another (renderables.md RN10, RN15.16 "3-10 built";
+/// parley P33 A, P44 A, P135 A; phase 3-10): a FormRef names the embedded
+/// [form], the [link] (the field of the child that points to the outer
+/// record) and whether it holds one child or [many], with [min] and [max].
+/// Each child is drawn as an inline copy of [embedded] (the embedded form
+/// without the Input bound to the link, without Tables, FormRefs and
+/// Actions: an embedded form draws its Inputs and display pieces only) and
+/// saved with the outer form. Its visibility is the evaluated state of its
+/// [key], like a table's.
+class FormRefDescription implements FormNodeDescription {
+  @override
+  final String key;
+  /// The word above the children; null: the code.
+  final String? label;
+  /// The embedded form's code.
+  final String form;
+  /// The field of the child's entity that points to the outer record.
+  final String link;
+  /// Many children ("+ Add" and a remove mark each) or one.
+  final bool many;
+  /// At least this many children at Save.
+  final int min;
+  /// At most this many children; null: no limit.
+  final int? max;
+  /// Off: the children are shown read-only, without "+ Add" and remove.
+  final bool editable;
+  /// The codes of fields whose change re-evaluates the FormRef's rule.
+  final List<String> reloadOnChangeOf;
+  /// The stretch factor of its layout hints.
+  final int stretch;
+  /// The embedded form as drawn in each child; null when the configuration
+  /// has no such form (nothing is drawn then).
+  final FormDescription? embedded;
+  /// The word of one child: the embedded form's label, else its code ("Phone number").
+  final String childLabel;
+
+  /// Creates a FormRef description.
+  const FormRefDescription({
+    required this.key,
+    required this.form,
+    required this.link,
+    this.label,
+    this.many = true,
+    this.min = 0,
+    this.max,
+    this.editable = true,
+    this.reloadOnChangeOf = const [],
+    this.stretch = 0,
+    this.embedded,
+    String? childLabel,
+  }) : childLabel = childLabel ?? form;
+
+  /// The word above the children: the label, else the code.
+  String get title => label == null || label!.trim().isEmpty ? key : label!;
+
+  /// The upper limit drawn: [max]; one child at most with [many] off.
+  int? get maxOrNull => many ? max : (max == null ? 1 : (max! < 1 ? max : 1));
+
+  @override
+  Map<String, Object?> toJson() => {
+        'formRef': form,
+        'key': key,
+        'link': link,
+        if (label != null) 'label': label,
+        if (!many) 'many': false,
+        if (min != 0) 'min': min,
+        if (max != null) 'max': max,
+        if (!editable) 'editable': false,
+        if (reloadOnChangeOf.isNotEmpty) 'reloadOnChangeOf': reloadOnChangeOf,
+        if (stretch != 0) 'stretch': stretch,
+        if (embedded != null) 'embedded': embedded!.toJson(),
+        'childLabel': childLabel,
+      };
+
+  /// Reads a FormRef description.
+  factory FormRefDescription.fromJson(Map<String, Object?> json) {
+    final embedded = json['embedded'];
+    return FormRefDescription(
+      key: json['key'] as String,
+      form: json['formRef'] as String,
+      link: json['link'] as String? ?? '',
+      label: json['label'] as String?,
+      many: json['many'] as bool? ?? true,
+      min: (json['min'] as num?)?.toInt() ?? 0,
+      max: (json['max'] as num?)?.toInt(),
+      editable: json['editable'] as bool? ?? true,
+      reloadOnChangeOf: [...?(json['reloadOnChangeOf'] as List?)?.cast<String>()],
+      stretch: (json['stretch'] as num?)?.toInt() ?? 0,
+      embedded: embedded is Map ? FormDescription.fromJson(embedded.cast<String, Object?>()) : null,
+      childLabel: json['childLabel'] as String?,
+    );
+  }
 }
 
 /// An Action (renderables.md RN2.8, RN15.16 "3-7 built"; parley P20 A,

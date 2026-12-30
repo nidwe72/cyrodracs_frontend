@@ -22,7 +22,10 @@
 // (renderables.md RN15.16 "3-9 built") a Tabs is read with its Tabs (each
 // with its label and content slot, FormLayout by default), the form's
 // height (scroll or fill the window) from the tree's `height`, and the
-// stretch hint of an Input, Table or container from its `hints`.
+// stretch hint of an Input, Table or container from its `hints`. Since
+// phase 3-10 (renderables.md RN15.16 "3-10 built") a FormRef is read as a
+// [FormRefDescription] with the embedded form as its children draw it
+// (Inputs and display pieces, without the Input on the link).
 //
 // The mapping is the one the app view used before (WB4b1): the key is the
 // element's code, the label an Input's label (formDesigner.md DS4.5, FD31 B;
@@ -144,27 +147,87 @@ class ConfiguredForms {
       ];
 
   /// The nodes of a list of tree [children] (a content slot's, a Group
-  /// content's, a Box's).
-  static List<FormNodeDescription> _nodes(AppConfigNode forms, Object? children) {
+  /// content's, a Box's). [embedded]: the nodes of a form drawn inside a
+  /// FormRef (phase 3-10, P135 A): its Inputs and display pieces only (no
+  /// Table, FormRef or Action), without the Input bound to the FormRef's
+  /// [link] (the server sets it).
+  static List<FormNodeDescription> _nodes(AppConfigNode forms, Object? children,
+      {bool embedded = false, String? link}) {
     final nodes = <FormNodeDescription>[];
     for (final child in (children as List?) ?? const []) {
       if (child is! Map) continue;
       final node = child.cast<String, dynamic>();
       final kind = node['kind'];
+      if (embedded && (kind == _tableKind || kind == _formRefKind || kind == _actionKind)) continue;
       if (kind == _inputKind || kind == _tableKind) {
+        if (embedded && link != null && link.isNotEmpty && ((node['binding'] as String?) ?? node['code']) == link) continue;
         nodes.add(_piece(forms, node, table: kind == _tableKind));
       } else if (kind == _actionKind && node['code'] is String) {
         nodes.add(_action(node, framework: false));
+      } else if (kind == _formRefKind && node['code'] is String) {
+        nodes.add(_formRef(forms, node));
       } else if (kind is String && node['code'] is String) {
-        nodes.add(_renderPiece(forms, kind, node));
+        nodes.add(_renderPiece(forms, kind, node, embedded: embedded, link: link));
       }
     }
     return nodes;
   }
 
+  /// The kind of a FormRef in the server's tree (phase 3-10).
+  static const _formRefKind = 'FormRef';
+
+  /// A FormRef of the tree (phase 3-10): its properties and the embedded
+  /// form as each child draws it ([_embedded]).
+  static FormRefDescription _formRef(AppConfigNode forms, Map<String, dynamic> n) {
+    List<String> strings(Object? list) => [...?(list as List?)?.cast<String>()];
+    final form = n['form'] as String? ?? '';
+    final link = n['link'] as String? ?? '';
+    final hints = n['hints'];
+    final formNode = forms.children.where((f) => f.label == form).firstOrNull;
+    return FormRefDescription(
+      key: n['code'] as String,
+      form: form,
+      link: link,
+      label: n['label'] as String?,
+      many: n['repeat'] != 'one',
+      min: (n['min'] as num?)?.toInt() ?? 0,
+      max: (n['max'] as num?)?.toInt(),
+      editable: n['editable'] as bool? ?? true,
+      reloadOnChangeOf: {...strings(n['reloadOnChangeOf']), ...strings(n['autoReloadOnChangeOf'])}.toList(),
+      stretch: hints is Map ? (hints['stretch'] as num?)?.toInt() ?? 0 : 0,
+      embedded: formNode == null ? null : _embedded(forms, formNode, link),
+      childLabel: formNode == null ? form : (formNode.formLabel ?? form),
+    );
+  }
+
+  /// The form [formNode] as a FormRef's child draws it (phase 3-10): its
+  /// Inputs and display pieces, without the Input on [link], without the
+  /// form's actions. Nested FormRefs are left out, so a form that embeds
+  /// itself (refused by the server) never recurses here.
+  static FormDescription? _embedded(AppConfigNode forms, AppConfigNode formNode, String link) {
+    final tree = formNode.formTree;
+    if (tree == null || tree['v'] != 1 || tree['kind'] != 'DataForm') return null;
+    final content = tree['content'];
+    final slot = content is Map ? content.cast<String, dynamic>() : const <String, dynamic>{};
+    final nodes = _nodes(forms, slot['children'], embedded: true, link: link);
+    final code = tree['code'] as String? ?? formNode.label;
+    return FormDescription.tree(
+      code,
+      entityValue: tree['entity'] as String?,
+      content: FormContentDescription(
+        code: slot['code'] as String? ?? '${code}_content',
+        layout: FormLayoutDescription.fromJson(slot['layout']),
+        children: _elementsOf(nodes),
+        nodes: nodes,
+      ),
+      actions: const [],
+    );
+  }
+
   /// A renderer piece of the tree (phase 3-6): a display piece, or a
   /// container (a Group or Box that holds fields) with its nodes.
-  static PieceDescription _renderPiece(AppConfigNode forms, String kind, Map<String, dynamic> n) {
+  static PieceDescription _renderPiece(AppConfigNode forms, String kind, Map<String, dynamic> n,
+      {bool embedded = false, String? link}) {
     List<String> strings(Object? list) => [...?(list as List?)?.cast<String>()];
     final holds = n['holdsFields'] == true;
     final hints = n['hints'];
@@ -183,7 +246,7 @@ class ConfiguredForms {
       collapsible: n['collapsible'] as String? ?? 'no',
       layout: PieceLayoutDescription.fromJson(
           slot['layout'], kind == 'Box' ? 'HBoxLayout' : (kind == 'Tab' ? 'FormLayout' : 'VBoxLayout')),
-      children: holds ? _nodes(forms, slot['children']) : const [],
+      children: holds ? _nodes(forms, slot['children'], embedded: embedded, link: link) : const [],
       reloadOnChangeOf: {...strings(n['reloadOnChangeOf']), ...strings(n['autoReloadOnChangeOf'])}.toList(),
       holdsFields: holds,
       label: kind == 'Tab' ? n['label'] as String? : null,

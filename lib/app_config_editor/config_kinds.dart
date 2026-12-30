@@ -137,7 +137,8 @@ const insertGroups = <(String, List<String>)>[
 ];
 
 /// The form's input fields (renderables.md RN15.3): the first group of a form's insert list.
-const formFieldKinds = ['DataFormElement', 'Table'];
+/// FormRef since phase 3-10 (one form inside another, renderables.md RN15.16 "3-10 built").
+const formFieldKinds = ['DataFormElement', 'Table', 'FormRef'];
 
 /// The buttons of a form (phase 3-7, the Action leaf): the second group.
 const formButtonKinds = ['Action'];

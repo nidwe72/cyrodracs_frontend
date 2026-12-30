@@ -19,6 +19,7 @@ import '../core/record_model.dart';
 import '../core/rendered.dart' show RenderContext, kCompactWidth;
 import 'entity_form_data_source.dart';
 import 'fill_column.dart';
+import 'form_ref_section.dart';
 import '../models/data_form_element.dart';
 import '../models/editor_stack.dart';
 import '../models/form_values.dart';
@@ -169,6 +170,22 @@ class FormRendererView extends StatefulWidget {
   /// In [preview]: leave hidden pieces out, as the user sees the form.
   final bool previewAsUser;
 
+  /// A child of a FormRef (renderables.md RN15.16 "3-10 built"; phase 3-10):
+  /// only the content is drawn (no scroll view, actions, message or
+  /// checking marker); the outer form validates, checks and saves it
+  /// through [embeddedHooks].
+  final bool embedded;
+
+  /// Filled by an [embedded] view: how the outer form validates and checks it.
+  final EmbeddedFormHooks? embeddedHooks;
+
+  /// The scope of the test ids (`field.<scope>.<element>`, `form.<scope>…`);
+  /// null: the form's code. A FormRef's child n uses `<form>.<ref>.<n>`.
+  final String? testScope;
+
+  /// Every field read-only (a FormRef that is not editable, a removed child).
+  final bool readOnly;
+
   /// Creates the renderer of [form]; the record [entityId] or a new one.
   const FormRendererView({
     super.key,
@@ -195,6 +212,10 @@ class FormRendererView extends StatefulWidget {
     this.errorText,
     this.preview = false,
     this.previewAsUser = false,
+    this.embedded = false,
+    this.embeddedHooks,
+    this.testScope,
+    this.readOnly = false,
   });
 
   @override
@@ -416,7 +437,7 @@ class _FormRendererViewState extends State<FormRendererView> {
           label: core.Text.literal(e.label),
           text: text,
           missing: missing,
-          testIdBase: 'field.${widget.form.code}.${e.key}'),
+          testIdBase: 'field.$_scope.${e.key}'),
     );
   }
 
@@ -456,6 +477,15 @@ class _FormRendererViewState extends State<FormRendererView> {
     // each form shown; values, start values and touched stay (WG4.5).
     _view = _controller.beginView();
     _controller.addListener(_onControllerChanged);
+    // a FormRef's child (phase 3-10): the outer form validates and checks it
+    final hooks = widget.embeddedHooks;
+    if (hooks != null) {
+      hooks.validate = _validate;
+      hooks.check = () => _check(showAll: true);
+    }
+    // the children of this form's FormRefs go with its check and save
+    final data = _data;
+    if (_formRefs.isNotEmpty && data is EntityFormDataSource) data.embeddedRows = _formRefEntries;
     final initial = widget.initialValues;
     final values = <String, dynamic>{};
     for (final e in widget.form.elements) {
@@ -515,7 +545,13 @@ class _FormRendererViewState extends State<FormRendererView> {
   void _attachReactions() {
     _subscriptions.add(ReloadOnChangeOf.attach(_controller, widget.form.elements,
         evaluate: (changed) => _evaluateForm(changedElement: changed),
-        pieces: [..._pieces(widget.form.content.nodes), for (final e in widget.form.elements) ...e.tableSlots]));
+        pieces: [
+          ..._pieces(widget.form.content.nodes),
+          for (final e in widget.form.elements) ...e.tableSlots,
+          // a FormRef's rule is re-evaluated like a piece's (phase 3-10)
+          for (final r in _formRefsOf(widget.form.content.nodes))
+            PieceDescription(kind: 'FormRef', key: r.key, reloadOnChangeOf: r.reloadOnChangeOf),
+        ]));
     for (final e in widget.form.elements) {
       if (e.reloadOnChangeOf.isEmpty) continue;
       _subscriptions.add(_controller.element(e.key).onCommand('reload', (_) {
@@ -543,6 +579,11 @@ class _FormRendererViewState extends State<FormRendererView> {
     }
     // Answers of calls this form started are dropped from now on (WG4.5)
     _controller.removeListener(_onControllerChanged);
+    final hooks = widget.embeddedHooks;
+    if (hooks != null && hooks.validate == _validate) {
+      hooks.validate = null;
+      hooks.check = null;
+    }
     _controller.endView(_view);
     _ownController?.dispose();
     super.dispose();
@@ -553,12 +594,23 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// failed check call does not (the server checks again).
   Future<void> _onSubmit() async {
     if (_saving) return;
-    final valid = _validate();
+    var valid = _validate();
+    // the children of the shown FormRefs and their limits (phase 3-10, P135 A)
+    final refs = [for (final r in _formRefs) if (_isFormRefShown(r)) _formRefModel(r)];
+    final lines = <String>[];
+    for (final m in refs) {
+      if (!m.validate()) {
+        valid = false;
+        // the limits, else a child's own message (shown in its card): named under Save (P135 A)
+        lines.add('${m.ref.title}: ${m.limitMessage ?? 'an entry has a message'}');
+      }
+    }
     setState(() {
       _typing.clear();
       _controller.showMessages();
       // a tab that holds an error opens (phase 3-9, P134 A)
       if (!valid) _openErrorTabs();
+      _submitResult = lines.isEmpty ? _submitResult : 'Not saved:\n${lines.join('\n')}';
     });
     if (!valid) return;
     _formKey.currentState!.save();
@@ -574,17 +626,29 @@ class _FormRendererViewState extends State<FormRendererView> {
       // The check and the save count as one call for the "checking"
       // marker (WG10.5): it stays on from the check to the save's answer.
       await _controller.track(() async {
-        final messages = await _check(showAll: true);
+        final results = await Future.wait([
+          _check(showAll: true),
+          for (final m in refs) m.check().then<Map<String, String>?>((ok) => ok ? const {} : null),
+        ]);
         if (!mounted) return;
-        if (messages != null && messages.isNotEmpty) {
+        final messages = results.first;
+        // a child with a message (shown in its card): named under Save (phase 3-10)
+        final childBlocked = [
+          for (var i = 0; i < refs.length; i++)
+            if (results[i + 1] == null) refs[i].ref.title,
+        ];
+        if ((messages != null && messages.isNotEmpty) || childBlocked.isNotEmpty) {
           // Messages of elements the page does not show (hidden) go below
           // the button, so a blocked Save always says why (VE2.3).
           final shownKeys = {for (final e in widget.form.elements) if (_isElementVisible(e)) e.key};
-          final elsewhere = messages.entries.where((m) => !shownKeys.contains(m.key)).toList();
+          final elsewhere = (messages ?? const <String, String>{}).entries.where((m) => !shownKeys.contains(m.key)).toList();
           _openErrorTabs();
-          setState(() => _submitResult = elsewhere.isEmpty
+          setState(() => _submitResult = elsewhere.isEmpty && childBlocked.isEmpty
               ? null
-              : 'Not saved:\n${elsewhere.map((m) => "${m.key}: ${m.value}").join('\n')}');
+              : 'Not saved:\n${[
+                  ...elsewhere.map((m) => "${m.key}: ${m.value}"),
+                  ...childBlocked.map((t) => '$t: an entry has a message'),
+                ].join('\n')}');
           return;
         }
         await _persistEntity();
@@ -704,7 +768,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// element with an editability rule the rule's result for this record
   /// (locked until the evaluation answers).
   bool _canEdit(ElementDescription e) {
-    if (!e.isWritable) return false;
+    if (widget.readOnly || !e.isWritable) return false;
     if (e.editabilityExpressionRef == null) return true;
     return _elementState(e.key)?.editable ?? false;
   }
@@ -719,6 +783,41 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// Is the piece or container [key] visible by its own evaluated state?
   bool _isKeyVisible(String key) => _elementState(key)?.visible ?? true;
 
+  /// The scope of this view's test ids: [FormRendererView.testScope], else the form's code.
+  String get _scope => widget.testScope ?? widget.form.code ?? '';
+
+  /// The FormRefs of [nodes] at any depth (phase 3-10).
+  static List<FormRefDescription> _formRefsOf(List<FormNodeDescription> nodes) => [
+        for (final n in nodes)
+          if (n is FormRefDescription) n else if (n is PieceDescription) ..._formRefsOf(n.children),
+      ];
+
+  /// This form's FormRefs.
+  late final List<FormRefDescription> _formRefs = _formRefsOf(widget.form.content.nodes);
+
+  /// The model of FormRef [r], kept by the controller (it outlives this widget).
+  FormRefModel _formRefModel(FormRefDescription r) {
+    final existing = _controller.embedded[r.key];
+    if (existing is FormRefModel) {
+      existing.ref = r;
+      return existing;
+    }
+    final model = FormRefModel(ref: r, formCode: widget.form.code ?? '');
+    _controller.embedded[r.key] = model;
+    return model;
+  }
+
+  /// Is FormRef [r] shown: its rule and those of the containers around it (phase 3-10)?
+  bool _isFormRefShown(FormRefDescription r) =>
+      (_isKeyVisible(r.key) && _containersVisible(r.key)) || (widget.preview && !widget.previewAsUser);
+
+  /// The pending entries of the shown FormRefs, sent with the check and the
+  /// save; a hidden FormRef sends nothing (its children stay untouched).
+  List<Map<String, dynamic>> _formRefEntries() => [
+        for (final r in _formRefs)
+          if (_isFormRefShown(r)) ..._formRefModel(r).entries(),
+      ];
+
   /// The renderer pieces of [nodes] at any depth (phase 3-6).
   static List<PieceDescription> _pieces(List<FormNodeDescription> nodes) => [
         for (final n in nodes)
@@ -730,7 +829,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     final map = <String, List<String>>{};
     void walk(List<FormNodeDescription> nodes, List<String> around) {
       for (final n in nodes) {
-        if (n is ElementDescription) {
+        if (n is ElementDescription || n is FormRefDescription) {
           if (around.isNotEmpty) map[n.key] = around;
         } else if (n is PieceDescription && n.holdsFields) {
           walk(n.children, [...around, n.key]);
@@ -780,6 +879,22 @@ class _FormRendererViewState extends State<FormRendererView> {
         out.add(KeyedSubtree(
             key: ValueKey('row.${n.key}'),
             child: Padding(padding: const EdgeInsets.only(bottom: 8), child: Align(alignment: Alignment.centerLeft, child: button))));
+      } else if (n is FormRefDescription) {
+        // one form inside another (phase 3-10): its children as cards
+        flush();
+        if (!_isFormRefShown(n)) continue;
+        final section = testId('field.$_scope.${n.key}', Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: FormRefSection(
+            key: ValueKey('formRef.${n.key}'),
+            model: _formRefModel(n),
+            outer: _data,
+            outerId: widget.entityId,
+            scope: _scope,
+            preview: widget.preview,
+          ),
+        ));
+        out.add(KeyedSubtree(key: ValueKey('row.${n.key}'), child: section));
       } else if (n is PieceDescription) {
         flush();
         if (!_isPieceShown(n)) continue;
@@ -805,7 +920,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// Preview inert (the fields inside a container stay as in the Preview),
   /// a hidden piece dimmed with a crossed-out eye, as a field.
   Widget _buildPiece(PieceDescription p) {
-    final id = 'field.${widget.form.code}.${p.key}';
+    final id = 'field.$_scope.${p.key}';
     // a display piece keeps the message place under it, as every field and
     // the display elements before (the same gaps, VR7.2)
     Widget piece = p.holdsFields
@@ -923,6 +1038,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     bool shown(FormNodeDescription n) {
       if (n is ElementDescription) return _isElementVisible(n);
       if (n is ActionDescription) return true;
+      if (n is FormRefDescription) return _isFormRefShown(n);
       if (n is PieceDescription) {
         if (!_isKeyVisible(n.key)) return false;
         if (n.kind == 'Tabs') return n.children.whereType<PieceDescription>().any(_isTabShown);
@@ -936,8 +1052,14 @@ class _FormRendererViewState extends State<FormRendererView> {
 
   /// Does Tab [tab] hold a field with a message (its own check, the
   /// mandatory check of Save, a rule's message)?
-  bool _tabHasError(PieceDescription tab) => tab.elements.any((e) =>
-      (_elementFields[e.key]?.currentState?.hasError ?? false) || _controller.shownMessage(e.key) != null);
+  bool _tabHasError(PieceDescription tab) =>
+      tab.elements.any((e) =>
+          (_elementFields[e.key]?.currentState?.hasError ?? false) || _controller.shownMessage(e.key) != null) ||
+      // a FormRef in the tab with a child's message or its limits' (phase 3-10)
+      _formRefsOf(tab.children).any((r) {
+        final m = _controller.embedded[r.key];
+        return m is FormRefModel && (m.limitMessage != null || m.children.any((c) => c.hasError));
+      });
 
   /// The tabs of Tabs [tabs] that are drawn, in order.
   List<PieceDescription> _shownTabs(PieceDescription tabs) =>
@@ -969,7 +1091,7 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// saved. [fill]: the form fills the window, the open page shares the
   /// height it is given (its tables by their stretch hints).
   Widget _buildTabs(PieceDescription tabs, {required bool fill}) {
-    final code = widget.form.code;
+    final code = _scope;
     final shown = _shownTabs(tabs);
     final open = _openTab(tabs, shown);
     void choose(String key) => setState(() => _openTabs[tabs.key] = key);
@@ -1108,7 +1230,7 @@ class _FormRendererViewState extends State<FormRendererView> {
           child: LayoutBuilder(
               builder: (context, constraints) => _FillHeight(
                   height: constraints.maxHeight,
-                  child: testId('field.${widget.form.code}.${n.key}', _buildField(n)))),
+                  child: testId('field.$_scope.${n.key}', _buildField(n)))),
         ));
       } else if (n is PieceDescription && n.kind == 'Tabs') {
         flush();
@@ -1117,7 +1239,7 @@ class _FormRendererViewState extends State<FormRendererView> {
             key: ValueKey('fill.${n.key}'),
             flex: _stretchOf(n),
             tight: false,
-            child: testId('field.${widget.form.code}.${n.key}', _buildContainer(n, fill: true))));
+            child: testId('field.$_scope.${n.key}', _buildContainer(n, fill: true))));
       } else {
         run.add(n);
       }
@@ -1156,7 +1278,7 @@ class _FormRendererViewState extends State<FormRendererView> {
             for (final e in elements)
               KeyedSubtree(
                   key: ValueKey('col.${e.key}'),
-                  child: testId('field.${widget.form.code}.${e.key}', _buildField(e))),
+                  child: testId('field.$_scope.${e.key}', _buildField(e))),
           ]));
     }
     return KeyedSubtree(key: ValueKey('row.$rowKey'), child: FB5Row(
@@ -1165,7 +1287,7 @@ class _FormRendererViewState extends State<FormRendererView> {
           .map((e) => FB5Col(
               key: ValueKey('col.${e.key}'),
               classNames: 'col-12 col-md-${e.cols}',
-              child: testId('field.${widget.form.code}.${e.key}', _buildField(e))))
+              child: testId('field.$_scope.${e.key}', _buildField(e))))
           .toList(),
     ));
   }
@@ -1202,7 +1324,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         : ExcludeFocus(child: IgnorePointer(child: _buildLiveField(e)));
     if (_isElementVisible(e)) return field;
     return testId(
-      'field.${widget.form.code}.${e.key}.hidden',
+      'field.$_scope.${e.key}.hidden',
       Stack(children: [
         Opacity(opacity: 0.4, child: field),
         const Positioned(
@@ -1243,7 +1365,7 @@ class _FormRendererViewState extends State<FormRendererView> {
             // A mandatory message goes once the field has a value
             final mandatory = state.hasError && _isEmptyValue(_values[e.key]) ? state.errorText : null;
             return FieldMessage(
-              testIdBase: 'field.${widget.form.code}.${e.key}',
+              testIdBase: 'field.$_scope.${e.key}',
               message: mandatory ?? _messageFor(e),
               child: _ElementForm(
                 key: elementForm,
@@ -1270,7 +1392,7 @@ class _FormRendererViewState extends State<FormRendererView> {
       formCode: widget.form.code ?? '',
       model: display ? _model<Object?>(e, (v) => v, write: (_, __) {}) : _model<Object?>(e, (v) => v),
       label: _labelText(e),
-      testIdBase: 'field.${widget.form.code}.${e.key}',
+      testIdBase: 'field.$_scope.${e.key}',
       renderer: (e.renderer == null ? null : registry.renderer(e.renderer!)) ?? plainDisplay,
     ));
   }
@@ -1280,7 +1402,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     if (e.unknownType != null) {
       return Padding(
         padding: EdgeInsets.zero,
-        child: testId('field.${widget.form.code}.${e.key}.unknownType', InputDecorator(
+        child: testId('field.$_scope.${e.key}.unknownType', InputDecorator(
           decoration: InputDecoration(
             labelText: e.label,
             errorText: "Unknown element type '${e.unknownType}': check the configuration",
@@ -1293,7 +1415,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     if (e.bindingProblem != null && e.type != DataFormElementType.grid) {
       return Padding(
         padding: EdgeInsets.zero,
-        child: testId('field.${widget.form.code}.${e.key}.brokenBinding', InputDecorator(
+        child: testId('field.$_scope.${e.key}.brokenBinding', InputDecorator(
           decoration: InputDecoration(
             labelText: e.label,
             errorText: 'Data binding broken: ${e.bindingProblem}',
@@ -1357,7 +1479,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         child: LockedValue(
             label: core.Text.literal(e.label),
             text: displayText(v),
-            testIdBase: 'field.${widget.form.code}.${e.key}'),
+            testIdBase: 'field.$_scope.${e.key}'),
       );
     }
     // An element type the application registered (WG12.2) replaces the
@@ -1380,7 +1502,7 @@ class _FormRendererViewState extends State<FormRendererView> {
                 FieldCompletion.fromJson((c as Map).cast<String, Object?>()),
             ],
             prefix: _controller.evaluation(e.key)?.json['prefix'] as String?,
-            testIdBase: 'field.${widget.form.code}.${e.key}',
+            testIdBase: 'field.$_scope.${e.key}',
           ),
         DataFormElementType.inputString => TextInputField(
             model: _model(e, _asString),
@@ -1441,7 +1563,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         DataFormElementType.yearPicker => YearPickerField(
             model: _model<num?>(e, (v) => v is num ? v : num.tryParse('${v ?? ''}')),
             label: _labelText(e),
-            testIdBase: 'field.${widget.form.code}.${e.key}',
+            testIdBase: 'field.$_scope.${e.key}',
           ),
         DataFormElementType.entitySelect => _EntitySelectField(
             key: ValueKey('${e.key}_${_reloadCounters[e.key] ?? 0}_$_initialEvaluationDone'),
@@ -1590,7 +1712,7 @@ class _FormRendererViewState extends State<FormRendererView> {
     for (final a in e.tableActions ?? const <ActionDescription>[]) {
       if (a.framework || a.type != ActionDescription.add || !_canAddRow(e)) continue;
       Widget button = testId(
-          'grid.${widget.form.code}.${e.key}.action.${a.key}',
+          'grid.$_scope.${e.key}.action.${a.key}',
           ActionButton(
             key: ValueKey('action.${a.key}'),
             action: literalAction(a.label ?? 'Add', () async => _addRow(e), icon: 'add'),
@@ -1669,8 +1791,8 @@ class _FormRendererViewState extends State<FormRendererView> {
     if (model == null) return null;
     final style = a.styleOrDefault;
     final id = a.framework
-        ? 'form.${widget.form.code}.${a.type.toLowerCase()}'
-        : 'form.${widget.form.code}.action.${a.key}';
+        ? 'form.$_scope.${a.type.toLowerCase()}'
+        : 'form.$_scope.action.${a.key}';
     Widget button = testId(
         id,
         ActionButton(
@@ -1721,6 +1843,12 @@ class _FormRendererViewState extends State<FormRendererView> {
   @override
   Widget build(BuildContext context) {
     final code = widget.form.code;
+    if (widget.embedded) {
+      // a FormRef's child (phase 3-10): its content only, stacked
+      return CoreNodeScope(node: _controller, child: _NoAnnounce(child: Form(
+          key: _formKey,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildContent(widget.form.content)))));
+    }
     // The form's "checking" marker (WG10.5) beside the scroll view, so it
     // stays in the window wherever the form is scrolled; the stack passes
     // the constraints through and clips nothing, so the form lays out and
@@ -1793,7 +1921,7 @@ class _FormRendererViewState extends State<FormRendererView> {
                   if ((_submitResult ?? widget.errorText) != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: testId('form.${widget.form.code}.result', Text(_submitResult ?? widget.errorText!,
+                      child: testId('form.$_scope.result', Text(_submitResult ?? widget.errorText!,
                           style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12))),
                     ),
                   Row(children: [
@@ -1810,13 +1938,13 @@ class _FormRendererViewState extends State<FormRendererView> {
                   const SizedBox(height: 8),
                   // Selectable, and readable as text (a SelectableText is an
                   // empty text area for screen readers and tests on the web)
-                  testId('form.${widget.form.code}.result', SelectionArea(child: Text(
+                  testId('form.$_scope.result', SelectionArea(child: Text(
                     _submitResult!,
                     style: const TextStyle(fontFamily: 'monospace'),
                   ))),
                 ],
     ];
-    return testId('form.${widget.form.code}', CoreNodeScope(node: _controller, child: _NoAnnounce(child: Form(
+    return testId('form.$_scope', CoreNodeScope(node: _controller, child: _NoAnnounce(child: Form(
             key: _formKey,
             child: fill
                 ? FillColumn(children: children)

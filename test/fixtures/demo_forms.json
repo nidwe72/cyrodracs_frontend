@@ -2,7 +2,7 @@
  "appConfig": {
   "id": 1,
   "code": "default",
-  "version": "369cfa11:1",
+  "version": "29797a67:1",
   "dataForms": [
    {
     "id": 420,
@@ -586,99 +586,19 @@
              }
             },
             {
-             "kind": "Table",
+             "kind": "FormRef",
              "id": 552,
              "code": "phones",
+             "form": "phoneNumberForm",
+             "link": "contact",
+             "repeat": "many",
+             "min": 0,
+             "max": 3,
              "editable": true,
-             "dataFormRef": "phoneNumberForm",
-             "allowAdd": true,
-             "allowEdit": true,
-             "allowDelete": true,
-             "parentReference": "contact",
              "ids": {
-              "editable": 554,
-              "dataFormRef": 556,
-              "parentReference": 555
-             },
-             "tableColumns": [
-              {
-               "kind": "TableColumn",
-               "id": 557,
-               "code": "col_type",
-               "key": "type",
-               "header": "Type",
-               "restrictByVisibleRows": true,
-               "ids": {
-                "key": 558,
-                "header": 559
-               }
-              },
-              {
-               "kind": "TableColumn",
-               "id": 560,
-               "code": "col_number",
-               "key": "number",
-               "header": "Number",
-               "restrictByVisibleRows": true,
-               "ids": {
-                "key": 561,
-                "header": 562
-               }
-              },
-              {
-               "kind": "TableColumn",
-               "id": 563,
-               "code": "col_country_callingCode",
-               "key": "country.callingCode",
-               "header": "Calling code",
-               "restrictByVisibleRows": true,
-               "ids": {
-                "key": 564,
-                "header": 565
-               }
-              },
-              {
-               "kind": "TableColumn",
-               "id": 566,
-               "code": "col_preferred",
-               "key": "preferred",
-               "header": "Preferred",
-               "restrictByVisibleRows": true,
-               "ids": {
-                "key": 567,
-                "header": 568
-               }
-              }
-             ],
-             "actions": {
-              "kind": "TableActions",
-              "code": "phones_actions",
-              "children": [
-               {
-                "kind": "Action",
-                "code": "phones_add",
-                "type": "ADD",
-                "style": "NORMAL"
-               }
-              ]
-             },
-             "rowActions": {
-              "kind": "TableRowActions",
-              "code": "phones_rowActions",
-              "children": [
-               {
-                "kind": "Action",
-                "code": "phones_edit",
-                "type": "EDIT",
-                "style": "NORMAL"
-               },
-               {
-                "kind": "Action",
-                "code": "phones_delete",
-                "type": "DELETE",
-                "style": "DESTRUCTIVE"
-               }
-              ]
+              "form": 556,
+              "link": 555,
+              "max": 1937
              }
             }
            ]
@@ -4327,6 +4247,278 @@
        {
         "kind": "Action",
         "code": "tTableSlots_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": 101000,
+    "code": "tPhones",
+    "entity": "CONTACT",
+    "label": null,
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 101000,
+     "code": "tPhones",
+     "entity": "CONTACT",
+     "save": true,
+     "delete": false,
+     "height": "scroll",
+     "ids": {
+      "entity": 101001
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 101002,
+      "code": "tPhones_content",
+      "children": [
+       {
+        "kind": "Table",
+        "id": 101003,
+        "code": "phones",
+        "editable": true,
+        "dataFormRef": "phoneNumberForm",
+        "allowAdd": true,
+        "allowEdit": true,
+        "allowDelete": true,
+        "parentReference": "contact",
+        "ids": {
+         "editable": 101004,
+         "dataFormRef": 101006,
+         "parentReference": 101005
+        },
+        "tableColumns": [
+         {
+          "kind": "TableColumn",
+          "id": 101007,
+          "code": "col_type",
+          "key": "type",
+          "header": "Type",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 101008,
+           "header": 101009
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 101010,
+          "code": "col_number",
+          "key": "number",
+          "header": "Number",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 101011,
+           "header": 101012
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 101013,
+          "code": "col_country_callingCode",
+          "key": "country.callingCode",
+          "header": "Calling code",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 101014,
+           "header": 101015
+          }
+         },
+         {
+          "kind": "TableColumn",
+          "id": 101016,
+          "code": "col_preferred",
+          "key": "preferred",
+          "header": "Preferred",
+          "restrictByVisibleRows": true,
+          "ids": {
+           "key": 101017,
+           "header": 101018
+          }
+         }
+        ],
+        "actions": {
+         "kind": "TableActions",
+         "code": "phones_actions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "phones_add",
+           "type": "ADD",
+           "style": "NORMAL"
+          }
+         ]
+        },
+        "rowActions": {
+         "kind": "TableRowActions",
+         "code": "phones_rowActions",
+         "children": [
+          {
+           "kind": "Action",
+           "code": "phones_edit",
+           "type": "EDIT",
+           "style": "NORMAL"
+          },
+          {
+           "kind": "Action",
+           "code": "phones_delete",
+           "type": "DELETE",
+           "style": "DESTRUCTIVE"
+          }
+         ]
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 101019,
+        "code": "tPhonesNote",
+        "editor": "TEXTAREA",
+        "binding": "note",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 101020,
+         "binding": 101021,
+         "editable": 101022
+        }
+       }
+      ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tPhones_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tPhones_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": 101030,
+    "code": "tFormRefs",
+    "entity": "CONTACT",
+    "label": null,
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 101030,
+     "code": "tFormRefs",
+     "entity": "CONTACT",
+     "save": true,
+     "delete": false,
+     "height": "scroll",
+     "ids": {
+      "entity": 101031
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 101032,
+      "code": "tFormRefs_content",
+      "children": [
+       {
+        "kind": "FormRef",
+        "id": 101033,
+        "code": "tRefPhones",
+        "form": "phoneNumberForm",
+        "link": "contact",
+        "repeat": "many",
+        "min": 0,
+        "max": 2,
+        "editable": true,
+        "ids": {
+         "form": 101034,
+         "link": 101035,
+         "max": 101036
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 101037,
+         "code": "tRefPhones_visibility",
+         "path": "newsletter",
+         "negate": false,
+         "ids": {
+          "path": 101038
+         }
+        },
+        "autoReloadOnChangeOf": [
+         "tFormRefsNewsletter"
+        ]
+       },
+       {
+        "kind": "FormRef",
+        "id": 101039,
+        "code": "tRefMin",
+        "form": "phoneNumberForm",
+        "link": "contact",
+        "repeat": "many",
+        "min": 1,
+        "editable": true,
+        "ids": {
+         "form": 101040,
+         "link": 101041,
+         "min": 101042
+        },
+        "visibilityRule": {
+         "kind": "VisibilityRule",
+         "id": 101051,
+         "code": "tRefMin_visibility",
+         "path": "newsletter",
+         "negate": true,
+         "ids": {
+          "path": 101052,
+          "negate": 101053
+         }
+        },
+        "autoReloadOnChangeOf": [
+         "tFormRefsNewsletter"
+        ]
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 101043,
+        "code": "tFormRefsNote",
+        "editor": "TEXTAREA",
+        "binding": "note",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 101044,
+         "binding": 101045,
+         "editable": 101046
+        }
+       },
+       {
+        "kind": "DataFormElement",
+        "id": 101047,
+        "code": "tFormRefsNewsletter",
+        "editor": "CHECKBOX",
+        "binding": "newsletter",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 101048,
+         "binding": 101049,
+         "editable": 101050
+        }
+       }
+      ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tFormRefs_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tFormRefs_save",
         "type": "SAVE",
         "style": "PRIMARY"
        }

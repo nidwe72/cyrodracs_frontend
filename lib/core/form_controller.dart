@@ -62,6 +62,12 @@ class FormController extends CoreNode with CoreNotifier {
   /// the record has no id, saved with it. They can only be removed.
   final ListModel<RecordModel> pending;
 
+  /// What the form's embedded forms hold (renderables.md RN15.16 "3-10
+  /// built"; phase 3-10): one entry per FormRef by its code, kept with the
+  /// controller so the children's changes outlive the form widget like the
+  /// values (the form view puts its FormRef models here).
+  final Map<String, EmbeddedChildren> embedded = {};
+
   /// The keys of the fields the form may write, in form order; only these
   /// are saved, reported and compared for "unsaved changes".
   List<String> writableKeys = const [];
@@ -94,6 +100,7 @@ class FormController extends CoreNode with CoreNotifier {
   /// the start values (by formValuesEqual, WG4.3).
   bool get hasUnsavedChanges {
     if (pending.length > 0) return true;
+    if (embedded.values.any((e) => e.hasChanges)) return true;
     final state = formState, start = baseline;
     if (state == null || start == null) return false;
     return !formValuesEqual(start, state);
@@ -327,5 +334,18 @@ class FormController extends CoreNode with CoreNotifier {
   /// out); answers that arrive later are dropped.
   void dispose() {
     _disposed = true;
+    for (final e in embedded.values) {
+      e.dispose();
+    }
   }
+}
+
+/// The children of one embedded form (a FormRef, phase 3-10) as the form
+/// controller keeps them: whether they changed, and their end.
+abstract interface class EmbeddedChildren {
+  /// New, changed or removed children not saved yet.
+  bool get hasChanges;
+
+  /// Ends the children's own controllers.
+  void dispose();
 }
