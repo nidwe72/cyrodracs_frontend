@@ -651,6 +651,19 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
 
   Future<void> _deleteEntity(int id) async {
     final def = _selectedDef!;
+    final error = await _deleteViewEntity(def.code, id);
+    if (error != null) {
+      // A refusal (row still referenced, framework phase B) or another
+      // backend error: the list stays, a dialog shows the message
+      await _showDeleteError(error);
+      return;
+    }
+    _fetchEntities(def, page: _page);
+  }
+
+  /// The list's delete (`deleteViewEntity`): null when deleted, else the
+  /// error text. Also the form's Delete action (renderables.md RN10, P97 A).
+  Future<String?> _deleteViewEntity(String viewNodeCode, int id) async {
     try {
       final result = await graphqlClient.mutate(MutationOptions(
         document: gql(r'''
@@ -658,21 +671,46 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
             deleteViewEntity(viewNodeCode: $viewNodeCode, id: $id)
           }
         '''),
-        variables: {'viewNodeCode': def.code, 'id': id},
+        variables: {'viewNodeCode': viewNodeCode, 'id': id},
       ));
       if (result.hasException) {
-        // A refusal (row still referenced, framework phase B) or another
-        // backend error: the list stays, a dialog shows the message
         final errors = result.exception!.graphqlErrors;
-        await _showDeleteError(errors.isNotEmpty
-            ? errors.map((e) => e.message).join('\n')
-            : result.exception.toString());
-        return;
+        return errors.isNotEmpty ? errors.map((e) => e.message).join('\n') : result.exception.toString();
       }
-      _fetchEntities(def, page: _page);
+      return null;
     } catch (e) {
-      await _showDeleteError(e.toString());
+      return e.toString();
     }
+  }
+
+  /// The form's Delete action for the shown [frame] (renderables.md RN10,
+  /// P97 A; phase 3-7): the form asks first, then this deletes the record
+  /// with the list's delete (a form opened from the list) or the table's
+  /// (a row form opened from a table of a saved record) and closes the
+  /// form; null when neither applies (a new record, a row of an unsaved
+  /// parent): the form draws no Delete.
+  Future<String?> Function()? _formDelete(EditorFrame frame) {
+    final id = frame.entityId;
+    if (id == null) return null;
+    final depth = _editorStack.depth;
+    if (depth == 1) {
+      final def = _selectedDef;
+      if (def == null) return null;
+      return () async {
+        final error = await _deleteViewEntity(def.code, id);
+        if (error == null && mounted) _popEditor(saved: true);
+        return error;
+      };
+    }
+    final parent = _editorStack.frames[depth - 2];
+    final element = frame.sourceElementCode;
+    if (parent.entityId == null || element == null) return null;
+    return () async {
+      final error = await EntityFormDataSource.deleteGridRow(
+          dataFormCode: parent.dataFormCode, elementCode: element, entityId: id);
+      if (error == null && mounted) _popEditor(saved: true);
+      return error;
+    };
   }
 
   Future<void> _showDeleteError(String message) async {
@@ -1139,6 +1177,8 @@ class _AppViewState extends State<AppView> with AutomaticKeepAliveClientMixin {
           parentReference: parentReference,
         );
       },
+      // the form's Delete action, when its flag is on (phase 3-7, P97 A)
+      onDelete: _formDelete(frame),
       onGridDelete: ({
         required String dataFormCode,
         required String elementCode,

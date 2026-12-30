@@ -52,6 +52,7 @@ class DesignerBox {
     this.provider,
     this.rowForm,
     this.parentReference,
+    this.actionType,
   });
 
   /// The kind (`DataFormElement`, `Table`, or one the canvas does not know).
@@ -87,16 +88,22 @@ class DesignerBox {
   final String? rowForm;
   final String? parentReference;
 
+  /// An Action's type (`SAVE`, `DELETE`; phase 3-7); null for other kinds.
+  final String? actionType;
+
+  bool get isAction => kind == 'Action';
+
   bool get isInput => kind == inputKind;
   bool get isTable => kind == tableKind;
 
   /// A kind the canvas knows (D1: Inputs and Tables, FD26 A; since 3-6
-  /// the renderer pieces a form draws, renderables.md RN10). The kinds of
-  /// later phases (Action, Tabs, FormRef, Wizard) stay plain boxes.
+  /// the renderer pieces a form draws, renderables.md RN10; since 3-7 a
+  /// stored Action, a known box "Action save2 · SAVE"). The kinds of later
+  /// phases (Tabs, FormRef, Wizard) stay plain boxes.
   bool get known => isInput || isTable || !laterKinds.contains(kind);
 
-  /// The form kinds of later phases (3-7 to 3-11): plain boxes on the canvas.
-  static const laterKinds = {'Action', 'Tabs', 'Tab', 'FormRef', 'Wizard', '?'};
+  /// The form kinds of later phases (3-8 to 3-11): plain boxes on the canvas.
+  static const laterKinds = {'Tabs', 'Tab', 'FormRef', 'Wizard', '?'};
 
   bool get broken => problems.isNotEmpty;
 
@@ -104,6 +111,7 @@ class DesignerBox {
   String get title {
     if (isInput) return 'Input $code${editor == null ? '' : ' · $editor'}';
     if (isTable) return 'Table $code';
+    if (isAction) return 'Action $code${actionType == null ? '' : ' · $actionType'}';
     return '$kind $code';
   }
 
@@ -275,6 +283,7 @@ DesignerForm? designerForm(AppConfigNode formNode, {AppConfigNode? root, List<Co
       provider: provider,
       rowForm: n['dataFormRef'] as String?,
       parentReference: n['parentReference'] as String?,
+      actionType: kind == 'Action' ? n['type'] as String? : null,
     );
   }
 

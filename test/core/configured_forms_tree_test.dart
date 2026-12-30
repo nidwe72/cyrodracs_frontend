@@ -1,5 +1,5 @@
 // Forms read from their tree (renderables.md RN15.10, phases 3-4 and
-// RFLAT), on all 18 forms of the demo (with its test configuration): the
+// RFLAT), on all 19 forms of the demo (with its test configuration): the
 // form descriptions and the configuration editor's nodes of the Inputs and
 // Tables both come from `dataForms.tree`, the only shape since 0.9.0 (the
 // flat `elements` are gone) and agree field for field.
@@ -25,8 +25,9 @@ void main() {
   final root = AppConfigNode.fromJson(config);
   final codes = [for (final f in config['dataForms'] as List) (f as Map)['code'] as String];
 
-  test('the fixture: 18 forms, each with its tree', () {
-    expect(codes.length, 18);
+  test('the fixture: 19 forms, each with its tree', () {
+    // 18 until phase 3-7 (the test form tActions)
+    expect(codes.length, 19);
     for (final f in config['dataForms'] as List) {
       expect(((f as Map)['tree'] as Map)['v'], 1, reason: f['code'] as String);
     }
@@ -80,8 +81,37 @@ void main() {
         }
       }
     }
-    // 108 until V0076 (phase 3-6): contactOverviewForm's five display elements are pieces
-    expect((fields, tables), (87, 16), reason: "103 elements, 16 of them tables (renderables.md RN15.16, 3-2)");
+    // 108 until V0076 (phase 3-6): contactOverviewForm's five display elements are pieces; tActions' Input since 3-7
+    expect((fields, tables), (88, 16), reason: "104 elements, 16 of them tables (renderables.md RN15.16, 3-2)");
+  });
+
+  // phase 3-7 (renderables.md RN15.16 "3-7 built", P97 A): the actions slot the
+  // server fills from the flags, and an Action stored in the content
+  test('every demo form has its Save only; tActions has Save and Delete and a stored Action', () {
+    for (final code in codes) {
+      final form = fromTree.form(code)!;
+      final actions = [for (final a in form.actions) '${a.key} ${a.type} ${a.styleOrDefault} ${a.framework}'];
+      expect(actions, [
+        '${code}_save SAVE PRIMARY true',
+        if (code == 'tActions') 'tActions_delete DELETE DESTRUCTIVE true',
+      ], reason: code);
+    }
+    final box = fromTree.form('tActions')!.content.nodes[1] as PieceDescription;
+    expect(box.kind, 'Box');
+    expect(box.holdsFields, isTrue);
+    final stored = box.children.single as ActionDescription;
+    expect((stored.key, stored.type, stored.label, stored.style, stored.framework),
+        ('tActionsSaveAgain', 'SAVE', 'Save the address', 'NORMAL', false));
+    // the description keeps the actions as JSON (v2)
+    final again = FormDescription.fromJson(fromTree.form('tActions')!.toJson());
+    expect(again.actions.map((a) => a.key), ['tActions_save', 'tActions_delete']);
+    expect(((again.content.nodes[1] as PieceDescription).children.single as ActionDescription).label, 'Save the address');
+  });
+
+  test('a description without actions has the one Save, as before 3-7', () {
+    final v1 = FormDescription('f', elements: const []);
+    expect(v1.actions.single.key, 'f_save');
+    expect(FormDescription.fromJson({'v': 2, 'code': 'g', 'content': {'children': []}}).actions.single.type, 'SAVE');
   });
 
   test('the tree brings the node ids of binding, provider and renderer', () {

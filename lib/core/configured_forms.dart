@@ -13,7 +13,10 @@
 // server fills what it shows), a Group or Box that holds fields
 // (`holdsFields`) with its frame, layout and nodes, read recursively;
 // [FormDescription.elements] are then the fields at any depth. A piece
-// without a code is left out (the server answers pieces by code). Since 0.9.0 (phase RFLAT)
+// without a code is left out (the server answers pieces by code). Since
+// phase 3-7 an Action in the content is an [ActionDescription] node, and the
+// form's actions come from the tree's actions slot (the server fills it from
+// the flags Save and Delete; a tree without one keeps the one Save). Since 0.9.0 (phase RFLAT)
 // the tree is the only shape: the server's flat list `dataForms.elements`
 // is gone, and a form without a tree has no fields here.
 //
@@ -74,6 +77,7 @@ class ConfiguredForms {
     final slot = content is Map ? content.cast<String, dynamic>() : const <String, dynamic>{};
     final nodes = _nodes(forms, slot['children']);
     final code = tree['code'] as String? ?? formNode.label;
+    final actions = tree['actions'];
     return FormDescription.tree(
       code,
       entityValue: tree['entity'] as String?,
@@ -83,8 +87,26 @@ class ConfiguredForms {
         children: _elementsOf(nodes),
         nodes: nodes,
       ),
+      actions: actions is Map
+          ? [
+              for (final a in (actions['children'] as List?) ?? const [])
+                if (a is Map && a['kind'] == _actionKind) _action(a.cast<String, dynamic>(), framework: true),
+            ]
+          : null,
     );
   }
+
+  /// The kind of an Action in the server's tree (phase 3-7).
+  static const _actionKind = 'Action';
+
+  /// An Action of the tree: the actions slot's ([framework]) or one stored in the content.
+  static ActionDescription _action(Map<String, dynamic> n, {required bool framework}) => ActionDescription(
+        key: n['code'] as String,
+        type: n['type'] as String? ?? '',
+        label: n['label'] as String?,
+        style: n['style'] as String?,
+        framework: framework,
+      );
 
   /// The input fields and tables of [nodes], at any depth, in tree order.
   static List<ElementDescription> _elementsOf(List<FormNodeDescription> nodes) => [
@@ -102,6 +124,8 @@ class ConfiguredForms {
       final kind = node['kind'];
       if (kind == _inputKind || kind == _tableKind) {
         nodes.add(_piece(forms, node, table: kind == _tableKind));
+      } else if (kind == _actionKind && node['code'] is String) {
+        nodes.add(_action(node, framework: false));
       } else if (kind is String && node['code'] is String) {
         nodes.add(_renderPiece(forms, kind, node));
       }

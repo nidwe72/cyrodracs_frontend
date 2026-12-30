@@ -2,7 +2,7 @@
  "appConfig": {
   "id": 1,
   "code": "default",
-  "version": "fca09b28:1",
+  "version": "8af4c5b4:1",
   "dataForms": [
    {
     "id": 420,
@@ -16,6 +16,8 @@
      "code": "contactForm",
      "entity": "CONTACT",
      "label": "Contact",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 421,
       "label": 422
@@ -988,6 +990,18 @@
         ]
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "contactForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "contactForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -1003,6 +1017,8 @@
      "code": "addressForm",
      "entity": "ADDRESS",
      "label": "Address",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 685,
       "label": 686
@@ -1266,6 +1282,18 @@
         ]
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "addressForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "addressForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -1281,6 +1309,8 @@
      "code": "phoneNumberForm",
      "entity": "PHONE_NUMBER",
      "label": "Phone number",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 761,
       "label": 762
@@ -1403,6 +1433,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "phoneNumberForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "phoneNumberForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -1418,6 +1460,8 @@
      "code": "countryForm",
      "entity": "COUNTRY",
      "label": "Country",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 798,
       "label": 799
@@ -1565,6 +1609,18 @@
         ]
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "countryForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "countryForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -1580,6 +1636,8 @@
      "code": "tagForm",
      "entity": "TAG",
      "label": "Tag",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 841,
       "label": 842
@@ -1662,6 +1720,18 @@
         ]
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tagForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tagForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -1677,6 +1747,8 @@
      "code": "contactTagForm",
      "entity": "CONTACT_2_TAG",
      "label": "Tag on contact",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 866,
       "label": 867
@@ -1739,6 +1811,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "contactTagForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "contactTagForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -1754,6 +1838,8 @@
      "code": "employmentForm",
      "entity": "EMPLOYMENT",
      "label": "Employment",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 887,
       "label": 888
@@ -1950,6 +2036,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "employmentForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "employmentForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -1965,6 +2063,8 @@
      "code": "eventSeriesForm",
      "entity": "EVENT_SERIES",
      "label": "Event series",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 946,
       "label": 947
@@ -2157,6 +2257,18 @@
         ]
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "eventSeriesForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "eventSeriesForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -2172,6 +2284,8 @@
      "code": "eventForm",
      "entity": "EVENT",
      "label": "Event",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 1002,
       "label": 1003
@@ -2508,6 +2622,18 @@
         ]
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "eventForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "eventForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -2523,6 +2649,8 @@
      "code": "registrationForm",
      "entity": "REGISTRATION",
      "label": "Registration",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 1097,
       "label": 1098
@@ -2656,6 +2784,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "registrationForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "registrationForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -2671,6 +2811,8 @@
      "code": "contactOverviewForm",
      "entity": "CONTACT",
      "label": "Contact overview",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 1642,
       "label": 1643
@@ -2828,6 +2970,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "contactOverviewForm_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "contactOverviewForm_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -2843,6 +2997,8 @@
      "code": "tFields",
      "entity": "EMPLOYMENT",
      "label": "Framework test fields",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 100001,
       "label": 100002
@@ -2919,6 +3075,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tFields_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tFields_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -2933,6 +3101,8 @@
      "id": 100100,
      "code": "tSearch",
      "label": "Framework test search",
+     "save": true,
+     "delete": false,
      "ids": {
       "label": 100102
      },
@@ -2990,6 +3160,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tSearch_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tSearch_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -3005,6 +3187,8 @@
      "code": "tValidity",
      "entity": "ADDRESS",
      "label": "Framework test validity",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 100201,
       "label": 100202
@@ -3094,6 +3278,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tValidity_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tValidity_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -3109,6 +3305,8 @@
      "code": "tLockedPrice",
      "entity": "EVENT",
      "label": "Framework test locked field",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 100301,
       "label": 100302
@@ -3165,6 +3363,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tLockedPrice_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tLockedPrice_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -3180,6 +3390,8 @@
      "code": "tFilterValues",
      "entity": "EVENT",
      "label": "Framework test filter values",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 100401,
       "label": 100402
@@ -3208,6 +3420,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tFilterValues_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tFilterValues_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -3222,6 +3446,8 @@
      "id": 100430,
      "code": "tListValue",
      "label": "Framework test list value",
+     "save": true,
+     "delete": false,
      "ids": {
       "label": 100432
      },
@@ -3247,6 +3473,18 @@
         }
        }
       ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tListValue_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tListValue_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
      }
     }
    },
@@ -3262,6 +3500,8 @@
      "code": "tLabels",
      "entity": "CONTACT",
      "label": "Framework test labels",
+     "save": true,
+     "delete": false,
      "ids": {
       "entity": 100711,
       "label": 100712
@@ -3314,6 +3554,99 @@
           }
          }
         ]
+       }
+      ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tLabels_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tLabels_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": 100920,
+    "code": "tActions",
+    "entity": "ADDRESS",
+    "label": "Framework test actions",
+    "tree": {
+     "v": 1,
+     "kind": "DataForm",
+     "id": 100920,
+     "code": "tActions",
+     "entity": "ADDRESS",
+     "label": "Framework test actions",
+     "save": true,
+     "delete": true,
+     "ids": {
+      "entity": 100921,
+      "label": 100922,
+      "delete": 100923
+     },
+     "content": {
+      "kind": "FormContent",
+      "id": 100924,
+      "code": "tActions_content",
+      "children": [
+       {
+        "kind": "DataFormElement",
+        "id": 100925,
+        "code": "tActionsStreet",
+        "editor": "INPUT_STRING",
+        "binding": "street",
+        "mandatory": false,
+        "editable": true,
+        "ids": {
+         "editor": 100926,
+         "binding": 100927,
+         "editable": 100928
+        }
+       },
+       {
+        "kind": "Box",
+        "id": 100929,
+        "code": "tActionsButtons",
+        "children": [
+         {
+          "kind": "Action",
+          "id": 100930,
+          "code": "tActionsSaveAgain",
+          "type": "SAVE",
+          "label": "Save the address",
+          "style": "NORMAL",
+          "ids": {
+           "type": 100931,
+           "label": 100932,
+           "style": 100933
+          }
+         }
+        ],
+        "holdsFields": true
+       }
+      ]
+     },
+     "actions": {
+      "kind": "FormActions",
+      "code": "tActions_actions",
+      "children": [
+       {
+        "kind": "Action",
+        "code": "tActions_save",
+        "type": "SAVE",
+        "style": "PRIMARY"
+       },
+       {
+        "kind": "Action",
+        "code": "tActions_delete",
+        "type": "DELETE",
+        "style": "DESTRUCTIVE"
        }
       ]
      }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_bootstrap5/flutter_bootstrap5.dart';
 import '../app_config_editor/app_config_service.dart' show ElementState, EntityOption;
+import '../core/action.dart' show ActionModel;
 import '../core/config_forms.dart';
 import '../core/description.dart';
 import '../core/display.dart';
@@ -109,6 +110,12 @@ class FormRendererView extends StatefulWidget {
   final GridActionCallback? onGridAction;
   /// Callback to delete a GRID row entity.
   final GridDeleteCallback? onGridDelete;
+  /// Deletes the shown record (renderables.md RN10, P97 A; phase 3-7): the
+  /// form's Delete action (its flag on) asks first and then calls this, the
+  /// list's delete (or the table's for a row form); null on success, else the
+  /// error text, shown under the buttons. Null: the form draws no Delete
+  /// (also for a new record and in the Preview).
+  final Future<String?> Function()? onDelete;
   /// Called whenever a form field value changes. Used to keep EditorFrame.formState up to date.
   final void Function(Map<String, dynamic> values)? onValuesChanged;
   /// The table this form was opened from (G9): sent on save as `parent`,
@@ -172,6 +179,7 @@ class FormRendererView extends StatefulWidget {
     this.contextBindings = const {},
     this.onGridAction,
     this.onGridDelete,
+    this.onDelete,
     this.onValuesChanged,
     this.pendingChildrenByElement = const {},
     this.parentLink,
@@ -242,8 +250,9 @@ class _FormRendererViewState extends State<FormRendererView> {
   /// The values the last check was sent with ("changed since last check").
   Map<String, dynamic> _checkedValues = {};
   bool _saving = false;
-  /// The form's Save button (widgetLibrary.md WG11.1).
-  late final _saveAction = literalAction(widget.saveLabel ?? 'Submit', _onSubmit, icon: 'save');
+  /// The action models of the form's buttons by the Action's code (one per
+  /// Action, kept while the form lives: a button keeps its running state).
+  final Map<String, ActionModel> _actionModels = {};
   /// One focus node per element, around the whole element (its text and
   /// its own buttons): the element is left when this node loses the focus.
   final Map<String, FocusNode> _elementFocus = {};
@@ -758,6 +767,14 @@ class _FormRendererViewState extends State<FormRendererView> {
     for (final n in nodes) {
       if (n is ElementDescription) {
         run.add(n);
+      } else if (n is ActionDescription) {
+        // an Action stored in the content (phase 3-7): a row with its button, as the actions row draws it
+        flush();
+        final button = _buildAction(n);
+        if (button == null) continue;
+        out.add(KeyedSubtree(
+            key: ValueKey('row.${n.key}'),
+            child: Padding(padding: const EdgeInsets.only(bottom: 8), child: Align(alignment: Alignment.centerLeft, child: button))));
       } else if (n is PieceDescription) {
         flush();
         if (!_isPieceShown(n)) continue;
@@ -1304,6 +1321,77 @@ class _FormRendererViewState extends State<FormRendererView> {
 
   static bool _asBool(dynamic v) => v == true || v?.toString().toLowerCase() == 'true';
 
+  /// The form's actions row (renderables.md RN10, P97 A; phase 3-7): the
+  /// framework's actions of the actions slot, from the form's flags (Save,
+  /// then Delete), each through [_buildAction].
+  List<Widget> _buildActions() => [
+        for (final a in widget.form.actions) _buildAction(a),
+      ].whereType<Widget>().toList();
+
+  /// One button for an Action, the one path for every action of a form
+  /// (phase 3-7): what it runs comes from its type (Save validates and saves,
+  /// Delete asks first and calls [FormRendererView.onDelete]), its word from
+  /// its label (else the action's own; the framework's Save keeps
+  /// [FormRendererView.saveLabel], else "Submit"), its look from its style
+  /// (primary raised, destructive in the destructive colour, normal flat).
+  /// Test ids: the framework's `form.<form>.save` and `form.<form>.delete`,
+  /// a stored Action `form.<form>.action.<code>`. Null when the action is
+  /// not drawn here: a Delete without [FormRendererView.onDelete] (a new
+  /// record, a form opened without a list or table), an unknown type.
+  Widget? _buildAction(ActionDescription a) {
+    final model = _actionModel(a);
+    if (model == null) return null;
+    final style = a.styleOrDefault;
+    final id = a.framework
+        ? 'form.${widget.form.code}.${a.type.toLowerCase()}'
+        : 'form.${widget.form.code}.action.${a.key}';
+    Widget button = testId(
+        id,
+        ActionButton(
+          key: ValueKey('action.${a.key}'),
+          action: model,
+          kind: style == 'PRIMARY' ? ActionButtonKind.elevated : ActionButtonKind.text,
+          destructive: style == 'DESTRUCTIVE',
+        ));
+    // the Preview runs nothing (DS3.5): a stored Action is drawn inert
+    if (widget.preview) button = ExcludeFocus(child: IgnorePointer(child: button));
+    return button;
+  }
+
+  ActionModel? _actionModel(ActionDescription a) {
+    switch (a.type) {
+      case ActionDescription.save:
+        final label = a.framework ? (widget.saveLabel ?? a.label ?? 'Submit') : (a.label ?? 'Save');
+        return _actionModels.putIfAbsent(a.key, () => literalAction(label, _onSubmit, icon: 'save'));
+      case ActionDescription.delete:
+        if (widget.onDelete == null || widget.entityId == null || widget.preview) return null;
+        return _actionModels.putIfAbsent(
+            a.key,
+            () => ActionModel(
+                  label: core.Text.literal(a.label ?? 'Delete'),
+                  icon: 'delete',
+                  confirmation: const core.Text.literal('Delete this record? It cannot be undone.'),
+                  onRun: _onDelete,
+                ));
+      default:
+        return null;
+    }
+  }
+
+  /// The Delete action, after its confirmation (P97 A: the list's delete).
+  Future<void> _onDelete() async {
+    final delete = widget.onDelete;
+    if (delete == null) return;
+    String? error;
+    try {
+      error = await delete();
+    } catch (e) {
+      error = '$e';
+    }
+    if (!mounted || error == null) return;
+    setState(() => _submitResult = 'Not deleted: $error');
+  }
+
   @override
   Widget build(BuildContext context) {
     final code = widget.form.code;
@@ -1343,12 +1431,12 @@ class _FormRendererViewState extends State<FormRendererView> {
                           style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12))),
                     ),
                   Row(children: [
-                    testId('form.${widget.form.code}.save', ActionButton(action: _saveAction)),
+                    ..._buildActions(),
                     ...widget.extraActions,
                   ]),
                 ] else ...[
                 const SizedBox(height: 8),
-                testId('form.${widget.form.code}.save', ActionButton(action: _saveAction)),
+                Wrap(spacing: 8, runSpacing: 8, children: _buildActions()),
                 ],
                 if (!panel && _submitResult != null) ...[
                   const SizedBox(height: 16),

@@ -19,7 +19,9 @@ String? phaseOf(String kind) => switch (kind) {
       tableKind || inputKind => null,
       // drawn in forms since 3-6 (renderables.md RN10): added empty, filled in the tree
       'Text' || 'Field' || 'Group' || 'Box' || 'Grid' => null,
-      'Action' => 'with 3-7',
+      // built in 3-7, but not offered here: the form's own buttons come from its
+      // flags Save and Delete (open question FD41, recommended: no Action here yet)
+      'Action' => "the form's flags Save and Delete",
       'Tabs' || 'Tab' => 'with 3-9',
       'FormRef' => 'with 3-10',
       'Wizard' => 'with 3-11',

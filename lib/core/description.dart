@@ -15,6 +15,12 @@
 // element type's name (`entitySelect`). renderer: how an item looks
 // (WG4.2); configured elements keep theirs in entityRendererRef, so it is
 // null for them in v1.
+//
+// Since phase 3-7 (renderables.md RN15.16 "3-7 built", P97 A) a form also
+// has its actions ([FormDescription.actions]): the actions slot the server
+// fills from the form's flags Save and Delete, and an Action stored in the
+// content is an [ActionDescription] node. A description without actions
+// (v1, a code-written form, a server before 0.9.0) has the one Save.
 
 import 'list_source.dart';
 import 'models/data_form.dart';
@@ -31,10 +37,75 @@ abstract interface class FormNodeDescription {
   /// The node as JSON (an element: v1; a piece: with `piece`).
   Map<String, Object?> toJson();
 
-  /// Reads a node: a map with `piece` is a [PieceDescription], else an
-  /// [ElementDescription] (v1).
-  static FormNodeDescription fromJson(Map<String, Object?> json) =>
-      json.containsKey('piece') ? PieceDescription.fromJson(json) : ElementDescription.fromJson(json);
+  /// Reads a node: a map with `action` is an [ActionDescription], one with
+  /// `piece` a [PieceDescription], else an [ElementDescription] (v1).
+  static FormNodeDescription fromJson(Map<String, Object?> json) => json.containsKey('action')
+      ? ActionDescription.fromJson(json)
+      : json.containsKey('piece')
+          ? PieceDescription.fromJson(json)
+          : ElementDescription.fromJson(json);
+}
+
+/// An Action (renderables.md RN2.8, RN15.16 "3-7 built"; parley P20 A,
+/// P97 A; phase 3-7): one leaf for every action, drawn as a button by the
+/// form view through one button path. The framework's actions of a form
+/// (its actions slot, from the flags Save and Delete) and an Action stored
+/// in the content are both this.
+class ActionDescription implements FormNodeDescription {
+  /// The action's code (`contactForm_save`, a stored Action's code).
+  @override
+  final String key;
+
+  /// What it does: [save] or [delete].
+  final String type;
+
+  /// The button's word; null: the action's own.
+  final String? label;
+
+  /// `PRIMARY`, `NORMAL` or `DESTRUCTIVE`; null: the action's own.
+  final String? style;
+
+  /// True for a framework action of the actions slot (from the flags).
+  final bool framework;
+
+  /// The type of the action that saves the record.
+  static const save = 'SAVE';
+
+  /// The type of the action that deletes the record (asks first).
+  static const delete = 'DELETE';
+
+  /// Creates an action description.
+  const ActionDescription({required this.key, required this.type, this.label, this.style, this.framework = false});
+
+  /// The framework's Save of form [formCode] (`<form>_save`), as every form
+  /// had it before phase 3-7.
+  const ActionDescription.frameworkSave(String? formCode)
+      : key = '${formCode}_save',
+        type = save,
+        label = null,
+        style = 'PRIMARY',
+        framework = true;
+
+  /// The style drawn: the stored one, else the action's own.
+  String get styleOrDefault => style ?? (type == delete ? 'DESTRUCTIVE' : type == save ? 'PRIMARY' : 'NORMAL');
+
+  @override
+  Map<String, Object?> toJson() => {
+        'action': type,
+        'key': key,
+        if (label != null) 'label': label,
+        if (style != null) 'style': style,
+        if (framework) 'framework': true,
+      };
+
+  /// Reads an action description.
+  factory ActionDescription.fromJson(Map<String, Object?> json) => ActionDescription(
+        key: json['key'] as String,
+        type: json['action'] as String,
+        label: json['label'] as String?,
+        style: json['style'] as String?,
+        framework: json['framework'] as bool? ?? false,
+      );
 }
 
 /// The layout of a container piece in a form (renderables.md RN4): its kind
@@ -475,8 +546,9 @@ class FormContentDescription {
       {this.code, this.layout = const FormLayoutDescription(), required this.children, List<FormNodeDescription>? nodes})
       : nodes = nodes ?? children;
 
-  /// Whether the slot holds a renderer piece (else [nodes] are the [children]).
-  bool get hasPieces => nodes.any((n) => n is PieceDescription);
+  /// Whether the slot holds a renderer piece or (phase 3-7) an Action (else
+  /// [nodes] are the [children]).
+  bool get hasPieces => nodes.any((n) => n is! ElementDescription);
 
   /// The slot as JSON; the nodes only when it holds a piece.
   Map<String, Object?> toJson() => {
@@ -514,13 +586,21 @@ class FormDescription {
   /// The content slot: the layout and the pieces.
   final FormContentDescription content;
 
-  /// Creates a form description with the given [code] and [elements] (the
-  /// v1 shape): one content slot whose FormLayout stacks the elements.
-  FormDescription(this.code, {this.entityValue, required List<ElementDescription> elements})
-      : content = FormContentDescription(code: code == null ? null : '${code}_content', children: elements);
+  /// The actions slot (phase 3-7): the framework's actions from the form's
+  /// flags, in drawing order (Save, then Delete); a form without actions
+  /// in its description has the one Save, as before.
+  final List<ActionDescription> actions;
 
-  /// Creates a form description from its tree.
-  const FormDescription.tree(this.code, {this.entityValue, required this.content});
+  /// Creates a form description with the given [code] and [elements] (the
+  /// v1 shape): one content slot whose FormLayout stacks the elements, and
+  /// the framework's Save.
+  FormDescription(this.code, {this.entityValue, required List<ElementDescription> elements})
+      : content = FormContentDescription(code: code == null ? null : '${code}_content', children: elements),
+        actions = [ActionDescription.frameworkSave(code)];
+
+  /// Creates a form description from its tree; [actions] null: the framework's Save.
+  FormDescription.tree(this.code, {this.entityValue, required this.content, List<ActionDescription>? actions})
+      : actions = actions ?? [ActionDescription.frameworkSave(code)];
 
   /// The descriptions of the form's input fields and tables, in tree order
   /// (the content slot's pieces).
@@ -549,6 +629,7 @@ class FormDescription {
         'code': code,
         'entityValue': entityValue,
         'content': content.toJson(),
+        'actions': [for (final a in actions) a.toJson()],
       };
 
   /// Reads a form description: v2 (the tree) or v1 (a flat element list,
@@ -570,12 +651,16 @@ class FormDescription {
     }
     if (v != version) throw FormatException('form description v$v, expected v1 or v$version');
     final content = json['content'];
+    final actions = json['actions'];
     return FormDescription.tree(
       code,
       entityValue: entityValue,
       content: content is Map
           ? FormContentDescription.fromJson(content.cast<String, Object?>())
           : const FormContentDescription(children: []),
+      actions: actions is List
+          ? [for (final a in actions) ActionDescription.fromJson((a as Map).cast<String, Object?>())]
+          : null,
     );
   }
 }
