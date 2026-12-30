@@ -17,9 +17,9 @@ import '../support/form_trees.dart';
 /// mock-up mock-1b6; phase 1b-6): the pieces in the tree with the empty
 /// slots, the moves the tool row offers, the insert list by slot (forms:
 /// Input and Table first, P128 A), every step sent with the session and
-/// the version (FD25 A), a converted renderer editable since the switch
-/// (P123 A, phase 1b-8; the server deletes its template), a step
-/// on an older version greys the editor, and the preview outline (P131 A).
+/// the version (FD25 A), every renderer's tree editable (since the switch,
+/// phase 1b-8; the converted renderers' hint went with the templates in
+/// phase 1b-9), a step on an older version greys the editor, and the preview outline (P131 A).
 void main() {
   Map<String, dynamic> prop(String name, String typeCode,
           {String java = 'java.lang.String', List<String>? enums, bool required = false, String? valueSet}) =>
@@ -73,7 +73,7 @@ void main() {
         ],
       };
 
-  Map<String, dynamic> appConfig({String? template, String version = 's:1'}) => {
+  Map<String, dynamic> appConfig({String version = 's:1'}) => {
         'id': 1,
         'code': 'appConfig',
         'version': version,
@@ -94,7 +94,7 @@ void main() {
         ],
         'entityProviders': [],
         'entityRenderers': [
-          {'id': 50, 'code': 'card', 'entityType': 'Event', 'template': template, 'hasTree': true, 'tree': rendererTree()},
+          {'id': 50, 'code': 'card', 'entityType': 'Event', 'hasTree': true, 'tree': rendererTree()},
         ],
         'expressions': [],
         'viewTree': [],
@@ -129,15 +129,10 @@ void main() {
       expect(content.children.last, isA<EditorNode>());
     });
 
-    test('a converted renderer (with a template) is edited in the tree since the switch (1b-8)', () {
-      final tree = editorTree(AppConfigNode.fromJson(withFormTrees(appConfig(template: '{{title}}'))), kinds);
+    test('a renderer\'s tree is edited in the tree (1b-8)', () {
+      final tree = editorTree(AppConfigNode.fromJson(withFormTrees(appConfig())), kinds);
       final card = collection(tree, 'entityRenderers').children.single;
-      final owner = (card.children[1] as EditorNode).owner;
-      expect(owner.readOnly, isFalse);
-      expect(owner.converted, isTrue);
-      final drawn = editorTree(AppConfigNode.fromJson(withFormTrees(appConfig())), kinds);
-      expect((collection(drawn, 'entityRenderers').children.single.children[1] as EditorNode).owner.converted, isFalse,
-          reason: 'a renderer without a template is no longer converted');
+      expect((card.children[1] as EditorNode).owner.readOnly, isFalse);
     });
   });
 
@@ -243,8 +238,8 @@ void main() {
     late Map<String, dynamic> answer;
     Map<String, dynamic>? moveAnswer;
 
-    Future<void> pump(WidgetTester tester, {String? template}) async {
-      answer = appConfig(template: template);
+    Future<void> pump(WidgetTester tester) async {
+      answer = appConfig();
       link = installFakeGraphQl((name, vars) => switch (name) {
             'AppConfigFields' => {'appConfig': withFormTrees(answer)},
             'ConfigKinds' => {'configKinds': kindsJson},
@@ -365,12 +360,11 @@ void main() {
       expect(tool(tester, 'up').onPressed, isNull);
     });
 
-    testWidgets('a converted renderer takes steps since the switch (1b-8, P123 A) and shows the hint', (tester) async {
-      await pump(tester, template: '{{title}}');
+    testWidgets('a renderer\'s tree takes steps (1b-8, P123 A)', (tester) async {
+      await pump(tester);
       await openCity(tester);
       expect(tool(tester, 'delete').onPressed, isNotNull);
       expect(tool(tester, 'insert').onPressed, isNotNull);
-      expect(find.text(convertedTreeHint), findsWidgets);
       expect(find.byIcon(Icons.lock), findsNothing);
     });
 

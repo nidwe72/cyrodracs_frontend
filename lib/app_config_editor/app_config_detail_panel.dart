@@ -155,7 +155,6 @@ class AppConfigDetailPanel extends StatefulWidget {
 class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   late TextEditingController _codeCtrl;
   late TextEditingController _dataBindingCtrl;
-  late TextEditingController _templateCtrl;
   late TextEditingController _viewLabelCtrl;
   late TextEditingController _viewContentCtrl;
   late TextEditingController _tableColKeyCtrl;
@@ -222,11 +221,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   String? _parentEntityType;
   final FocusNode _dataBindingFocus = FocusNode();
 
-  // Template auto-completion state (for EntityRenderer)
-  List<BindingCompletion> _templateCompletions = [];
-  bool _showTemplateCompletions = false;
-  int _templateCompletionIndex = -1;
-  final FocusNode _templateFocus = FocusNode();
 
   // TableColumn key auto-completion state
   bool _showTableColKeyCompletions = false;
@@ -260,8 +254,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         text: n?.dataBinding ?? '');
     // The dotted-binding warning of editability follows the typed path
     _dataBindingCtrl.addListener(() { if (mounted) setState(() {}); });
-    _templateCtrl = TextEditingController(
-        text: n?.template ?? '');
     _viewLabelCtrl = TextEditingController(
         text: n?.viewNodeLabel ?? '');
     _viewContentCtrl = TextEditingController(
@@ -289,7 +281,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedInjectableBaseClass = (n?.entityValue != null && _kInjectableBaseClasses.contains(n!.entityValue))
         ? n.entityValue! : _kInjectableBaseClasses.first;
     _expressionBodyCtrl = TextEditingController(text: n?.dataBinding ?? '');
-    _expressionDescCtrl = TextEditingController(text: n?.template ?? '');
+    _expressionDescCtrl = TextEditingController(text: n?.description ?? '');
     _selectedViewNodeType = n?.typeValue ?? _kViewNodeTypes.first;
     _selectedDataFormRef = n?.dataFormRef;
     _selectedAddFormRef = n?.addFormRef;
@@ -326,13 +318,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     if (shouldFetchCompletions) {
       _fetchCompletions();
     }
-    // Fetch template completions for EntityRenderer nodes (none for a
-    // converted one: its template is read-only, renderables.md phase 1a-8)
-    if (n != null && n.isEntityRenderer && !n.hasTree && n.entityValue != null) {
-      _fetchTemplateCompletions(n.entityValue!);
-    }
     // the unsaved changes follow the typed text too (FD30 A)
-    for (final c in [_codeCtrl, _dataBindingCtrl, _templateCtrl, _viewLabelCtrl, _viewContentCtrl, _tableColKeyCtrl,
+    for (final c in [_codeCtrl, _dataBindingCtrl, _viewLabelCtrl, _viewContentCtrl, _tableColKeyCtrl,
       _tableColHeaderCtrl, _inputLabelCtrl, _expressionBodyCtrl, _expressionDescCtrl, _filterFieldCtrl, _filterValueCtrl,
       _sortFieldCtrl]) {
       c.addListener(_report);
@@ -350,8 +337,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _codeCtrl.dispose();
     _dataBindingCtrl.dispose();
     _dataBindingFocus.dispose();
-    _templateCtrl.dispose();
-    _templateFocus.dispose();
     _viewLabelCtrl.dispose();
     _viewContentCtrl.dispose();
     _tableColKeyCtrl.dispose();
@@ -620,17 +605,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     } catch (_) {
       // Silently ignore — completions are optional assistance
     }
-  }
-
-  Future<void> _fetchTemplateCompletions(String entityType) async {
-    try {
-      final response = await widget.service
-          .fetchBindingProposals(entityType);
-      if (!mounted) return;
-      setState(() {
-        _templateCompletions = response.completions;
-      });
-    } catch (_) {}
   }
 
   /// Collects available EntityProvider codes from the root tree.
@@ -1423,10 +1397,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             ),
             ..._editabilityFields(dataBindingText: _dataBindingCtrl.text),
           ],
-          if (n.hasTemplateField) ...[
-            const SizedBox(height: 12),
-            _templateField(n),
-          ],
           const SizedBox(height: 16),
           _errorText(),
           Wrap(
@@ -1518,11 +1488,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && (_selectedEntityProviderRef ?? '') != (n.entityProviderRef ?? '');
     final rendererRefChanged = n.hasEntitySelectFields
         && (_selectedEntityRendererRef ?? '') != (n.entityRendererRef ?? '');
-    final templateText = _templateCtrl.text;
-    // A converted renderer's template is read-only and never sent (P60 A,
-    // P113 A); the server refuses a change of it too (P121 B)
-    final templateChanged = n.hasTemplateField && !n.hasTree
-        && templateText != (n.template ?? '');
 
     // ViewNode-specific change detection
     final viewLabelChanged = n.isViewNode
@@ -1571,7 +1536,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     final exprBodyChanged = n.isExpression
         && _expressionBodyCtrl.text != (n.dataBinding ?? '');
     final exprDescChanged = n.isExpression
-        && _expressionDescCtrl.text != (n.template ?? '');
+        && _expressionDescCtrl.text != (n.description ?? '');
     // EntityProvider filterInjectableRef
     final filterInjectableRefChanged = n.isEntityProvider
         && (_selectedFilterInjectableRef ?? '') != (n.filterInjectableRef ?? '');
@@ -1586,7 +1551,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && _inputLabelCtrl.text.trim() != (n.inputLabel ?? '');
 
     if (!codeChanged && !typeChanged && !entityChanged && !dataBindingChanged
-        && !providerRefChanged && !rendererRefChanged && !templateChanged
+        && !providerRefChanged && !rendererRefChanged
         && !viewLabelChanged && !viewNodeTypeChanged && !dataFormRefChanged && !allowAddChanged && !addFormRefChanged
         && !viewProviderRefChanged && !viewContentChanged
         && !tableColKeyChanged && !tableColHeaderChanged && !tableColRendererChanged
@@ -1618,7 +1583,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (filterInjectableRefChanged) values.add(ChildValueInput.text('FilterInjectableRef', emptyToNull(_selectedFilterInjectableRef)));
     } else if (n.isEntityRenderer) {
       if (entityChanged) values.add(ChildValueInput.enumValue('EntityRendererEntityType', _selectedEntity, code: '${code}_entityType'));
-      if (templateChanged) values.add(ChildValueInput.text('EntityRendererTemplate', emptyToNull(templateText)));
     } else if (n.hasEntityField) {
       if (entityChanged) values.add(ChildValueInput.enumValue('DataFormEntityType', _selectedEntity, code: '${code}_entity'));
       // the default (Save on, Delete off) is sent as empty: no row means the default
@@ -2415,259 +2379,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ),
       items: items,
       onChanged: (v) => setState(() => _selectedValidityExpressionRef = v),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Mustache template field with auto-proposals (for EntityRenderer)
-  // ---------------------------------------------------------------------------
-
-  List<BindingCompletion> _filteredTemplateCompletions(String filter) {
-    return _templateCompletions.where((c) {
-      if (filter.isEmpty) return true;
-      return c.segment.toLowerCase().contains(filter.toLowerCase());
-    }).toList();
-  }
-
-  /// The hint of a converted renderer's read-only template (renderables.md
-  /// phase 1a-8, parley P60 A, P113 A; since the switch, phase 1b-8, the
-  /// words of P127 A); the server's refusal says the same. The first saved
-  /// step in the renderer's tree deletes the template (P123 A).
-  static const convertedTemplateHint = 'converted; edit it in the tree';
-
-  Widget _templateField(AppConfigNode n) {
-    // A renderer with a tree (converted): the template is shown, not edited
-    if (n.hasTree) {
-      return TextField(
-        key: const ValueKey('config.renderer.template.locked'),
-        controller: _templateCtrl,
-        readOnly: true,
-        maxLines: 3,
-        decoration: const InputDecoration(
-          labelText: 'Mustache Template',
-          isDense: true,
-          suffixIcon: Icon(Icons.lock, size: 16, color: Colors.grey),
-          helperText: convertedTemplateHint,
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Focus(
-          onKeyEvent: _onTemplateKey,
-          child: TextField(
-            controller: _templateCtrl,
-            focusNode: _templateFocus,
-            decoration: const InputDecoration(
-              labelText: 'Mustache Template',
-  
-              isDense: true,
-              hintText: '{{name}}{{#field}} ({{field}}){{/field}}',
-            ),
-            maxLines: 3,
-            onChanged: (value) {
-              // Check if cursor is right after {{ to trigger completions
-              final pos = _templateCtrl.selection.baseOffset;
-              if (pos >= 2) {
-                final before = value.substring(0, pos);
-                final lastOpen = before.lastIndexOf('{{');
-                if (lastOpen >= 0) {
-                  final afterBraces = before.substring(lastOpen + 2);
-                  // Only show completions if we haven't closed the braces yet
-                  if (!afterBraces.contains('}}')) {
-                    setState(() {
-                      _showTemplateCompletions = true;
-                      _templateCompletionIndex = -1;
-                    });
-                    return;
-                  }
-                }
-              }
-              setState(() => _showTemplateCompletions = false);
-            },
-            onTap: () {
-              // Show completions on tap if cursor is inside {{ }}
-              final pos = _templateCtrl.selection.baseOffset;
-              if (pos >= 2) {
-                final before = _templateCtrl.text.substring(0, pos);
-                final lastOpen = before.lastIndexOf('{{');
-                if (lastOpen >= 0 && !before.substring(lastOpen + 2).contains('}}')) {
-                  setState(() => _showTemplateCompletions = true);
-                }
-              }
-            },
-          ),
-        ),
-        if (_showTemplateCompletions && _templateCompletions.isNotEmpty)
-          _buildTemplateCompletionList(),
-      ],
-    );
-  }
-
-  String _currentTemplateFilter() {
-    final pos = _templateCtrl.selection.baseOffset;
-    if (pos < 2) return '';
-    final before = _templateCtrl.text.substring(0, pos);
-    final lastOpen = before.lastIndexOf('{{');
-    if (lastOpen < 0) return '';
-    final afterBraces = before.substring(lastOpen + 2);
-    if (afterBraces.contains('}}')) return '';
-    return afterBraces.replaceFirst(RegExp(r'^[#^/]'), '');
-  }
-
-  String _currentTemplatePrefix() {
-    final pos = _templateCtrl.selection.baseOffset;
-    if (pos < 2) return '';
-    final before = _templateCtrl.text.substring(0, pos);
-    final lastOpen = before.lastIndexOf('{{');
-    if (lastOpen < 0) return '';
-    final afterBraces = before.substring(lastOpen + 2);
-    if (afterBraces.contains('}}')) return '';
-    // Return the prefix characters (#, ^, /) if present
-    if (afterBraces.startsWith('#') || afterBraces.startsWith('^') || afterBraces.startsWith('/')) {
-      return afterBraces.substring(0, 1);
-    }
-    return '';
-  }
-
-  void _acceptTemplateCompletion(BindingCompletion c) {
-    final pos = _templateCtrl.selection.baseOffset;
-    final text = _templateCtrl.text;
-    final before = text.substring(0, pos);
-    final lastOpen = before.lastIndexOf('{{');
-    if (lastOpen < 0) return;
-
-    final prefix = _currentTemplatePrefix();
-    final after = text.substring(pos);
-    String insertion;
-
-    if (prefix == '#') {
-      // Conditional section: insert field}}...{{/field}}
-      insertion = '${c.segment}}}}\u200B{{/${c.segment}}}';
-    } else if (prefix == '^') {
-      // Inverted section
-      insertion = '${c.segment}}}}\u200B{{/${c.segment}}}';
-    } else if (prefix == '/') {
-      // Closing tag
-      insertion = '${c.segment}}}';
-    } else {
-      // Simple interpolation
-      insertion = '${c.segment}}}';
-    }
-
-    final newText = text.substring(0, lastOpen + 2 + prefix.length) + insertion + after;
-    final cursorPos = lastOpen + 2 + prefix.length + insertion.length;
-    _templateCtrl.text = newText;
-    _templateCtrl.selection = TextSelection.collapsed(offset: cursorPos);
-
-    setState(() {
-      _showTemplateCompletions = false;
-      _templateCompletionIndex = -1;
-    });
-  }
-
-  KeyEventResult _onTemplateKey(FocusNode _, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    if (!_showTemplateCompletions || _templateCompletions.isEmpty) {
-      return KeyEventResult.ignored;
-    }
-
-    final filtered = _filteredTemplateCompletions(_currentTemplateFilter());
-    if (filtered.isEmpty) return KeyEventResult.ignored;
-
-    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      setState(() {
-        _templateCompletionIndex = (_templateCompletionIndex + 1).clamp(0, filtered.length - 1);
-      });
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      setState(() {
-        _templateCompletionIndex = (_templateCompletionIndex - 1).clamp(0, filtered.length - 1);
-      });
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.enter ||
-        event.logicalKey == LogicalKeyboardKey.tab) {
-      if (_templateCompletionIndex >= 0 && _templateCompletionIndex < filtered.length) {
-        _acceptTemplateCompletion(filtered[_templateCompletionIndex]);
-        return KeyEventResult.handled;
-      }
-    }
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      setState(() {
-        _showTemplateCompletions = false;
-        _templateCompletionIndex = -1;
-      });
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  Widget _buildTemplateCompletionList() {
-    final filtered = _filteredTemplateCompletions(_currentTemplateFilter());
-    if (filtered.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      margin: const EdgeInsets.only(top: 2),
-      constraints: const BoxConstraints(maxHeight: 180),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: Colors.grey.shade300),
-        borderRadius: BorderRadius.circular(4),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: ListView.builder(
-        shrinkWrap: true,
-        itemCount: filtered.length,
-        itemExtent: 36,
-        itemBuilder: (context, i) {
-          final c = filtered[i];
-          final isHighlighted = i == _templateCompletionIndex;
-          return InkWell(
-            onTap: () => _acceptTemplateCompletion(c),
-            child: Container(
-              color: isHighlighted ? Colors.blue.shade50 : null,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.centerLeft,
-              child: Row(
-                children: [
-                  Icon(
-                    c.leaf ? Icons.text_fields : Icons.link,
-                    size: 14,
-                    color: isHighlighted ? Colors.blue : Colors.grey,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '{{${c.segment}}}',
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 13,
-                        fontWeight: isHighlighted ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    c.javaType,
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
     );
   }
 

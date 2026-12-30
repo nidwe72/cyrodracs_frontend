@@ -931,7 +931,6 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           undoTip: _historyTip(true),
           redoTip: _historyTip(false),
         ),
-        if (_place?.converted ?? false) const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: ConvertedHint()),
         if (_searchPattern.isNotEmpty) _buildSearchBar(),
         Expanded(
           child: ListView.builder(

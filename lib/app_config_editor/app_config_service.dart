@@ -395,7 +395,7 @@ const _appConfigFields = r'''
       filterNodes { id parentId code type field operator value values expressionRef }
       sortFields { id code field direction }
     }
-    entityRenderers { id code entityType template hasTree tree }
+    entityRenderers { id code entityType hasTree tree }
     viewNodes { id parentId code type label entityProviderRef dataFormRef addFormRef allowAdd content tableColumns { id code key header entityRendererRef restrictByVisibleRows } }
     expressions { id code type baseClass expression description }
   }
@@ -1183,10 +1183,8 @@ class AppConfigService {
     required int rendererId,
     required String rendererCode,
     required int? entityTypeNodeId,
-    required int? templateNodeId,
     String? newCode,
     String? newEntityTypeValue,
-    String? newTemplate,
   }) async {
     return _mutateWithVars(
       r'''
@@ -1199,7 +1197,6 @@ class AppConfigService {
           'rendererId': rendererId,
           if (newCode != null) 'code': newCode,
           if (newEntityTypeValue != null) 'entityType': newEntityTypeValue,
-          if (newTemplate != null) 'template': newTemplate,
         },
       },
     );

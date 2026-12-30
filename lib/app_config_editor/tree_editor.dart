@@ -18,12 +18,6 @@ import 'config_kinds.dart';
 import 'editor_tree.dart';
 import 'pending_edits.dart';
 
-/// The hint of a converted renderer (parley P123 A, P127 A): since the
-/// switch (phase 1b-8) its tree is edited, and the first saved step deletes
-/// the template; no tree is read-only any more ([EditorOwner.readOnly]
-/// stays for a later lock).
-const convertedTreeHint = 'converted; edit it in the tree';
-
 /// Where a selected node stands in the editor's tree: its path from the
 /// root ([path].last is the node) and the renderer or form it belongs to.
 class TreePlace {
@@ -47,7 +41,6 @@ class TreePlace {
           id: n.id!,
           code: n.label,
           form: false,
-          converted: n.template?.isNotEmpty ?? false,
           entityType: n.entityValue);
     }
     if (n.typeCode == 'DataForm' && n.id != null && n.children.any((c) => c is EditorNode)) {
@@ -58,8 +51,6 @@ class TreePlace {
 
   bool get readOnly => owner?.readOnly ?? false;
 
-  /// A converted renderer's tree (it still has its template).
-  bool get converted => owner?.converted ?? false;
 
   /// True for a piece (an Input or a Table of a tree form included).
   bool get isPiece => owner != null && kinds.isPiece(node.typeCode) && node.id != null;
@@ -781,7 +772,6 @@ class _PiecePanelState extends State<PiecePanel> {
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
       Text('${node.owner.form ? 'form' : 'renderer'} ${node.owner.code}',
           style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-      if (node.owner.converted) const ConvertedHint(),
       if (node.isEmptySlot)
         const Padding(
           padding: EdgeInsets.only(top: 12),
@@ -818,24 +808,6 @@ class _PiecePanelState extends State<PiecePanel> {
       ],
     ]);
   }
-}
-
-/// The hint line of a converted renderer: its tree is edited here.
-class ConvertedHint extends StatelessWidget {
-  const ConvertedHint({super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: testId(
-          'treeEditor.converted',
-          Row(children: [
-            Icon(Icons.edit_note, size: 14, color: Colors.grey.shade700),
-            const SizedBox(width: 6),
-            Flexible(child: Text(convertedTreeHint, style: TextStyle(color: Colors.grey.shade800))),
-          ]),
-        ),
-      );
 }
 
 /// The preview of a renderer (parley P131 A): a record of its entity type

@@ -49,12 +49,13 @@ class AppConfigNode {
   final String? entityRendererRef;     // EntityRenderer code ref on DataFormElement
   /// The DB id of the child object holding [entityRendererRef].
   final int? entityRendererRefNodeId;
-  /// The Mustache template of an EntityRenderer.
-  final String? template;              // Mustache template on EntityRenderer
-  /// The DB id of the child object holding [template].
-  final int? templateNodeId;
-  /// True when an EntityRenderer has a tree (converted, renderables.md
-  /// RN11; phase 1a-8): the config editor shows its [template] read-only.
+  /// The description of an Expression (until renderables.md phase 1b-9 the
+  /// field `template`, which also held an EntityRenderer's Mustache template).
+  final String? description;
+  /// The DB id of the child object holding [description].
+  final int? descriptionNodeId;
+  /// True when an EntityRenderer has a tree (renderables.md RN11): what the
+  /// places draw; a renderer without one draws nothing.
   final bool hasTree;
   /// The Expression code an EntityProvider filters by.
   final String? filterInjectableRef;   // Expression code ref on EntityProvider
@@ -175,8 +176,8 @@ class AppConfigNode {
     this.entityProviderRefNodeId,
     this.entityRendererRef,
     this.entityRendererRefNodeId,
-    this.template,
-    this.templateNodeId,
+    this.description,
+    this.descriptionNodeId,
     this.hasTree = false,
     this.filterInjectableRef,
     this.filterInjectableRefNodeId,
@@ -234,8 +235,8 @@ class AppConfigNode {
         entityProviderRefNodeId: entityProviderRefNodeId,
         entityRendererRef: entityRendererRef,
         entityRendererRefNodeId: entityRendererRefNodeId,
-        template: template,
-        templateNodeId: templateNodeId,
+        description: description,
+        descriptionNodeId: descriptionNodeId,
         hasTree: hasTree,
         filterInjectableRef: filterInjectableRef,
         filterInjectableRefNodeId: filterInjectableRefNodeId,
@@ -313,9 +314,6 @@ class AppConfigNode {
 
   /// True for EntityRenderer nodes.
   bool get isEntityRenderer => typeCode == 'EntityRenderer';
-
-  /// True when this node exposes a template field (EntityRenderer).
-  bool get hasTemplateField => typeCode == 'EntityRenderer';
 
   /// True for ViewNode nodes.
   bool get isViewNode => typeCode == 'ViewNode';
@@ -611,8 +609,6 @@ class AppConfigNode {
         typeCode: 'EntityRenderer',
         entityValue: ren['entityType'] as String?,
         entityNodeId: (ren['entityTypeNodeId'] as num?)?.toInt(),
-        template: ren['template'] as String?,
-        templateNodeId: (ren['templateNodeId'] as num?)?.toInt(),
         hasTree: ren['hasTree'] == true,
         rendererTree: ren['tree'] is Map ? (ren['tree'] as Map).cast<String, dynamic>() : null,
         children: const [],
@@ -649,8 +645,8 @@ class AppConfigNode {
         entityNodeId: (expr['baseClassNodeId'] as num?)?.toInt(),
         dataBinding: expr['expression'] as String?,
         dataBindingNodeId: (expr['expressionNodeId'] as num?)?.toInt(),
-        template: expr['description'] as String?,
-        templateNodeId: (expr['descriptionNodeId'] as num?)?.toInt(),
+        description: expr['description'] as String?,
+        descriptionNodeId: (expr['descriptionNodeId'] as num?)?.toInt(),
         children: const [],
       ));
     }

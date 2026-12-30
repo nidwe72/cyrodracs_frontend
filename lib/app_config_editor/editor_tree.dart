@@ -18,7 +18,6 @@ class EditorOwner {
       required this.code,
       required this.form,
       this.readOnly = false,
-      this.converted = false,
       this.entityType});
 
   /// The renderer's or form's row id and code.
@@ -29,13 +28,9 @@ class EditorOwner {
   final bool form;
 
   /// A tree that takes no steps. No tree sets it since the switch (phase
-  /// 1b-8): a converted renderer was read-only until then (parley P123 A).
+  /// 1b-8): a converted renderer was read-only until then (parley P123 A);
+  /// it stays for a later lock.
   final bool readOnly;
-
-  /// A converted renderer: it still has its template. Its tree is edited
-  /// (the first saved step deletes the template, P123 A); the editor shows
-  /// the hint [convertedTreeHint] (P127 A).
-  final bool converted;
 
   /// The entity type the pieces read.
   final String? entityType;
@@ -101,9 +96,6 @@ AppConfigNode _renderer(AppConfigNode r, ConfigKinds? kinds) {
       id: r.id!,
       code: r.label,
       form: false,
-      // converted renderers are edited in the tree since the switch (phase
-      // 1b-8, parley P123 A): the first saved step deletes the template
-      converted: r.template?.isNotEmpty ?? false,
       entityType: r.entityValue);
   return r.withChildren(_below(tree, owner, kinds, const {}));
 }
