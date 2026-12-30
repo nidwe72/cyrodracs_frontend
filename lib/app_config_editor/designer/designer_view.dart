@@ -7,6 +7,7 @@
 // sidebar with the property panel the editor hands in. Every add and move
 // is a structure step of the editor (saved at once, one undo line, FD34 B).
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -18,7 +19,7 @@ import '../../core/models/app_config_node.dart';
 import '../../widgets/test_id.dart';
 import '../app_config_service.dart';
 import '../config_kinds.dart';
-import '../tree_editor.dart' show requiredProperties, showRequiredValuesDialog;
+import '../tree_editor.dart' show askedProperties, showRequiredValuesDialog;
 import 'designer_canvas.dart';
 import 'designer_model.dart';
 import 'designer_sidebar.dart';
@@ -27,6 +28,13 @@ import 'designer_sidebar.dart';
 /// line) and selects the piece [selectCode] of the form afterwards (or
 /// keeps the selection); true when saved.
 typedef DesignerStep = Future<bool> Function(String name, Future<AppConfigNode?> Function() run, {String? selectCode});
+
+/// The one question before an admin's structure step that may give fields
+/// a new visibility rule (formDesigner.md DS4.19; the editor's hook, also
+/// used by the tree): the pieces [nodeIds] moved or the [bindings] of a
+/// piece being added, into ([parentId], [slot]); true: go on.
+typedef AskBeforeStep = Future<bool> Function(
+    {List<int>? nodeIds, List<String>? bindings, required int parentId, String? slot, required String action});
 
 /// The widths of the width switch (FD19 A): only the canvas and the
 /// Preview get narrower; the width-class defaults do the rest.
@@ -55,6 +63,8 @@ class FormDesignerView extends StatefulWidget {
     required this.mayLeave,
     required this.onOpenNode,
     required this.onOpenMenu,
+    this.askBeforeStep,
+    this.onMenu,
     this.onKey,
   });
 
@@ -87,7 +97,13 @@ class FormDesignerView extends StatefulWidget {
   /// Opens the menu (`viewTree`) in tree mode, to add a menu entry (DS4.8).
   final VoidCallback onOpenMenu;
 
-  /// The editor's keys (Alt+arrows, Ctrl+Z, Del) for the canvas.
+  /// The visibility question before a move or an add (DS4.19); null: none.
+  final AskBeforeStep? askBeforeStep;
+
+  /// The right-click menu of piece [id] at [position] (global).
+  final void Function(int id, Offset position)? onMenu;
+
+  /// The editor's keys (Alt+arrows, Ctrl+Z, Ctrl+D, Del) for the canvas.
   final KeyEventResult Function(KeyEvent event)? onKey;
 
   @override
@@ -99,7 +115,16 @@ class _FormDesignerViewState extends State<FormDesignerView> {
   bool _asUser = false;
   DesignerWidth _width = DesignerWidth.desktop;
   DesignerTool? _tool;
+
+  /// The thing dragged right now (a box or a sidebar entry); null: none.
+  DesignerTool? _dragging;
   final FocusNode _canvasFocus = FocusNode(debugLabel: 'designer canvas');
+
+  /// The last refusal in the admin's words (DS3.8): stays until the next action.
+  String? _refusal;
+
+  /// The place that was just refused (flashes red).
+  String? _flash;
 
   List<RecordOption> _records = const [];
   int? _recordId;
@@ -114,7 +139,38 @@ class _FormDesignerViewState extends State<FormDesignerView> {
   /// The form's uses (menu entries, row forms), for the banners (DS4.8, DS4.11).
   List<ConfigUseInfo>? _uses;
 
-  DesignerForm? get _form => designerForm(widget.formNode, root: widget.root, issues: widget.issues);
+  // the model, read once per configuration version, form, kinds and issues
+  Object? _modelKey;
+  DesignerForm? _model;
+
+  // the verdicts of every slot for the active tool, computed once per tool (DS3.8)
+  Object? _verdictsKey;
+  Map<DesignerSlot, PlaceVerdict> _verdicts = const {};
+
+  DesignerForm? get _form {
+    final kinds = widget.kinds;
+    if (kinds == null) return null;
+    final key = (widget.root.configVersion, widget.formNode.label, identityHashCode(widget.root), identityHashCode(widget.issues), identityHashCode(kinds));
+    if (key != _modelKey) {
+      _modelKey = key;
+      _model = designerForm(widget.formNode, kinds: kinds, root: widget.root, issues: widget.issues);
+    }
+    return _model;
+  }
+
+  /// The tool shown on the canvas: the dragged thing, else the picked tool.
+  DesignerTool? get _active => _dragging ?? _tool;
+
+  Map<DesignerSlot, PlaceVerdict> _verdictsFor(DesignerForm form, DesignerTool? tool) {
+    if (tool == null) return const {};
+    final key = (identityHashCode(form), identityHashCode(tool));
+    if (key != _verdictsKey) {
+      _verdictsKey = key;
+      final placing = tool.placing;
+      _verdicts = Map.identity()..addAll({for (final s in form.allSlots) s: placeVerdict(s, placing)});
+    }
+    return _verdicts;
+  }
 
   String? get _version => widget.root.configVersion;
 
@@ -127,6 +183,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
   @override
   void didUpdateWidget(FormDesignerView old) {
     super.didUpdateWidget(old);
+    if (old.selectedId != widget.selectedId) _refusal = null;
     if (old.formNode.label != widget.formNode.label) {
       _tool = null;
       _recordId = null;
@@ -141,6 +198,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
 
   @override
   void dispose() {
+    _flashTimer?.cancel();
     _canvasFocus.dispose();
     super.dispose();
   }
@@ -198,33 +256,103 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     // clicking a field leaves the piece shown (FD30 A)
     if (tool != null && !await widget.mayLeave()) return;
     if (!mounted) return;
-    setState(() => _tool = tool);
+    setState(() {
+      _tool = tool;
+      _refusal = null;
+    });
     _canvasFocus.requestFocus();
   }
 
-  Future<void> _place(DesignerTool tool, int position) async {
+  void _dragStart(DesignerTool tool) => setState(() {
+        _dragging = tool;
+        _refusal = null;
+      });
+
+  void _dragEnd() {
+    if (_dragging != null && mounted) setState(() => _dragging = null);
+  }
+
+  /// A refused drop or click (DS3.8): the reason stays under the toolbar
+  /// until the next action; the place flashes red.
+  Timer? _flashTimer;
+
+  void _refuse(String reason, String placeId) {
+    setState(() {
+      _refusal = reason;
+      _flash = placeId;
+      _dragging = null;
+    });
+    _flashTimer?.cancel();
+    _flashTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted && _flash == placeId) setState(() => _flash = null);
+    });
+  }
+
+  Future<bool> _ask({List<int>? nodeIds, List<String>? bindings, required DesignerSlot slot, required String action}) {
+    final ask = widget.askBeforeStep;
+    final parent = slot.parentId;
+    if (ask == null || parent == null) return Future.value(true);
+    return ask(nodeIds: nodeIds, bindings: bindings, parentId: parent, slot: slot.slotName, action: action);
+  }
+
+  Future<void> _place(DesignerTool tool, DesignerSlot slot, int index) async {
     final form = _form;
-    if (form == null) return;
+    final parent = slot.parentId;
+    if (form == null || parent == null) return;
+    setState(() {
+      _refusal = null;
+      _dragging = null;
+    });
+    final v = placeVerdict(slot, tool.placing);
+    if (!v.ok) {
+      _refuse(v.reason ?? 'not here', '${slot.gapId}.$index');
+      return;
+    }
     switch (tool) {
-      case MovePiece(:final id, :final code):
-        final from = form.boxes.indexWhere((b) => b.id == id);
-        if (from < 0) return;
-        final to = position > from ? position - 1 : position;
-        if (to == from) return;
-        final parent = form.contentId;
-        if (parent == null) return;
-        await widget.step('move $code', () => widget.service.moveNode(id, parentId: parent, position: to));
-      case AddField(:final path, :final field):
+      case MovePiece(:final box, :final ids, :final code):
+        var to = index;
+        if (identical(box.slot, slot)) {
+          final from = slot.pieces.indexWhere((b) => identical(b, box));
+          to = index > from ? index - 1 : index;
+          if (to == from) return;
+        }
+        if (!await _ask(nodeIds: ids, slot: slot, action: 'Move')) return;
+        await widget.step(identical(box.slot, slot) ? 'move $code' : 'move $code into ${slot.code}',
+            () => widget.service.moveNodes(ids, parentId: parent, slot: slot.slotName, position: to));
+      case AddField(:final path, :final field, :final linked):
+        if (linked) {
+          // a value of a linked record: a display piece with its path and label (FD46 A, DS4.18)
+          final code = newCode(path.replaceAll('.', '_'), form.codes);
+          await widget.step(
+            'insert Field $code',
+            () => widget.service.insertNode(
+              parentId: parent,
+              slot: slot.slotName,
+              typeCode: 'Field',
+              code: code,
+              position: index,
+              values: [ChildValueInput.text('FieldPath', path)],
+              children: [
+                InsertChild(typeCode: 'LayoutHints', code: '${code}_hints', values: [
+                  ChildValueInput.text('LayoutHintsLabel', field.suggestedLabel ?? labelOf(path.split('.').last)),
+                ]),
+              ],
+            ),
+            selectCode: code,
+          );
+          return;
+        }
+        if (!await _ask(bindings: [path], slot: slot, action: 'Add')) return;
         final editor = displayEditors.contains(field.suggestedElementType) ? 'INPUT_STRING' : field.suggestedElementType;
         final code = newCode(path.replaceAll('.', '_'), form.codes);
         await widget.step(
           'insert Input $code',
           () => widget.service.insertNode(
-            parentId: form.id,
-            slot: 'content',
+            parentId: parent,
+            slot: slot.slotName,
             typeCode: inputKind,
             code: code,
-            position: position,
+            position: index,
             values: [
               if (editor != null) ChildValueInput.enumValue('DataFormElementType', editor, code: '${code}_type'),
               ChildValueInput.text('DataBinding', path),
@@ -236,63 +364,41 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           selectCode: code,
         );
       case AddReverseLink(:final link):
-        final rowForm = await _rowFormFor(link);
-        if (rowForm == '') return; // cancelled
+        // an empty, editable Table with its link and the row form the server
+        // picks (FD42 A, FD45 A): no columns, no dialog
         final code = newCode(link.suggestedCode, form.codes);
         await widget.step(
           'insert Table $code',
           () => widget.service.insertNode(
-            parentId: form.id,
-            slot: 'content',
+            parentId: parent,
+            slot: slot.slotName,
             typeCode: tableKind,
             code: code,
-            position: position,
+            position: index,
             values: [
               ChildValueInput.text('ParentReference', link.linkField),
-              if (rowForm != null) ChildValueInput.text('GridDataFormRef', rowForm),
-            ],
-            children: [
-              for (final c in link.suggestedColumns)
-                InsertChild(typeCode: 'GridTableColumn', code: '${code}_$c', values: [
-                  ChildValueInput.text('GridTableColumnKey', c),
-                  ChildValueInput.text('GridTableColumnHeader', labelOf(c)),
-                ]),
+              if (link.suggestedForm != null) ChildValueInput.text('GridDataFormRef', link.suggestedForm),
+              const ChildValueInput.text('TableEditable', 'true'),
             ],
           ),
           selectCode: code,
         );
       case AddKind(:final kind):
-        // the required values of the kind first (BUG-insert, phase 3-7: a Text
-        // needs its words, a Field its path), else the server refuses the insert
+        // the values asked when added (BUG-insert, phase 3-7; a Table's row
+        // form, a Tab's label with "Skip for now", D2-confirm 4)
         final values = await showRequiredValuesDialog(context,
-            kind: kind, properties: requiredProperties(widget.kinds, kind));
+            kind: kind,
+            properties: askedProperties(widget.kinds, kind),
+            choices: (refersTo) => widget.service.fetchChoices(refersTo, ownerId: form.id));
         if (values == null || !mounted) return; // cancelled
         final code = newCode(kind == tableKind ? 'table' : kind[0].toLowerCase() + kind.substring(1), form.codes);
         await widget.step(
           'insert ${kindLabel(kind)} $code',
           () => widget.service.insertNode(
-              parentId: form.id, slot: 'content', typeCode: kind, code: code, position: position, values: values),
+              parentId: parent, slot: slot.slotName, typeCode: kind, code: code, position: index, values: values),
           selectCode: code,
         );
     }
-  }
-
-  /// The row form of a Table from [link]: the only form of its entity, else
-  /// a short choice; null: none exists; '' when the choice was cancelled.
-  Future<String?> _rowFormFor(ReverseLink link) async {
-    if (link.suggestedForm != null) return link.suggestedForm;
-    if (link.forms.isEmpty) return null;
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text('Row form of ${link.suggestedCode}'),
-        children: [
-          for (final f in link.forms)
-            testId('designer.rowForm.$f', SimpleDialogOption(onPressed: () => Navigator.pop(context, f), child: Text(f))),
-        ],
-      ),
-    );
-    return picked ?? '';
   }
 
   Future<void> _addColumn(DesignerBox table, String path) async {
@@ -317,63 +423,107 @@ class _FormDesignerViewState extends State<FormDesignerView> {
         () => widget.service.moveNode(columnId, parentId: tableId, position: position));
   }
 
-  /// The '+' handle: a short list of the form's fields and the Table kind.
-  Future<void> _plus(int position) async {
+  /// The ＋ handle of a place: a short list of what fits there (DS4.1).
+  Future<void> _plus(DesignerSlot slot, int index) async {
     final form = _form;
     if (form == null) return;
+    setState(() => _refusal = null);
+    final takesInput = placeVerdict(slot, const Placing(kind: inputKind, label: 'Input')).ok;
+    final takesTable = placeVerdict(slot, const Placing(kind: tableKind, label: 'Table')).ok;
     FormFieldProposals? fields;
-    try {
-      fields = await widget.service.fetchFormFields(form.code);
-    } catch (_) {
-      fields = null;
+    if (takesInput || takesTable) {
+      try {
+        fields = await widget.service.fetchFormFields(form.code);
+      } catch (_) {
+        fields = null;
+      }
     }
     if (!mounted) return;
+    final kinds = pieceKindsFor(slot);
     final picked = await showDialog<DesignerTool>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Add here'),
+        title: Text('Add to ${slot.place}'),
         children: [
-          for (final c in fields?.completions ?? const <BindingCompletion>[])
-            if (!c.bound)
-              testId(
-                'designer.plus.${c.segment}',
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(context, AddField(c.segment, c)),
-                  child: Text('${c.segment} · ${c.suggestedElementType ?? ''}'),
+          if (takesInput)
+            for (final c in fields?.completions ?? const <BindingCompletion>[])
+              if (!c.bound)
+                testId(
+                  'designer.plus.${c.segment}',
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, AddField(c.segment, c)),
+                    child: Text('${c.segment} · ${c.suggestedElementType ?? ''}'),
+                  ),
                 ),
-              ),
-          for (final r in fields?.reverseLinks ?? const <ReverseLink>[])
-            if (!r.bound)
+          if (takesTable)
+            for (final r in fields?.reverseLinks ?? const <ReverseLink>[])
+              if (!r.bound && r.forms.isNotEmpty)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, AddReverseLink(r)),
+                  child: Text('${r.suggestedCode} (${r.entityLabel}.${r.linkField})'),
+                ),
+          for (final (k, greyed) in kinds)
+            testId(
+              'designer.plus.kind.$k',
               SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, AddReverseLink(r)),
-                child: Text('${r.suggestedCode} (${r.entityLabel}.${r.linkField})'),
+                onPressed: greyed != null ? null : () => Navigator.pop(context, AddKind(k)),
+                child: Text(greyed == null ? 'a new ${kindLabel(k)}' : '${kindLabel(k)}: $greyed',
+                    style: greyed == null ? null : TextStyle(color: Colors.grey.shade500)),
               ),
-          SimpleDialogOption(onPressed: () => Navigator.pop(context, const AddKind(tableKind)), child: const Text('an empty Table')),
+            ),
         ],
       ),
     );
-    if (picked != null) await _place(picked, position);
+    if (picked != null) await _place(picked, slot, index);
   }
+
+  /// The first slot of [box] that takes pieces, for Enter and Alt+→
+  /// (DS4.14): content before title; a Tabs or a Wizard: its first page's.
+  DesignerSlot? _into(DesignerBox box) {
+    if (box.kind == 'Tabs' || box.kind == 'Wizard') {
+      final page = box.slots.firstOrNull?.pieces.firstOrNull;
+      return page == null ? null : _into(page);
+    }
+    final slots = [...box.slots]..sort((a, b) => _order(a).compareTo(_order(b)));
+    return slots.where((s) => s.holds != PlaceHolds.none).firstOrNull;
+  }
+
+  int _order(DesignerSlot s) => switch (s.name) { 'content' => 0, 'children' => 1, _ => 2 };
 
   KeyEventResult _onCanvasKey(FocusNode _, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final form = _form;
+    final keyboard = HardwareKeyboard.instance;
+    final plain = !keyboard.isAltPressed && !keyboard.isControlPressed && !keyboard.isMetaPressed;
     if (event.logicalKey == LogicalKeyboardKey.escape && _tool != null) {
       setState(() => _tool = null);
       return KeyEventResult.handled;
     }
-    final plain = !HardwareKeyboard.instance.isAltPressed &&
-        !HardwareKeyboard.instance.isControlPressed &&
-        !HardwareKeyboard.instance.isMetaPressed;
-    if (plain && form != null && (event.logicalKey == LogicalKeyboardKey.arrowDown || event.logicalKey == LogicalKeyboardKey.arrowUp)) {
-      final ids = [for (final b in form.boxes) if (b.id != null) b.id!];
-      if (ids.isEmpty) return KeyEventResult.handled;
-      final at = ids.indexOf(widget.selectedId ?? -1);
-      final next = event.logicalKey == LogicalKeyboardKey.arrowDown
-          ? (at < 0 ? 0 : (at + 1).clamp(0, ids.length - 1))
-          : (at < 0 ? 0 : (at - 1).clamp(0, ids.length - 1));
-      widget.onSelect(ids[next]);
-      return KeyEventResult.handled;
+    if (plain && form != null) {
+      final selected = form.box(widget.selectedId);
+      if (event.logicalKey == LogicalKeyboardKey.arrowDown || event.logicalKey == LogicalKeyboardKey.arrowUp) {
+        // every piece in tree order, nested ones too (D2, DS4.14)
+        final ids = [for (final b in form.allBoxes) if (b.id != null) b.id!];
+        if (ids.isEmpty) return KeyEventResult.handled;
+        final at = ids.indexOf(widget.selectedId ?? -1);
+        final next = event.logicalKey == LogicalKeyboardKey.arrowDown
+            ? (at < 0 ? 0 : (at + 1).clamp(0, ids.length - 1))
+            : (at < 0 ? 0 : (at - 1).clamp(0, ids.length - 1));
+        widget.onSelect(ids[next]);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.enter && selected != null) {
+        final slot = _into(selected);
+        final first = slot?.pieces.where((p) => p.id != null).firstOrNull;
+        final target = first?.id ?? slot?.id;
+        if (target != null && target != selected.id) widget.onSelect(target);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.escape && selected != null) {
+        final owner = selected.slot?.owner;
+        if (owner?.id != null) widget.onSelect(owner!.id!);
+        return KeyEventResult.handled;
+      }
     }
     return widget.onKey?.call(event) ?? KeyEventResult.ignored;
   }
@@ -518,6 +668,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.kinds == null) return const Center(child: CircularProgressIndicator());
     final form = _form;
     if (form == null) return const Center(child: Text('This form has no tree.'));
     final selected = form.box(widget.selectedId) ??
@@ -531,6 +682,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
         }
       }
     }
+    final active = _active;
     final banner = _banner();
     final canvas = Focus(
       focusNode: _canvasFocus,
@@ -540,23 +692,45 @@ class _FormDesignerViewState extends State<FormDesignerView> {
         child: DesignerCanvas(
           form: form,
           selectedId: widget.selectedId,
-          tool: _tool,
+          tool: active,
+          verdicts: _verdictsFor(form, active),
+          dragging: _dragging != null,
+          flash: _flash,
           hidden: _asUser ? const {} : _hidden,
           width: _width.px,
           onSelect: (id) {
             _canvasFocus.requestFocus();
+            setState(() => _refusal = null);
             widget.onSelect(id);
           },
           onPlace: _place,
+          onRefuse: _refuse,
           onPlus: _plus,
           onMoveColumn: _moveColumn,
+          onDragStart: _dragStart,
+          onDragEnd: _dragEnd,
+          onMenu: widget.onMenu == null ? null : (b, at) => widget.onMenu!(b.id!, at),
         ),
       ),
     );
+    final refusal = _refusal;
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _toolbar(),
+          if (refusal != null)
+            testId(
+              'designer.refusal',
+              Container(
+                color: Colors.red.shade50,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(children: [
+                  Icon(Icons.block, size: 14, color: Colors.red.shade700),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(refusal, style: TextStyle(fontSize: 12, color: Colors.red.shade900))),
+                ]),
+              ),
+            ),
           if (banner != null) banner,
           const Divider(height: 1),
           Expanded(child: _preview ? _previewPane(form) : canvas),
@@ -567,6 +741,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
         width: 360,
         child: DesignerSidebar(
           form: form,
+          slot: form.focusSlot(widget.selectedId),
           service: widget.service,
           version: _version,
           kinds: widget.kinds,
@@ -574,6 +749,8 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           tableEntity: tableEntity,
           tool: _tool,
           onTool: _setTool,
+          onDragStart: _dragStart,
+          onDragEnd: _dragEnd,
           onAddColumn: _addColumn,
           properties: widget.properties,
         ),

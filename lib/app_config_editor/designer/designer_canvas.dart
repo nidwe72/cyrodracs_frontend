@@ -1,15 +1,24 @@
-// The designer's schematic canvas (formDesigner.md DS3.3, DS3.4, DS4.1,
-// DS4.2, DS4.16; parley FD2 B, FD7 D; phase D1b): the form's content slot
-// as a frame with its layout tag, one box per piece (kind, code, editor,
-// label, binding, badges; a red box for a broken piece; a plain box for a
-// kind the canvas does not know), a Table's columns as header boxes. The
-// places between the pieces light up while a tool is active or a piece is
-// dragged; a blue bar shows where it lands. Inputs are inert.
+// The designer's schematic canvas (formDesigner.md DS3.3, DS3.4, DS3.8,
+// DS3.9, DS4.1, DS4.2, DS4.16; parley FD2 B, FD7 D, FD47 D; phases D1b,
+// D2b): the form's slots (title, content) as frames with their tags, one box
+// per piece (kind, code, editor, label, binding, badges; a red box for a
+// broken piece) with every slot of it as a frame of its own, the children of
+// a Box, a Tabs and a Wizard as places of the piece, the pages of Tabs and
+// Wizards stacked, a Table's columns as header boxes, the ghost buttons of
+// the form and its Tables faint. Every place is drawn quiet (a thin line
+// with a small ＋); while a tool is active or something is dragged the
+// places where it fits grow blue (with the rule badge of a container on
+// the way), the others stay thin and show red under the pointer; a drop or
+// click there is refused in the admin's words. The canvas scrolls while
+// dragging near its top and bottom edges.
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../widgets/test_id.dart';
 import '../app_config_service.dart';
+import '../config_kinds.dart';
 import 'designer_model.dart';
 
 /// What the admin adds or moves on the canvas.
@@ -18,21 +27,33 @@ sealed class DesignerTool {
 
   /// The tool's name in the canvas hint ("email", "addresses").
   String get name;
+
+  /// What is placed, for the rule of DS3.8.
+  Placing get placing;
 }
 
-/// A field of the form's entity becomes an Input (DS4.1).
+/// A field of the form's entity becomes an Input (DS4.1); a field behind a
+/// link (`nationality.callingCode`, opened with ›) a display piece, a Field
+/// with path and label (FD46 A, DS4.18).
 class AddField extends DesignerTool {
   const AddField(this.path, this.field);
 
-  /// The binding path (`email`, `nationality.name`).
+  /// The binding path (`email`, `nationality.callingCode`).
   final String path;
   final BindingCompletion field;
 
+  /// A value of a linked record: a read-only display piece.
+  bool get linked => path.contains('.');
+
   @override
   String get name => path;
+
+  @override
+  Placing get placing => Placing(kind: linked ? 'Field' : inputKind, label: linked ? 'Field $path' : 'Input $path');
 }
 
-/// A reverse link becomes a Table with its link, row form and columns (DS4.1).
+/// A reverse link becomes an empty, editable Table with its link and row
+/// form (DS4.1, FD42 A).
 class AddReverseLink extends DesignerTool {
   const AddReverseLink(this.link);
 
@@ -40,41 +61,64 @@ class AddReverseLink extends DesignerTool {
 
   @override
   String get name => link.suggestedCode;
+
+  @override
+  Placing get placing => Placing(kind: tableKind, label: 'Table ${link.suggestedCode}');
 }
 
-/// A kind of the Pieces tab becomes an empty piece (D1: Table).
+/// A kind of the Pieces tab becomes an empty piece.
 class AddKind extends DesignerTool {
   const AddKind(this.kind);
 
   final String kind;
 
   @override
-  String get name => kind;
-}
-
-/// A piece of the form dragged to another place (DS4.2).
-class MovePiece extends DesignerTool {
-  const MovePiece(this.id, this.code);
-
-  final int id;
-  final String code;
+  String get name => kindLabel(kind);
 
   @override
-  String get name => code;
+  Placing get placing => Placing(kind: kind, label: 'A new ${kindLabel(kind)}');
+}
+
+/// Pieces of the form dragged to another place (DS4.2); a list from the
+/// start (D3's selection moves several).
+class MovePiece extends DesignerTool {
+  MovePiece(this.box) : ids = [box.id!];
+
+  final DesignerBox box;
+  final List<int> ids;
+
+  String get code => box.code;
+
+  @override
+  String get name => box.code;
+
+  @override
+  Placing get placing => Placing(
+      kind: box.kind,
+      label: box.isInput && box.label != null && box.label!.isNotEmpty ? box.label! : '${kindLabel(box.kind)} ${box.code}',
+      moving: box,
+      actionType: box.actionType);
 }
 
 /// The canvas of [form].
-class DesignerCanvas extends StatelessWidget {
+class DesignerCanvas extends StatefulWidget {
   const DesignerCanvas({
     super.key,
     required this.form,
     this.selectedId,
     this.tool,
+    this.verdicts = const {},
+    this.dragging = false,
+    this.flash,
     this.hidden = const {},
     required this.onSelect,
     required this.onPlace,
+    required this.onRefuse,
     required this.onPlus,
     required this.onMoveColumn,
+    this.onDragStart,
+    this.onDragEnd,
+    this.onMenu,
     this.width,
   });
 
@@ -83,92 +127,268 @@ class DesignerCanvas extends StatelessWidget {
   /// The selected node (a piece or a column), shared with the tree.
   final int? selectedId;
 
-  /// The active tool (pick and click); null: none.
+  /// The active tool (pick and click) or the dragged thing; null: none.
   final DesignerTool? tool;
+
+  /// The verdict of every slot for [tool], computed once (DS3.8).
+  final Map<DesignerSlot, PlaceVerdict> verdicts;
+
+  /// Something is being dragged (the edges scroll).
+  final bool dragging;
+
+  /// The test id of a place that was just refused (flashes red).
+  final String? flash;
 
   /// The codes of the pieces hidden for the chosen record (dimmed, FD4 C).
   final Set<String> hidden;
 
   final void Function(int id) onSelect;
 
-  /// [tool] (the active one or a dropped one) goes to place [position]
-  /// among the content's pieces (0: before the first).
-  final void Function(DesignerTool tool, int position) onPlace;
+  /// [tool] goes to place [index] of [slot].
+  final void Function(DesignerTool tool, DesignerSlot slot, int index) onPlace;
 
-  /// The '+' handle at place [position].
-  final void Function(int position) onPlus;
+  /// A drop or click on a red place: [reason], the place's test id.
+  final void Function(String reason, String placeId) onRefuse;
+
+  /// The ＋ handle (or a click on a quiet place) at [index] of [slot].
+  final void Function(DesignerSlot slot, int index) onPlus;
 
   /// Column [columnId] of Table [tableId] moves to [position] among its columns.
   final void Function(int tableId, int columnId, int position) onMoveColumn;
+
+  final void Function(DesignerTool tool)? onDragStart;
+  final VoidCallback? onDragEnd;
+
+  /// The right-click menu of a box at [position] (global).
+  final void Function(DesignerBox box, Offset position)? onMenu;
 
   /// The width of the chosen width class (desktop: null, as wide as there is).
   final double? width;
 
   @override
-  Widget build(BuildContext context) {
-    final boxes = form.boxes;
-    final frame = Container(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      decoration: BoxDecoration(
-        border: Border.all(color: Colors.blueGrey.shade200, style: BorderStyle.solid),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: testId(
-            'designer.slot.content',
-            Text('content (${form.layout ?? 'FormLayout'})',
-                style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade600, fontStyle: FontStyle.italic)),
+  State<DesignerCanvas> createState() => _DesignerCanvasState();
+}
+
+class _DesignerCanvasState extends State<DesignerCanvas> {
+  final ScrollController _scroll = ScrollController();
+  Timer? _edge;
+
+  @override
+  void didUpdateWidget(DesignerCanvas old) {
+    super.didUpdateWidget(old);
+    if (!widget.dragging) _stopEdge();
+  }
+
+  @override
+  void dispose() {
+    _stopEdge();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _stopEdge() {
+    _edge?.cancel();
+    _edge = null;
+  }
+
+  /// Scrolls by [step] every 50 ms while the pointer stays in an edge zone.
+  void _startEdge(double step) {
+    if (_edge != null) return;
+    _edge = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (!_scroll.hasClients) return;
+      final p = _scroll.position;
+      final to = (p.pixels + step).clamp(p.minScrollExtent, p.maxScrollExtent);
+      if (to == p.pixels) return;
+      _scroll.jumpTo(to);
+    });
+  }
+
+  Widget _edgeZone(bool top) => DragTarget<Object>(
+        onWillAcceptWithDetails: (_) {
+          _startEdge(top ? -24 : 24);
+          return false;
+        },
+        onMove: (_) => _startEdge(top ? -24 : 24),
+        onLeave: (_) => _stopEdge(),
+        builder: (context, _, __) => testId(
+          'designer.edge.${top ? 'top' : 'bottom'}',
+          Container(
+            height: 40,
+            color: Colors.blue.withValues(alpha: 0.04),
           ),
         ),
-        for (var i = 0; i < boxes.length; i++) ...[
-          _Gap(position: i, tool: tool, onPlace: onPlace, onPlus: onPlus),
-          _box(context, boxes[i]),
-        ],
-        if (boxes.isEmpty)
-          _Gap(position: 0, tool: tool, onPlace: onPlace, onPlus: onPlus, empty: true)
-        else
-          _Gap(position: boxes.length, tool: tool, onPlace: onPlace, onPlus: onPlus),
-      ]),
-    );
+      );
+
+  DesignerCanvas get w => widget;
+
+  @override
+  Widget build(BuildContext context) {
+    final form = w.form;
     final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      testId(
-        'designer.form',
-        Text('Form ${form.code}${form.label == null ? '' : ' · ${form.label}'}',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-      ),
-      if (form.entity != null)
-        Text('entity ${form.entity}', style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+      Row(children: [
+        Flexible(
+          child: testId(
+            'designer.form',
+            InkWell(
+              onTap: () => w.onSelect(form.id),
+              child: Text('Form ${form.code}${form.label == null ? '' : ' · ${form.label}'}',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+            ),
+          ),
+        ),
+        if (form.fillsWindow)
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: testId('designer.form.height',
+                Text('fills the window', style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade600))),
+          ),
+      ]),
+      if (form.entity != null) Text('entity ${form.entity}', style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
       const SizedBox(height: 8),
-      frame,
-      if (tool != null && tool is! MovePiece)
+      for (final s in form.slots) Padding(padding: const EdgeInsets.only(bottom: 6), child: _slot(s, top: true)),
+      _formActions(form),
+      if (w.tool != null && !w.dragging && w.tool is! MovePiece)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: testId(
             'designer.toolHint',
-            Text('Click a blue place to add ${tool!.name}; Esc ends the tool.',
+            Text('Click a blue place to add ${w.tool!.name}; Esc ends the tool.',
                 style: TextStyle(fontSize: 12, color: Colors.blue.shade800)),
           ),
         ),
     ]);
-    return SingleChildScrollView(
+    final scroll = SingleChildScrollView(
+      controller: _scroll,
       padding: const EdgeInsets.all(16),
       child: Align(
         alignment: Alignment.topCenter,
-        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: width ?? 960), child: body),
+        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: w.width ?? 960), child: body),
+      ),
+    );
+    return Stack(children: [
+      Positioned.fill(child: scroll),
+      if (w.dragging) ...[
+        Positioned(top: 0, left: 0, right: 0, child: _edgeZone(true)),
+        Positioned(bottom: 0, left: 0, right: 0, child: _edgeZone(false)),
+      ],
+    ]);
+  }
+
+  Widget _formActions(DesignerForm form) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: testId(
+          'designer.slot.${form.code}_actions',
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 4, children: [
+            Text('· actions', style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade600, fontStyle: FontStyle.italic)),
+            for (final g in form.actions) _ghost(g),
+          ]),
+        ),
+      );
+
+  Widget _ghost(DesignerGhost g) => testId(
+        g.testId,
+        Tooltip(
+          message: 'Drawn from the flags of ${g.ownerCode}: click to change them',
+          child: InkWell(
+            onTap: g.ownerId == null ? null : () => w.onSelect(g.ownerId!),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey.shade300),
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Text(g.text,
+                  style: TextStyle(fontSize: 11, color: g.on ? Colors.grey.shade600 : Colors.grey.shade400, fontStyle: FontStyle.italic)),
+            ),
+          ),
+        ),
+      );
+
+  /// One slot: a frame with its tag, its places and pieces, its ghosts.
+  Widget _slot(DesignerSlot s, {bool top = false}) {
+    final pieces = s.pieces;
+    final children = <Widget>[];
+    // a form content holding a Wizard draws no place beside it (D2-11)
+    final places = !s.holdsWizard;
+    for (var i = 0; i < pieces.length; i++) {
+      if (places) children.add(_place(s, i));
+      children.add(_box(pieces[i]));
+    }
+    if (places) children.add(_place(s, pieces.length, empty: pieces.isEmpty));
+    if (s.ghosts.isNotEmpty) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Wrap(spacing: 6, runSpacing: 4, children: [for (final g in s.ghosts) _ghost(g)]),
+      ));
+    }
+    return testId(
+      top && s.formContent ? 'designer.slot.content' : 'designer.slot.${s.code}${s.children ? '.children' : ''}',
+      Container(
+        padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
+        decoration: BoxDecoration(
+          border: Border.all(color: s.children ? Colors.blueGrey.shade100 : Colors.blueGrey.shade200),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(top ? '· ${s.name}${s.layout == null ? '' : ' (${s.layout})'}' : s.tag,
+              style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade600, fontStyle: FontStyle.italic)),
+          ...children,
+        ]),
       ),
     );
   }
 
-  Widget _box(BuildContext context, DesignerBox b) {
-    final selected = b.id != null && b.id == selectedId;
-    final isHidden = hidden.contains(b.code);
+  Widget _place(DesignerSlot s, int index, {bool empty = false}) {
+    final id = '${s.gapId}.$index';
+    final tool = w.tool;
+    return _Gap(
+      key: ValueKey(id),
+      id: id,
+      slot: s,
+      index: index,
+      empty: empty,
+      tool: tool,
+      verdict: tool == null ? null : w.verdicts[s],
+      flash: w.flash == id,
+      onPlace: w.onPlace,
+      onRefuse: w.onRefuse,
+      onPlus: w.onPlus,
+    );
+  }
+
+  Widget _box(DesignerBox b) {
+    final selected = b.id != null && b.id == w.selectedId;
+    final isHidden = w.hidden.contains(b.code);
     final border = b.broken
         ? Colors.red.shade400
         : selected
             ? Colors.blue.shade600
             : Colors.grey.shade400;
+    final header = Row(children: [
+      if (isHidden)
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Tooltip(
+            message: 'hidden for this record${b.visibilityRule == null ? '' : ' (rule ${b.visibilityRule})'}',
+            child: const Icon(Icons.visibility_off, size: 14),
+          ),
+        ),
+      Expanded(
+        child: Text(b.title + (b.mandatory ? ' *' : ''),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500), overflow: TextOverflow.ellipsis),
+      ),
+      for (final badge in b.badges)
+        Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: testId(
+            'designer.box.${b.code}.badge',
+            Tooltip(
+              message: badge.startsWith('⚠') ? b.warnings.join('\n') : badge,
+              child: Text(badge, style: TextStyle(fontSize: 11, color: Colors.grey.shade800)),
+            ),
+          ),
+        ),
+    ]);
     final card = Container(
       margin: const EdgeInsets.symmetric(vertical: 1),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -177,62 +397,42 @@ class DesignerCanvas extends StatelessWidget {
             ? Colors.red.shade50
             : selected
                 ? Colors.blue.shade50
-                : b.known
-                    ? Colors.white
-                    : Colors.grey.shade100,
+                : b.isPage
+                    ? Colors.blueGrey.shade50
+                    : Colors.white,
         border: Border.all(color: border, width: selected ? 2 : 1),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Row(children: [
-          if (isHidden)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Tooltip(
-                message: 'hidden for this record${b.visibilityRule == null ? '' : ' (rule ${b.visibilityRule})'}',
-                child: const Icon(Icons.visibility_off, size: 14),
-              ),
-            ),
-          Expanded(
-            child: Text(b.title + (b.mandatory ? ' *' : ''),
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500), overflow: TextOverflow.ellipsis),
-          ),
-          for (final badge in b.badges)
-            Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: testId(
-                'designer.box.${b.code}.badge',
-                Tooltip(
-                  message: badge.startsWith('⚠') ? b.warnings.join('\n') : badge,
-                  child: Text(badge, style: TextStyle(fontSize: 11, color: Colors.grey.shade800)),
-                ),
-              ),
-            ),
-        ]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        b.isPage ? testId('designer.page.${b.code}', header) : header,
         if (b.subtitle.isNotEmpty)
           Text(b.subtitle, style: TextStyle(fontSize: 11, color: Colors.grey.shade700), overflow: TextOverflow.ellipsis),
         for (final p in b.problems)
           testId('designer.box.${b.code}.problem', Text(p, style: TextStyle(fontSize: 11, color: Colors.red.shade700))),
         if (b.isTable) _columns(b),
-        if (b.children.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(left: 8, top: 4),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (final c in b.children) _box(context, c),
-            ]),
-          ),
+        for (final s in b.slots) Padding(padding: const EdgeInsets.only(top: 4), child: _slot(s)),
       ]),
     );
     Widget shown = Opacity(opacity: isHidden ? 0.45 : 1, child: card);
     shown = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: b.id == null ? null : () => onSelect(b.id!),
+      onTap: b.id == null ? null : () => w.onSelect(b.id!),
+      onSecondaryTapDown: b.id == null || w.onMenu == null
+          ? null
+          : (d) {
+              w.onSelect(b.id!);
+              w.onMenu!(b, d.globalPosition);
+            },
       child: shown,
     );
-    // only the content's own pieces move on the canvas in D1 (FD26 A)
-    if (b.id != null && form.boxes.contains(b)) {
+    // every piece with a row moves (D2); a ghost never
+    if (b.id != null) {
+      final tool = MovePiece(b);
       shown = Draggable<DesignerTool>(
-        data: MovePiece(b.id!, b.code),
+        data: tool,
+        onDragStarted: () => w.onDragStart?.call(tool),
+        onDragEnd: (_) => w.onDragEnd?.call(),
+        onDraggableCanceled: (_, __) => w.onDragEnd?.call(),
         feedback: Material(
           elevation: 4,
           child: Container(
@@ -245,7 +445,7 @@ class DesignerCanvas extends StatelessWidget {
         child: shown,
       );
     }
-    return testId('designer.box.${b.code}', shown);
+    return testId('designer.box.${b.code}', _Shown(selected: selected, child: shown));
   }
 
   /// A Table's columns as header boxes, reordered by dragging (DS4.16).
@@ -256,7 +456,7 @@ class DesignerCanvas extends StatelessWidget {
           onAcceptWithDetails: (d) {
             final from = cols.indexWhere((c) => c.id == d.data);
             final to = position > from ? position - 1 : position;
-            if (from >= 0 && to != from && table.id != null) onMoveColumn(table.id!, d.data, to);
+            if (from >= 0 && to != from && table.id != null) w.onMoveColumn(table.id!, d.data, to);
           },
           builder: (context, candidates, _) => Container(
             width: candidates.isEmpty ? 4 : 6,
@@ -272,13 +472,15 @@ class DesignerCanvas extends StatelessWidget {
           _column(cols[i]),
         ],
         target(cols.length),
-        if (cols.isEmpty) Text('no columns', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+        if (cols.isEmpty)
+          testId('designer.box.${table.code}.noColumns',
+              Text('no columns yet – add them from the Fields tab', style: TextStyle(fontSize: 11, color: Colors.grey.shade600))),
       ]),
     );
   }
 
   Widget _column(DesignerColumn c) {
-    final selected = c.id != null && c.id == selectedId;
+    final selected = c.id != null && c.id == w.selectedId;
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -294,22 +496,81 @@ class DesignerCanvas extends StatelessWidget {
       Draggable<int>(
         data: c.id,
         feedback: Material(elevation: 4, child: chip),
-        child: GestureDetector(onTap: () => onSelect(c.id!), child: chip),
+        child: GestureDetector(onTap: () => w.onSelect(c.id!), child: chip),
       ),
     );
   }
 }
 
-/// A place between two pieces (or in the empty slot): lights up while a
-/// tool is active or something is dragged over it, takes a click of the
-/// active tool or a drop; its '+' handle opens the short list.
-class _Gap extends StatefulWidget {
-  const _Gap({required this.position, required this.tool, required this.onPlace, required this.onPlus, this.empty = false});
+/// Scrolls its box into view when it becomes selected (a selection made in
+/// the tree; the browser tests select there first).
+class _Shown extends StatefulWidget {
+  const _Shown({required this.selected, required this.child});
 
-  final int position;
+  final bool selected;
+  final Widget child;
+
+  @override
+  State<_Shown> createState() => _ShownState();
+}
+
+class _ShownState extends State<_Shown> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selected) _show();
+  }
+
+  @override
+  void didUpdateWidget(_Shown old) {
+    super.didUpdateWidget(old);
+    if (widget.selected && !old.selected) _show();
+  }
+
+  void _show() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final scrollable = Scrollable.maybeOf(context);
+      if (scrollable == null) return;
+      Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 150), alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd)
+          .then((_) {
+        if (mounted) Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// A place in a slot (FD47 D): quiet (a thin line, a small ＋, the place's
+/// name on hover) until a tool is active or something is dragged; then
+/// blue where it fits (with the rule badge on the way), thin and red under
+/// the pointer where it does not. At least 8 px high, so it can be clicked.
+class _Gap extends StatefulWidget {
+  const _Gap({
+    super.key,
+    required this.id,
+    required this.slot,
+    required this.index,
+    required this.tool,
+    required this.verdict,
+    required this.flash,
+    required this.onPlace,
+    required this.onRefuse,
+    required this.onPlus,
+    this.empty = false,
+  });
+
+  final String id;
+  final DesignerSlot slot;
+  final int index;
   final DesignerTool? tool;
-  final void Function(DesignerTool tool, int position) onPlace;
-  final void Function(int position) onPlus;
+  final PlaceVerdict? verdict;
+  final bool flash;
+  final void Function(DesignerTool tool, DesignerSlot slot, int index) onPlace;
+  final void Function(String reason, String placeId) onRefuse;
+  final void Function(DesignerSlot slot, int index) onPlus;
   final bool empty;
 
   @override
@@ -319,48 +580,78 @@ class _Gap extends StatefulWidget {
 class _GapState extends State<_Gap> {
   bool _hover = false;
 
+  void _take(DesignerTool tool) {
+    final v = widget.verdict ?? placeVerdict(widget.slot, tool.placing);
+    if (v.ok) {
+      widget.onPlace(tool, widget.slot, widget.index);
+    } else {
+      widget.onRefuse(v.reason ?? 'not here', widget.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tool = widget.tool;
+    final v = widget.verdict;
     return DragTarget<DesignerTool>(
-      onAcceptWithDetails: (d) => widget.onPlace(d.data, widget.position),
+      onWillAcceptWithDetails: (_) => true,
+      onAcceptWithDetails: (d) => _take(d.data),
       builder: (context, candidates, _) {
-        final dragging = candidates.isNotEmpty;
-        final lit = tool != null || dragging;
-        final bar = Container(
-          height: widget.empty ? 36 : (lit ? 14 : 10),
+        final over = candidates.isNotEmpty || _hover;
+        final active = tool != null && v != null;
+        final fits = active && v.ok;
+        final Color color;
+        final double height;
+        if (widget.flash || (active && !v.ok && over)) {
+          color = Colors.red.shade400;
+          height = 8;
+        } else if (fits) {
+          color = over ? Colors.blue.shade600 : Colors.blue.shade100;
+          height = widget.empty ? 30 : 20;
+        } else {
+          color = Colors.transparent;
+          height = widget.empty ? 22 : 8;
+        }
+        Widget? inner;
+        if (fits && v.rule != null) {
+          inner = Text('👁 ${v.rule}', style: TextStyle(fontSize: 10, color: over ? Colors.white : Colors.blue.shade900));
+        } else if (!active) {
+          inner = Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Expanded(child: Container(height: 1, color: _hover ? Colors.grey.shade500 : Colors.grey.shade200)),
+            Opacity(
+              opacity: _hover ? 1 : 0.35,
+              child: testId('${widget.id}.plus',
+                  InkWell(onTap: () => widget.onPlus(widget.slot, widget.index), child: const Icon(Icons.add_circle_outline, size: 10))),
+            ),
+            if (widget.empty)
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(widget.slot.formContent ? '+ add to content' : widget.slot.tag,
+                    style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+              ),
+            Expanded(child: Container(height: 1, color: _hover ? Colors.grey.shade500 : Colors.grey.shade200)),
+          ]);
+        }
+        final bar = AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: height,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: dragging || (_hover && tool != null)
-                ? Colors.blue.shade600
-                : lit
-                    ? Colors.blue.shade100
-                    : Colors.transparent,
-            borderRadius: BorderRadius.circular(2),
-          ),
-          child: widget.empty && !lit
-              ? Text('+ add to content', style: TextStyle(fontSize: 12, color: Colors.grey.shade600))
-              : (!lit
-                  ? Opacity(
-                      opacity: _hover ? 1 : 0.25,
-                      child: testId('designer.gap.${widget.position}.plus',
-                          InkWell(onTap: () => widget.onPlus(widget.position), child: const Icon(Icons.add_circle_outline, size: 12))),
-                    )
-                  : null),
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+          child: inner,
         );
         return MouseRegion(
           onEnter: (_) => setState(() => _hover = true),
           onExit: (_) => setState(() => _hover = false),
-          child: testId(
-            'designer.gap.${widget.position}',
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: tool != null
-                  ? () => widget.onPlace(tool, widget.position)
-                  : widget.empty
-                      ? () => widget.onPlus(widget.position)
-                      : null,
-              child: bar,
+          child: Tooltip(
+            message: active && !v.ok ? (v.reason ?? '') : widget.slot.place,
+            waitDuration: const Duration(milliseconds: 600),
+            child: testId(
+              widget.id,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: tool != null ? () => _take(tool) : () => widget.onPlus(widget.slot, widget.index),
+                child: bar,
+              ),
             ),
           ),
         );

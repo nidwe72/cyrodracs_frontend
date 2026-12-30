@@ -25,13 +25,14 @@ void main() {
           {String java = 'java.lang.String', List<String>? enums, bool required = false, String? valueSet}) =>
       {'name': name, 'typeCode': typeCode, 'javaType': java, 'multiValued': false, 'default': null, 'required': required,
        'valueSet': valueSet, 'enumValues': enums};
-  Map<String, dynamic> rel(String name, List<String> kinds, {bool multiple = false}) =>
-      {'name': name, 'multiple': multiple, 'ordered': multiple, 'allowedKinds': kinds, 'typeCode': null};
+  // what a place holds (formDesigner.md DS3.8; phase D2a), as the server's descriptors say
+  Map<String, dynamic> rel(String name, List<String> kinds, {bool multiple = false, String? holds}) =>
+      {'name': name, 'multiple': multiple, 'ordered': multiple, 'allowedKinds': kinds, 'typeCode': null, 'holds': holds};
   const pieces = ['Text', 'Field', 'Literal', 'Box', 'Group', 'Badge', 'Icon'];
   const layouts = ['HBoxLayout', 'VBoxLayout'];
   final kindsJson = <Map<String, dynamic>>[
     {'code': 'EntityRenderer', 'properties': [prop('entityType', 'EntityRendererEntityType')],
-     'relations': [rel('layout', layouts), rel('children', pieces, multiple: true)]},
+     'relations': [rel('layout', layouts), rel('children', pieces, multiple: true, holds: 'display')]},
     // the required properties as the server's descriptors mark them (BUG-insert, phase 3-7)
     {'code': 'Field', 'properties': [prop('path', 'FieldPath', required: true), prop('role', 'FieldRole', enums: ['title', 'body', 'caption'])],
      'relations': [rel('hints', ['LayoutHints'])]},
@@ -39,19 +40,19 @@ void main() {
     {'code': 'Text', 'properties': [prop('words', 'TextWords', required: true)], 'relations': []},
     {'code': 'Icon', 'properties': [prop('icon', 'IconIcon', required: true, valueSet: 'icon')], 'relations': []},
     {'code': 'Badge', 'properties': [prop('path', 'BadgePath')], 'relations': []},
-    {'code': 'Box', 'properties': [], 'relations': [rel('layout', layouts), rel('children', pieces, multiple: true)]},
+    {'code': 'Box', 'properties': [], 'relations': [rel('layout', layouts), rel('children', pieces, multiple: true, holds: 'fields')]},
     {'code': 'Group', 'properties': [prop('frame', 'GroupFrame', enums: ['card', 'line', 'none'])],
      'relations': [rel('title', ['GroupTitle']), rel('content', ['GroupContent'])]},
-    {'code': 'GroupTitle', 'properties': [], 'relations': [rel('children', pieces, multiple: true)]},
-    {'code': 'GroupContent', 'properties': [], 'relations': [rel('children', pieces, multiple: true)]},
+    {'code': 'GroupTitle', 'properties': [], 'relations': [rel('children', pieces, multiple: true, holds: 'display')]},
+    {'code': 'GroupContent', 'properties': [], 'relations': [rel('children', pieces, multiple: true, holds: 'fields')]},
     {'code': 'HBoxLayout', 'properties': [prop('gap', 'HBoxLayoutGap')], 'relations': []},
     {'code': 'VBoxLayout', 'properties': [], 'relations': []},
     {'code': 'LayoutHints', 'properties': [], 'relations': []},
     {'code': 'DataForm', 'properties': [prop('entity', 'DataFormEntity')],
      'relations': [rel('title', ['FormTitle']), rel('content', ['FormContent'])]},
-    {'code': 'FormTitle', 'properties': [], 'relations': [rel('children', pieces, multiple: true)]},
+    {'code': 'FormTitle', 'properties': [], 'relations': [rel('children', pieces, multiple: true, holds: 'display')]},
     {'code': 'FormContent', 'properties': [],
-     'relations': [rel('children', ['DataFormElement', 'Table', ...pieces], multiple: true)]},
+     'relations': [rel('children', ['DataFormElement', 'Table', ...pieces], multiple: true, holds: 'fields')]},
     {'code': 'DataFormElement', 'properties': [], 'relations': []},
     {'code': 'Table', 'properties': [], 'relations': []},
   ];
@@ -148,9 +149,9 @@ void main() {
 
     test('up and down count the pieces only; into the box above; out of a group content slot', () {
       final city = place([3]);
-      expect(city.move('up'), (parentId: 50, position: 1, step: 'move city up'));
-      expect(city.move('down'), (parentId: 50, position: 3, step: 'move city down'));
-      expect(city.move('in'), (parentId: 53, position: null, step: 'move city into box'));
+      expect(city.move('up'), (parentId: 50, slot: null, position: 1, step: 'move city up'));
+      expect(city.move('down'), (parentId: 50, slot: null, position: 3, step: 'move city down'));
+      expect(city.move('in'), (parentId: 53, slot: null, position: null, step: 'move city into box'));
       expect(city.move('out'), isNull, reason: 'already at the top');
       final title = place([1]);
       expect(title.move('up'), isNull);
@@ -158,9 +159,9 @@ void main() {
       final organiser = place([4]);
       expect(organiser.move('down'), isNull);
       final name = place([4, 1, 0]);
-      expect(name.move('out'), (parentId: 50, position: 4, step: 'move name out of organiser'));
+      expect(name.move('out'), (parentId: 50, slot: null, position: 4, step: 'move name out of organiser'));
       final sep = place([2, 0]);
-      expect(sep.move('out'), (parentId: 50, position: 2, step: 'move sep out of box'));
+      expect(sep.move('out'), (parentId: 50, slot: null, position: 2, step: 'move sep out of box'));
       expect(place([0]).move('up'), isNull, reason: 'a layout does not move');
     });
 
@@ -198,11 +199,11 @@ void main() {
     test('the insert list of a form offers Tabs where fields stand and Tab only in a Tabs (phase 3-9)', () {
       final withTabs = ConfigKinds.fromJson([
         {'code': 'FormContent', 'properties': [],
-         'relations': [rel('children', ['DataFormElement', 'Table', 'Tabs', 'Tab', 'Box'], multiple: true)]},
-        {'code': 'Tabs', 'properties': [], 'relations': [rel('children', ['Tab'], multiple: true)]},
+         'relations': [rel('children', ['DataFormElement', 'Table', 'Tabs', 'Tab', 'Box'], multiple: true, holds: 'fields')]},
+        {'code': 'Tabs', 'properties': [], 'relations': [rel('children', ['Tab'], multiple: true, holds: 'tabs')]},
         {'code': 'Tab', 'properties': [], 'relations': [rel('content', ['TabContent'])]},
         {'code': 'TabContent', 'properties': [],
-         'relations': [rel('children', ['DataFormElement', 'Table', 'Tabs', 'Tab', 'Box'], multiple: true)]},
+         'relations': [rel('children', ['DataFormElement', 'Table', 'Tabs', 'Tab', 'Box'], multiple: true, holds: 'fields')]},
       ]);
       final content = insertKinds(withTabs, 'FormContent', form: true);
       expect(content.map((g) => g.$1), ['Form fields', 'Tabs', formPiecesGroup]);
@@ -218,11 +219,11 @@ void main() {
     test('the insert list of a form offers a Wizard in the content slot and Step only in a Wizard (phase 3-11)', () {
       final withWizard = ConfigKinds.fromJson([
         {'code': 'FormContent', 'properties': [],
-         'relations': [rel('children', ['DataFormElement', 'Wizard', 'Step', 'Box'], multiple: true)]},
-        {'code': 'Wizard', 'properties': [], 'relations': [rel('children', ['Step'], multiple: true)]},
+         'relations': [rel('children', ['DataFormElement', 'Wizard', 'Step', 'Box'], multiple: true, holds: 'fields')]},
+        {'code': 'Wizard', 'properties': [], 'relations': [rel('children', ['Step'], multiple: true, holds: 'steps')]},
         {'code': 'Step', 'properties': [], 'relations': [rel('content', ['StepContent'])]},
         {'code': 'StepContent', 'properties': [],
-         'relations': [rel('children', ['DataFormElement', 'Wizard', 'Step', 'Box'], multiple: true)]},
+         'relations': [rel('children', ['DataFormElement', 'Wizard', 'Step', 'Box'], multiple: true, holds: 'fields')]},
       ]);
       final content = insertKinds(withWizard, 'FormContent', form: true);
       expect(content.map((g) => g.$1), ['Form fields', 'Wizard', formPiecesGroup]);

@@ -20,6 +20,10 @@ class BindingCompletion {
   /// "Founded year", FD31 B).
   final String? suggestedLabel;
 
+  /// Asked for a form (phase D2a, X17): an Input or a table of the form
+  /// edits the value; a bound value without it is only shown.
+  final bool edited;
+
   const BindingCompletion({
     required this.segment,
     required this.javaType,
@@ -28,6 +32,7 @@ class BindingCompletion {
     this.referencedEntityType,
     this.bound = false,
     this.suggestedLabel,
+    this.edited = false,
   });
 
   factory BindingCompletion.fromJson(Map<String, dynamic> json) {
@@ -39,6 +44,7 @@ class BindingCompletion {
       referencedEntityType: json['referencedEntityType'] as String?,
       bound: json['bound'] as bool? ?? false,
       suggestedLabel: json['suggestedLabel'] as String?,
+      edited: json['edited'] as bool? ?? false,
     );
   }
 }
@@ -55,6 +61,7 @@ class ReverseLink {
     this.suggestedForm,
     this.suggestedColumns = const [],
     this.bound = false,
+    this.suggestedByRule = false,
   });
 
   factory ReverseLink.fromJson(Map<String, dynamic> j) => ReverseLink(
@@ -66,7 +73,12 @@ class ReverseLink {
         suggestedForm: j['suggestedForm'] as String?,
         suggestedColumns: [for (final c in (j['suggestedColumns'] as List?) ?? const []) '$c'],
         bound: j['bound'] as bool? ?? false,
+        suggestedByRule: j['suggestedByRule'] as bool? ?? false,
       );
+
+  /// The row form was picked by the fixed rule among two or more forms
+  /// (FD45 A, phase D2a): the properties say "chosen for you".
+  final bool suggestedByRule;
 
   /// The new Table's code (the plural of the entity, `addresses`).
   final String suggestedCode;
@@ -76,7 +88,8 @@ class ReverseLink {
   /// The link on the row entity (`contact` of `Address.contact`).
   final String linkField;
 
-  /// The forms of the row entity; [suggestedForm] the only one, else null.
+  /// The forms of the row entity; [suggestedForm] the only one, else the
+  /// one the fixed rule picks (FD45 A); null: none.
   final List<String> forms;
   final String? suggestedForm;
   final List<String> suggestedColumns;
@@ -217,8 +230,12 @@ class ElementState {
   /// piece is hidden or not a piece (renderables.md RN10, phase 3-6).
   final Map<String, dynamic>? filled;
 
+  /// Another piece on the same value writes it for this record (formDesigner.md
+  /// DS4.20, FD65 A; phase D2a): its code; null: this element writes itself.
+  final String? writtenBy;
+
   const ElementState({required this.visible, this.options, this.value, this.hasValue = false, this.editable,
-      this.label, this.missing = false, this.searchable = false, this.totalCount, this.filled});
+      this.label, this.missing = false, this.searchable = false, this.totalCount, this.filled, this.writtenBy});
 
   factory ElementState.fromJson(Map<String, dynamic> json) {
     return ElementState(
@@ -231,6 +248,7 @@ class ElementState {
       searchable: json['searchable'] as bool? ?? false,
       totalCount: (json['totalCount'] as num?)?.toInt(),
       filled: json['filled'] is Map ? Map<String, dynamic>.from(json['filled'] as Map) : null,
+      writtenBy: json['writtenBy'] as String?,
       options: json['options'] != null
           ? (json['options'] as List<dynamic>)
               .map((e) => EntityOption.fromJson(e as Map<String, dynamic>))
@@ -348,13 +366,83 @@ class ConfigChangeException implements Exception {
 }
 
 /// A session's copy time and the names of its undo steps (newest first)
-/// and redo steps (next first).
+/// and redo steps (next first), with their targets (FD35 A, phase D2a:
+/// [undo] and [redo] in the same order).
 class ConfigSessionInfo {
-  const ConfigSessionInfo({this.copyTakenAt, this.undoSteps = const [], this.redoSteps = const []});
+  const ConfigSessionInfo(
+      {this.copyTakenAt, this.undoSteps = const [], this.redoSteps = const [], this.undo = const [], this.redo = const []});
 
   final String? copyTakenAt;
   final List<String> undoSteps;
   final List<String> redoSteps;
+  final List<ConfigEditStepInfo> undo;
+  final List<ConfigEditStepInfo> redo;
+}
+
+/// One step of the undo log with its target (`ConfigEditStep`, formDesigner.md
+/// DS5.4; FD35 A): the form or renderer it changed and the pieces it touched.
+class ConfigEditStepInfo {
+  const ConfigEditStepInfo({required this.name, required this.targetKind, this.targetId, this.targetCode, this.nodeIds = const []});
+
+  factory ConfigEditStepInfo.fromJson(Map<String, dynamic> j) => ConfigEditStepInfo(
+        name: j['name'] as String? ?? '',
+        targetKind: j['targetKind'] as String? ?? 'NONE',
+        targetId: (j['targetId'] as num?)?.toInt(),
+        targetCode: j['targetCode'] as String?,
+        nodeIds: [for (final n in (j['nodeIds'] as List?) ?? const []) (n as num).toInt()],
+      );
+
+  final String name;
+
+  /// `FORM`, `RENDERER` or `NONE` (a step outside forms and renderers).
+  final String targetKind;
+  final int? targetId;
+  final String? targetCode;
+  final List<int> nodeIds;
+}
+
+/// The answer of `recordsAStepWouldHurt` (formDesigner.md DS4.19; FD48 A,
+/// FD49 A, FD60 A, FD66 A): the new visibility rules a step puts on fields,
+/// those fields, and the stored records that would lose a value.
+class StepHurtInfo {
+  const StepHurtInfo({this.rules = const [], this.fields = const [], this.count = 0, this.capped = false, this.exampleId, this.exampleLabel});
+
+  factory StepHurtInfo.fromJson(Map<String, dynamic> j) => StepHurtInfo(
+        rules: [for (final r in (j['rules'] as List?) ?? const []) '$r'],
+        fields: [for (final f in (j['fields'] as List?) ?? const []) '$f'],
+        count: (j['count'] as num?)?.toInt() ?? 0,
+        capped: j['capped'] as bool? ?? false,
+        exampleId: (j['exampleId'] as num?)?.toInt(),
+        exampleLabel: j['exampleLabel'] as String?,
+      );
+
+  final List<String> rules;
+  final List<String> fields;
+  final int count;
+  final bool capped;
+  final int? exampleId;
+  final String? exampleLabel;
+
+  /// The step gives no field a new rule: nothing to ask.
+  bool get none => rules.isEmpty;
+}
+
+/// What changing a Table to inline forms or back would do
+/// (`configKindChange`, formDesigner.md DS4.17).
+class KindChangeInfo {
+  const KindChangeInfo({required this.allowed, this.reason, this.removes = const [], this.warnings = const []});
+
+  factory KindChangeInfo.fromJson(Map<String, dynamic> j) => KindChangeInfo(
+        allowed: j['allowed'] as bool? ?? false,
+        reason: j['reason'] as String?,
+        removes: [for (final r in (j['removes'] as List?) ?? const []) '$r'],
+        warnings: [for (final w in (j['warnings'] as List?) ?? const []) '$w'],
+      );
+
+  final bool allowed;
+  final String? reason;
+  final List<String> removes;
+  final List<String> warnings;
 }
 
 class BindingProposalResponse {
@@ -559,6 +647,104 @@ class AppConfigService {
   }
 
   /// Undoes the session's newest step (the server's undo log, FD24 A).
+  /// Moves the pieces [ids] under [parentId] (into its slot [slot] when
+  /// given, created when missing; formDesigner.md DS4.2, phase D2a) at
+  /// [position] (among the pieces there without them; null: the end), in
+  /// their order. One step.
+  Future<AppConfigNode?> moveNodes(List<int> ids, {required int parentId, String? slot, int? position}) {
+    return _mutateWithVars(
+      r'''
+        mutation MoveNodes($ids: [Int!]!, $parentId: Int!, $slot: String, $position: Int, $edit: ConfigEditInput) {
+          moveConfigNodes(ids: $ids, parentId: $parentId, slot: $slot, position: $position, edit: $edit) { ...AppConfigFields }
+        }
+      ''',
+      {'ids': ids, 'parentId': parentId, if (slot != null) 'slot': slot, if (position != null) 'position': position},
+    );
+  }
+
+  /// Changes Table [id] to inline forms (kind `FormRef`) or back (`Table`),
+  /// one step (formDesigner.md DS4.17); the new row has a new id.
+  Future<AppConfigNode?> changeKind(int id, String kind) {
+    return _mutateWithVars(
+      r'''
+        mutation ChangeKind($id: Int!, $kind: String!, $edit: ConfigEditInput) {
+          changeConfigNodeKind(id: $id, kind: $kind, edit: $edit) { ...AppConfigFields }
+        }
+      ''',
+      {'id': id, 'kind': kind},
+    );
+  }
+
+  /// What [changeKind] would do, without a write.
+  Future<KindChangeInfo> fetchKindChange(int id, String kind) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query KindChange($id: Int!, $kind: String!) {
+          configKindChange(id: $id, kind: $kind) { allowed reason removes warnings }
+        }
+      '''),
+      variables: {'id': id, 'kind': kind},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    return KindChangeInfo.fromJson((result.data?['configKindChange'] as Map? ?? const {}).cast<String, dynamic>());
+  }
+
+  /// The stored records a step would hurt (formDesigner.md DS4.19): the
+  /// pieces [nodeIds] moved or the [bindings] of a piece being added into
+  /// ([parentId], [slot]), or container [containerId] with a new rule.
+  Future<StepHurtInfo> fetchStepHurt({
+    required String formCode,
+    List<int>? nodeIds,
+    List<String>? bindings,
+    int? parentId,
+    String? slot,
+    int? containerId,
+    String? expressionRef,
+    String? path,
+    bool? not,
+  }) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query StepHurt($input: StepHurtInput!) {
+          recordsAStepWouldHurt(input: $input) { rules fields count capped exampleId exampleLabel }
+        }
+      '''),
+      variables: {
+        'input': {
+          'formCode': formCode,
+          if (nodeIds != null) 'nodeIds': nodeIds,
+          if (bindings != null) 'bindings': bindings,
+          if (parentId != null) 'parentId': parentId,
+          if (slot != null) 'slot': slot,
+          if (containerId != null) 'containerId': containerId,
+          if (expressionRef != null) 'expressionRef': expressionRef,
+          if (path != null) 'path': path,
+          if (not != null) 'not': not,
+        },
+      },
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    return StepHurtInfo.fromJson((result.data?['recordsAStepWouldHurt'] as Map? ?? const {}).cast<String, dynamic>());
+  }
+
+  /// The codes a property naming a [refersTo] (`form`, `provider`,
+  /// `renderer`, `expression`) may take (formDesigner.md DS3.6, D2-19).
+  Future<List<String>> fetchChoices(String refersTo, {int? ownerId}) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query ConfigChoices($refersTo: String!, $ownerId: Int) {
+          configChoices(refersTo: $refersTo, ownerId: $ownerId)
+        }
+      '''),
+      variables: {'refersTo': refersTo, if (ownerId != null) 'ownerId': ownerId},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    return [for (final c in (result.data?['configChoices'] as List?) ?? const []) '$c'];
+  }
+
   Future<AppConfigNode?> undo() => _mutateWithVars(
         r'''
           mutation UndoEdit($edit: ConfigEditInput!) {
@@ -612,7 +798,11 @@ class AppConfigService {
     final result = await _client.query(QueryOptions(
       document: gql(r'''
         query EditSession($session: String!) {
-          configEditSession(session: $session) { copyTakenAt undoSteps redoSteps }
+          configEditSession(session: $session) {
+            copyTakenAt undoSteps redoSteps
+            undo { name targetKind targetId targetCode nodeIds }
+            redo { name targetKind targetId targetCode nodeIds }
+          }
         }
       '''),
       variables: {'session': session.id},
@@ -624,6 +814,8 @@ class AppConfigService {
       copyTakenAt: m['copyTakenAt'] as String?,
       undoSteps: [for (final s in (m['undoSteps'] as List?) ?? const []) '$s'],
       redoSteps: [for (final s in (m['redoSteps'] as List?) ?? const []) '$s'],
+      undo: [for (final s in (m['undo'] as List?) ?? const []) ConfigEditStepInfo.fromJson((s as Map).cast<String, dynamic>())],
+      redo: [for (final s in (m['redo'] as List?) ?? const []) ConfigEditStepInfo.fromJson((s as Map).cast<String, dynamic>())],
     );
   }
 
@@ -778,14 +970,16 @@ class AppConfigService {
     );
   }
 
-  Future<AppConfigNode?> copyNode(int id, String newCode) async {
+  /// Copies piece [id] beside itself as [newCode]; without a code the
+  /// server takes the smallest free number (`capacity2`; Duplicate, FD75 A).
+  Future<AppConfigNode?> copyNode(int id, [String? newCode]) async {
     return _mutateWithVars(
       r'''
-        mutation CopyNode($id: Int!, $newCode: String!, $edit: ConfigEditInput) {
+        mutation CopyNode($id: Int!, $newCode: String, $edit: ConfigEditInput) {
           copyAppConfigNode(id: $id, newCode: $newCode, edit: $edit) { ...AppConfigFields }
         }
       ''',
-      {'id': id, 'newCode': newCode},
+      {'id': id, if (newCode != null) 'newCode': newCode},
     );
   }
 
@@ -887,8 +1081,8 @@ class AppConfigService {
         query FormBindingProposals($formCode: String, $prefix: String) {
           bindingProposals(formCode: $formCode, prefix: $prefix) {
             entityLabel
-            completions { segment javaType leaf suggestedElementType referencedEntityType bound suggestedLabel }
-            reverseLinks { suggestedCode entityType entityLabel linkField forms suggestedForm suggestedColumns bound }
+            completions { segment javaType leaf suggestedElementType referencedEntityType bound suggestedLabel edited }
+            reverseLinks { suggestedCode entityType entityLabel linkField forms suggestedForm suggestedColumns bound suggestedByRule }
           }
         }
       '''),
@@ -1092,7 +1286,7 @@ class AppConfigService {
       document: gql(r'''
         query Evaluate($input: EvaluateInput!) {
           evaluateDataForm(input: $input) {
-            elements { key value { visible editable options { id label } value hasValue label missing searchable totalCount filled } }
+            elements { key value { visible editable options { id label } value hasValue label missing searchable totalCount filled writtenBy } }
           }
         }
       '''),

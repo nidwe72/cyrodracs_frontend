@@ -67,8 +67,10 @@ class TreePlace {
   int get index => container == null ? -1 : piecesOf(container!).indexWhere((c) => identical(c, node));
 
   /// A move of the selected piece: up, down, into the piece above (→) or
-  /// out of its box (←); null when it cannot go there.
-  ({int parentId, int? position, String step})? move(String direction) {
+  /// out of its box (←); null when it cannot go there. Into a piece means
+  /// into its first slot that takes it (content before title; a Tabs or a
+  /// Wizard: its first page's content; formDesigner.md DS4.2, D2-3, D2-11).
+  ({int parentId, String? slot, int? position, String step})? move(String direction) {
     if (!isPiece || readOnly) return null;
     final c = container!;
     final i = index;
@@ -76,15 +78,13 @@ class TreePlace {
     final code = node.label;
     switch (direction) {
       case 'up':
-        return i > 0 ? (parentId: c.id!, position: i - 1, step: 'move $code up') : null;
+        return i > 0 ? (parentId: c.id!, slot: null, position: i - 1, step: 'move $code up') : null;
       case 'down':
-        return i >= 0 && i < pieces.length - 1 ? (parentId: c.id!, position: i + 1, step: 'move $code down') : null;
+        return i >= 0 && i < pieces.length - 1 ? (parentId: c.id!, slot: null, position: i + 1, step: 'move $code down') : null;
       case 'in':
         if (i <= 0) return null;
-        final above = pieces[i - 1];
-        final kind = kinds.kind(above.typeCode);
-        final takes = kind?.childrenRelation != null || kind?.relation('content') != null;
-        return takes ? (parentId: above.id!, position: null, step: 'move $code into ${above.label}') : null;
+        final into = intoSlot(kinds, pieces[i - 1], node.typeCode);
+        return into == null ? null : (parentId: into.parentId, slot: into.slot, position: null, step: 'move $code into ${pieces[i - 1].label}');
       case 'out':
         // the box it stands in: a slot's composite, or the box itself
         final slot = kinds.isSlotKind(c.typeCode ?? '') && c.typeCode != 'FormContent';
@@ -95,7 +95,7 @@ class TreePlace {
         if (!kinds.isPiece(holder.typeCode) || !holds(outer)) return null;
         final at = piecesOf(outer).indexWhere((p) => identical(p, holder));
         if (at < 0) return null;
-        return (parentId: outer.id!, position: at + 1, step: 'move $code out of ${holder.label}');
+        return (parentId: outer.id!, slot: null, position: at + 1, step: 'move $code out of ${holder.label}');
     }
     return null;
   }
@@ -125,32 +125,69 @@ class TreePlace {
   }
 }
 
+/// The first place of [piece] (a node of the editor's tree) that takes a
+/// piece of [kind]: content before title, the children of a Box; a Tabs or
+/// a Wizard: its first page's content (formDesigner.md DS4.2, D2-3,
+/// D2-11). The step names the owner and the slot (the server creates a
+/// missing one); null: none takes it.
+({int parentId, String? slot})? intoSlot(ConfigKinds kinds, AppConfigNode piece, String? kind) {
+  final json = piece is EditorNode ? piece.piece : null;
+  if (json == null || piece.id == null) return null;
+  if (json['kind'] == 'Tabs' || json['kind'] == 'Wizard') {
+    final pages = [for (final c in piece.children) if (c.typeCode == 'Tab' || c.typeCode == 'Step') c];
+    return pages.isEmpty || kind == 'Tab' || kind == 'Step' ? null : intoSlot(kinds, pages.first, kind);
+  }
+  final slots = pieceSlots(kinds, json)..sort((a, b) => _slotOrder(a.name).compareTo(_slotOrder(b.name)));
+  for (final s in slots) {
+    final rel = kinds.kind(s.kind)?.childrenRelation;
+    if (rel == null || (kind != null && !rel.allowedKinds.contains(kind))) continue;
+    final holds = rel.holds;
+    final formPiece = formOnlyKinds.contains(kind);
+    final ok = switch (holds) {
+      'fields' => kind != 'Tab' && kind != 'Step' && kind != 'Wizard',
+      'tabs' => kind == 'Tab',
+      'steps' => kind == 'Step',
+      'actions' => kind == 'Action',
+      _ => !formPiece,
+    };
+    if (ok) return (parentId: piece.id!, slot: s.children ? null : s.name);
+  }
+  return null;
+}
+
+int _slotOrder(String name) => switch (name) { 'content' => 0, 'children' => 1, _ => 2 };
+
 /// The groups of kinds the insert list offers for a parent of [parentKind]
 /// (mock-up mock-1b6 screen 2; forms: Input and Table first, then the
 /// kinds a form does not draw yet, parley P128 A); [holder] is the node
 /// that takes the new piece (its layout, hints and rule are offered while
 /// it has none).
 List<(String, List<String>)> insertKinds(ConfigKinds kinds, String parentKind, {required bool form, AppConfigNode? holder}) {
-  final allowed = kinds.kind(parentKind)?.childrenRelation?.allowedKinds ?? const <String>[];
+  final relation = kinds.kind(parentKind)?.childrenRelation;
+  final allowed = relation?.allowedKinds ?? const <String>[];
   final out = <(String, List<String>)>[];
   if (form) {
-    final fields = [for (final k in formFieldKinds) if (allowed.contains(k)) k];
+    // what the place holds, from the kind descriptions (formDesigner.md DS3.8;
+    // phase D2b: the hand-written Tab and Wizard rules went): a Tab only among
+    // Tabs, a Step only in a Wizard, Actions only where actions are held, no
+    // field where only display pieces are drawn, a Wizard only in the content
+    bool fits(String k) => switch (relation?.holds) {
+          'tabs' => k == 'Tab',
+          'steps' => k == 'Step',
+          'actions' => k == 'Action',
+          'fields' => k != 'Tab' && k != 'Step' && (k != 'Wizard' || parentKind == 'FormContent'),
+          _ => !formOnlyKinds.contains(k),
+        };
+    final ok = [for (final k in allowed) if (fits(k)) k];
+    final fields = [for (final k in formFieldKinds) if (ok.contains(k)) k];
     if (fields.isNotEmpty) out.add(('Form fields', fields));
-    final buttons = [for (final k in formButtonKinds) if (allowed.contains(k)) k];
+    final buttons = [for (final k in formButtonKinds) if (ok.contains(k)) k];
     if (buttons.isNotEmpty) out.add(('Buttons', buttons));
-    // a Tabs holds only Tabs, a Tab stands only in a Tabs (phase 3-9; the server refuses it elsewhere)
-    final tabs = [
-      for (final k in formTabKinds)
-        if (allowed.contains(k) && (k == 'Tab') == (parentKind == 'Tabs')) k,
-    ];
+    final tabs = [for (final k in formTabKinds) if (ok.contains(k)) k];
     if (tabs.isNotEmpty) out.add(('Tabs', tabs));
-    // a Wizard only in the content slot, a Step only in a Wizard (phase 3-11; the server refuses them elsewhere)
-    final wizard = [
-      for (final k in formWizardKinds)
-        if (allowed.contains(k) && (k == 'Step' ? parentKind == 'Wizard' : parentKind == 'FormContent')) k,
-    ];
+    final wizard = [for (final k in formWizardKinds) if (ok.contains(k)) k];
     if (wizard.isNotEmpty) out.add(('Wizard', wizard));
-    final rest = [for (final k in allowed) if (!formOnlyKinds.contains(k)) k];
+    final rest = [for (final k in ok) if (!formOnlyKinds.contains(k)) k];
     if (rest.isNotEmpty) out.add((formPiecesGroup, rest));
   } else {
     // a renderer never draws an input field, a table or an action (the server refuses them)
@@ -192,20 +229,30 @@ String suggestCode(String kind, Set<String> taken) {
   return '$base$n';
 }
 
-/// The required properties of [kind] without a default (BUG-insert, decided
+/// The mandatory properties of [kind] without a default (BUG-insert, decided
 /// A, phase 3-7): a node of [kind] inserted without them does not load
 /// (`MISSING_REQUIRED`), so the server refuses the insert; the insert
 /// dialog and the designer's Pieces tab ask for them and send them with it.
 List<PropertyInfo> requiredProperties(ConfigKinds? kinds, String kind) => [
       for (final p in kinds?.kind(kind)?.properties ?? const <PropertyInfo>[])
-        if (p.required && p.defaultValue == null && !p.multiValued) p,
+        if (p.mandatory && p.defaultValue == null && !p.multiValued) p,
     ];
 
-/// Why the [values] of the required [properties] are not complete; null: complete.
-String? requiredValuesProblem(List<PropertyInfo> properties, Map<String, String> values) {
+/// The properties asked when a [kind] is added: the mandatory ones and those
+/// "asked when added, may be skipped" (`askOnAdd`: a Table's row form, a
+/// Tab's and a Step's label; formDesigner.md DS4.1, D2-confirm 4; phase D2b).
+List<PropertyInfo> askedProperties(ConfigKinds? kinds, String kind) => [
+      for (final p in kinds?.kind(kind)?.properties ?? const <PropertyInfo>[])
+        if (!p.multiValued && ((p.mandatory && p.defaultValue == null) || p.askOnAdd)) p,
+    ];
+
+/// Why the [values] of the asked [properties] are not complete; null:
+/// complete. A value asked when added may be [skipped] ("Skip for now").
+String? requiredValuesProblem(List<PropertyInfo> properties, Map<String, String> values, {Set<String> skipped = const {}}) {
   for (final p in properties) {
+    if (skipped.contains(p.name)) continue;
     final v = (values[p.name] ?? '').trim();
-    if (v.isEmpty) return '${p.name} is required';
+    if (v.isEmpty) return p.askOnAdd && !p.mandatory ? '${p.name}: fill it in or skip it for now' : '${p.name} is required';
     if ((p.javaType == 'java.lang.Integer' || p.javaType == 'int') && int.tryParse(v) == null) {
       return '${p.name} must be a whole number';
     }
@@ -214,35 +261,87 @@ String? requiredValuesProblem(List<PropertyInfo> properties, Map<String, String>
 }
 
 /// The [values] of [properties] as the insert sends them (an enum or a value
-/// set in the row's enum value, else in its code).
-List<ChildValueInput> requiredValueInputs(List<PropertyInfo> properties, Map<String, String> values) => [
+/// set in the row's enum value, else in its code); skipped and empty ones
+/// are not sent.
+List<ChildValueInput> requiredValueInputs(List<PropertyInfo> properties, Map<String, String> values,
+        {Set<String> skipped = const {}}) =>
+    [
       for (final p in properties)
-        p.enumValued
-            ? ChildValueInput.enumValue(p.typeCode, values[p.name]?.trim())
-            : ChildValueInput.text(p.typeCode, values[p.name]?.trim()),
+        if (!skipped.contains(p.name) && (values[p.name] ?? '').trim().isNotEmpty)
+          p.enumValued
+              ? ChildValueInput.enumValue(p.typeCode, values[p.name]?.trim())
+              : ChildValueInput.text(p.typeCode, values[p.name]?.trim()),
     ];
 
-/// The fields of required [properties] (BUG-insert): a dropdown for an enum
-/// and the icon set, a checkbox for a yes/no, else a text field. Writes
-/// into [values] and calls [onChanged]; test ids `<idPrefix>.<name>`.
+/// The codes a property naming a form, list or renderer may take
+/// (`configChoices`, formDesigner.md DS3.6, D2-19).
+typedef ChoicesOf = Future<List<String>> Function(String refersTo);
+
+/// The fields of asked [properties] (BUG-insert): a dropdown for an enum,
+/// the icon set and (D2-19) the codes a property names, a checkbox for a
+/// yes/no, else a text field; a value asked when added gets "Skip for
+/// now" ([skipped]). Writes into [values] and calls [onChanged]; test ids
+/// `<idPrefix>.<name>`, `requiredValues.skip.<name>`.
 class RequiredValuesFields extends StatefulWidget {
   const RequiredValuesFields(
-      {super.key, required this.properties, required this.values, required this.onChanged, required this.idPrefix});
+      {super.key,
+      required this.properties,
+      required this.values,
+      required this.onChanged,
+      required this.idPrefix,
+      this.skipped,
+      this.choices});
 
   final List<PropertyInfo> properties;
   final Map<String, String> values;
   final VoidCallback onChanged;
   final String idPrefix;
+  final Set<String>? skipped;
+  final ChoicesOf? choices;
 
   @override
   State<RequiredValuesFields> createState() => _RequiredValuesFieldsState();
 }
 
 class _RequiredValuesFieldsState extends State<RequiredValuesFields> {
+  final Map<String, List<String>> _codes = {};
+
+  @override
+  void initState() {
+    super.initState();
+    for (final p in widget.properties) {
+      final r = p.refersTo;
+      final load = widget.choices;
+      if (r == null || load == null) continue;
+      load(r).then((codes) {
+        if (mounted) setState(() => _codes[p.name] = codes);
+      }).catchError((Object _) {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final p in widget.properties) Padding(padding: const EdgeInsets.only(top: 8), child: _field(p)),
+      for (final p in widget.properties) Padding(padding: const EdgeInsets.only(top: 8), child: _withSkip(p)),
+    ]);
+  }
+
+  Widget _withSkip(PropertyInfo p) {
+    final skipped = widget.skipped;
+    if (!p.askOnAdd || p.mandatory || skipped == null) return _field(p);
+    final off = skipped.contains(p.name);
+    return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      Expanded(child: IgnorePointer(ignoring: off, child: Opacity(opacity: off ? 0.4 : 1, child: _field(p)))),
+      testId(
+        'requiredValues.skip.${p.name}',
+        TextButton(
+          onPressed: () {
+            setState(() => off ? skipped.remove(p.name) : skipped.add(p.name));
+            widget.onChanged();
+          },
+          child: Text(off ? 'Fill in' : 'Skip for now'),
+        ),
+      ),
     ]);
   }
 
@@ -259,7 +358,7 @@ class _RequiredValuesFieldsState extends State<RequiredValuesFields> {
 
   Widget _field(PropertyInfo p) {
     final id = '${widget.idPrefix}.${p.name}';
-    final label = '${p.name} *';
+    final label = p.mandatory ? '${p.name} *' : p.name;
     if (p.isBoolean) {
       widget.values.putIfAbsent(p.name, () => 'false');
       return testId(
@@ -273,7 +372,7 @@ class _RequiredValuesFieldsState extends State<RequiredValuesFields> {
             onChanged: (b) => _set(p, '${b ?? false}'),
           ));
     }
-    final choices = p.enumValues ?? (p.valueSet == 'icon' ? rendererIcons.keys.toList() : null);
+    final choices = p.enumValues ?? (p.valueSet == 'icon' ? rendererIcons.keys.toList() : _codes[p.name]);
     if (choices != null) {
       final v = widget.values[p.name];
       return testId(
@@ -281,7 +380,7 @@ class _RequiredValuesFieldsState extends State<RequiredValuesFields> {
           DropdownButtonFormField<String>(
             initialValue: choices.contains(v) ? v : null,
             isExpanded: true,
-            decoration: InputDecoration(labelText: label, isDense: true),
+            decoration: InputDecoration(labelText: p.refersTo == 'provider' ? '$label (a list)' : label, isDense: true),
             items: [for (final e in choices) DropdownMenuItem(value: e, child: Text(e))],
             onChanged: (e) => _set(p, e),
           ));
@@ -300,26 +399,33 @@ class _RequiredValuesFieldsState extends State<RequiredValuesFields> {
   }
 }
 
-/// Asks for the required values of a new [kind] (BUG-insert; the designer's
-/// Pieces tab): the values to send with the insert, null when cancelled.
-/// Without required properties it returns an empty list at once.
+/// Asks for the values of a new [kind] (BUG-insert; the designer's Pieces
+/// tab; D2b: those asked when added with "Skip for now", the codes a
+/// property names as a choice): the values to send with the insert, null
+/// when cancelled. Without such properties it returns an empty list at once.
 Future<List<ChildValueInput>?> showRequiredValuesDialog(BuildContext context,
-    {required String kind, required List<PropertyInfo> properties}) async {
+    {required String kind, required List<PropertyInfo> properties, ChoicesOf? choices}) async {
   if (properties.isEmpty) return const [];
   final values = <String, String>{};
+  final skipped = <String>{};
   return showDialog<List<ChildValueInput>>(
     context: context,
     builder: (context) => StatefulBuilder(builder: (context, setState) {
-      final problem = requiredValuesProblem(properties, values);
+      final problem = requiredValuesProblem(properties, values, skipped: skipped);
       return AlertDialog(
         title: Text('New ${kindLabel(kind)}'),
         content: SizedBox(
-          width: 360,
+          width: 400,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('A ${kindLabel(kind)} needs these values:', style: const TextStyle(fontSize: 13)),
+              Text('A ${kindLabel(kind)} asks for these values:', style: const TextStyle(fontSize: 13)),
               RequiredValuesFields(
-                  properties: properties, values: values, idPrefix: 'requiredValues.value', onChanged: () => setState(() {})),
+                  properties: properties,
+                  values: values,
+                  skipped: skipped,
+                  choices: choices,
+                  idPrefix: 'requiredValues.value',
+                  onChanged: () => setState(() {})),
               if (problem != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -333,7 +439,9 @@ Future<List<ChildValueInput>?> showRequiredValuesDialog(BuildContext context,
           testId(
             'requiredValues.ok',
             FilledButton(
-              onPressed: problem == null ? () => Navigator.pop(context, requiredValueInputs(properties, values)) : null,
+              onPressed: problem == null
+                  ? () => Navigator.pop(context, requiredValueInputs(properties, values, skipped: skipped))
+                  : null,
               child: const Text('Add'),
             ),
           ),
@@ -348,20 +456,25 @@ Future<List<ChildValueInput>?> showRequiredValuesDialog(BuildContext context,
 /// values of the chosen kind, read from [kinds]. Returns the kind, the code
 /// and the values to send with the insert.
 Future<(String, String, List<ChildValueInput>)?> showInsertDialog(BuildContext context,
-    {required List<(String, List<String>)> groups, required Set<String> taken, required String where, ConfigKinds? kinds}) {
+    {required List<(String, List<String>)> groups,
+    required Set<String> taken,
+    required String where,
+    ConfigKinds? kinds,
+    ChoicesOf? choices}) {
   return showDialog<(String, String, List<ChildValueInput>)>(
     context: context,
-    builder: (_) => _InsertDialog(groups: groups, taken: taken, where: where, kinds: kinds),
+    builder: (_) => _InsertDialog(groups: groups, taken: taken, where: where, kinds: kinds, choices: choices),
   );
 }
 
 class _InsertDialog extends StatefulWidget {
-  const _InsertDialog({required this.groups, required this.taken, required this.where, this.kinds});
+  const _InsertDialog({required this.groups, required this.taken, required this.where, this.kinds, this.choices});
 
   final List<(String, List<String>)> groups;
   final Set<String> taken;
   final String where;
   final ConfigKinds? kinds;
+  final ChoicesOf? choices;
 
   @override
   State<_InsertDialog> createState() => _InsertDialogState();
@@ -373,7 +486,10 @@ class _InsertDialogState extends State<_InsertDialog> {
   /// The required values of the chosen kind, by property name.
   final Map<String, String> _values = {};
 
-  List<PropertyInfo> get _required => _kind == null ? const [] : requiredProperties(widget.kinds, _kind!);
+  List<PropertyInfo> get _required => _kind == null ? const [] : askedProperties(widget.kinds, _kind!);
+
+  /// The values skipped for now (asked when added, D2b).
+  final Set<String> _skipped = {};
 
   @override
   void dispose() {
@@ -393,7 +509,7 @@ class _InsertDialogState extends State<_InsertDialog> {
   Widget build(BuildContext context) {
     final problem = _problem;
     final required = _required;
-    final missing = required.isEmpty ? null : requiredValuesProblem(required, _values);
+    final missing = required.isEmpty ? null : requiredValuesProblem(required, _values, skipped: _skipped);
     return AlertDialog(
       title: Text('Insert ${widget.where}'),
       content: SizedBox(
@@ -418,7 +534,10 @@ class _InsertDialogState extends State<_InsertDialog> {
                       onTap: () => setState(() {
                         final old = _kind;
                         _kind = k;
-                        if (old != k) _values.clear();
+                        if (old != k) {
+                          _values.clear();
+                          _skipped.clear();
+                        }
                         if (_code.text.isEmpty || (old != null && _code.text == suggestCode(old, widget.taken))) {
                           _code.text = suggestCode(k, widget.taken);
                         }
@@ -442,6 +561,8 @@ class _InsertDialogState extends State<_InsertDialog> {
               key: ValueKey('required.$_kind'),
               properties: required,
               values: _values,
+              skipped: _skipped,
+              choices: widget.choices,
               idPrefix: 'treeEditor.insert.value',
               onChanged: () => setState(() {}),
             ),
@@ -459,7 +580,7 @@ class _InsertDialogState extends State<_InsertDialog> {
           'treeEditor.insert.ok',
           FilledButton(
             onPressed: problem == null && missing == null
-                ? () => Navigator.pop(context, (_kind!, _code.text.trim(), requiredValueInputs(required, _values)))
+                ? () => Navigator.pop(context, (_kind!, _code.text.trim(), requiredValueInputs(required, _values, skipped: _skipped)))
                 : null,
             child: const Text('Insert'),
           ),
@@ -500,7 +621,7 @@ Future<String?> showCodeDialog(BuildContext context,
 }
 
 /// The tool row over the tree (mock-up mock-1b6 screen 1): insert, the
-/// moves ↑ ↓ → ← (also Alt+arrow), delete, copy, rename, undo and redo with
+/// moves ↑ ↓ → ← (also Alt+arrow), delete, duplicate, rename, undo and redo with
 /// the names of their steps, and the save state of the last step.
 class TreeToolRow extends StatelessWidget {
   const TreeToolRow({
@@ -509,7 +630,8 @@ class TreeToolRow extends StatelessWidget {
     required this.canMove,
     required this.onMove,
     required this.onDelete,
-    required this.onCopy,
+    required this.onDuplicate,
+    this.duplicateGreyed,
     required this.onRename,
     required this.onUndo,
     required this.onRedo,
@@ -530,7 +652,11 @@ class TreeToolRow extends StatelessWidget {
   final bool Function(String direction) canMove;
   final void Function(String direction) onMove;
   final VoidCallback? onDelete;
-  final VoidCallback? onCopy;
+  /// Duplicate (Ctrl+D; FD75 A: the tree's Copy… became Duplicate, no dialog).
+  final VoidCallback? onDuplicate;
+
+  /// Why Duplicate is greyed (a Wizard, D2-24); null: not greyed for a reason.
+  final String? duplicateGreyed;
   final VoidCallback? onRename;
   final VoidCallback? onUndo;
   final VoidCallback? onRedo;
@@ -566,8 +692,9 @@ class TreeToolRow extends StatelessWidget {
           _button('in', Icons.arrow_forward, 'Into the piece above (Alt+→)', _moveCallback('in')),
           _button('out', Icons.arrow_back, 'Out of its box (Alt+←)', _moveCallback('out')),
           _button('delete', Icons.delete_outline, 'Delete', onDelete),
-          _button('copy', Icons.copy, 'Copy', onCopy),
-          _button('rename', Icons.drive_file_rename_outline, 'Rename', onRename),
+          _button('duplicate', Icons.copy, duplicateGreyed == null ? 'Duplicate (Ctrl+D)' : 'Duplicate: $duplicateGreyed',
+              onDuplicate),
+          _button('rename', Icons.drive_file_rename_outline, 'Rename (F2)', onRename),
           _button('undo', Icons.undo,
               session.undoSteps.isEmpty ? 'Nothing to undo' : undoTip ?? 'Undo: ${session.undoSteps.first}', onUndo),
           _button('redo', Icons.redo,
@@ -610,9 +737,19 @@ class PiecePanel extends StatefulWidget {
     required this.onTreeChanged,
     this.renderQuery = const RenderQuery(),
     this.pending,
+    this.choices,
+    this.askRule,
   });
 
   final EditorNode node;
+
+  /// The codes a property names (D2-19, refersTo): a dropdown instead of a
+  /// text; null: a text.
+  final ChoicesOf? choices;
+
+  /// Asked before a container's new or changed visibility rule is saved
+  /// (formDesigner.md DS4.19, D2-27); false: not saved. Null: no question.
+  final Future<bool> Function({required int containerId, String? expressionRef, String? path, required bool not})? askRule;
   final ConfigKinds kinds;
   final AppConfigService service;
   final void Function(AppConfigNode tree) onTreeChanged;
@@ -626,13 +763,37 @@ class PiecePanel extends StatefulWidget {
   State<PiecePanel> createState() => _PiecePanelState();
 }
 
+/// The kinds of a form whose visibility rule hides the fields inside them
+/// (formDesigner.md DS4.19): their panel has a Rules section (D2b).
+const ruleContainerKinds = {'Box', 'Group', 'Alert', 'Tabs', 'Tab', 'Wizard', 'Step'};
+
 class _PiecePanelState extends State<PiecePanel> {
   final _text = <String, TextEditingController>{};
   final _values = <String, String?>{};
+  final _choices = <String, Future<List<String>>>{};
   String? _error;
   bool _saving = false;
 
+  // the Rules section of a container (D2b): the rule's expression, path and "not"
+  final _rulePath = TextEditingController();
+  String? _ruleExpression;
+  bool _ruleNot = false;
+
   KindInfo? get _kind => widget.kinds.kind(widget.node.typeCode);
+
+  /// A container of a form with a visibility rule of its own.
+  bool get _hasRules =>
+      widget.node.owner.form &&
+      ruleContainerKinds.contains(widget.node.typeCode) &&
+      (_kind?.relations.any((r) => r.name == 'visibilityRule') ?? false);
+
+  Map? get _rule => widget.node.value('visibilityRule') as Map?;
+
+  bool get _ruleChanged =>
+      _hasRules &&
+      ((_ruleExpression ?? '') != (_rule?['expressionRef'] as String? ?? '') ||
+          _rulePath.text.trim() != (_rule?['path'] as String? ?? '') ||
+          _ruleNot != (_rule?['negate'] == true));
 
   String? _loaded(PropertyInfo p) {
     final v = widget.node.value(p.name);
@@ -651,6 +812,13 @@ class _PiecePanelState extends State<PiecePanel> {
       } else {
         _text[p.name] = TextEditingController(text: v ?? '');
       }
+      if (p.refersTo != null && widget.choices != null) _choices[p.name] = widget.choices!(p.refersTo!);
+    }
+    if (_hasRules) {
+      _ruleExpression = _rule?['expressionRef'] as String?;
+      _rulePath.text = _rule?['path'] as String? ?? '';
+      _ruleNot = _rule?['negate'] == true;
+      _choices['visibilityRule'] = widget.choices?.call('expression') ?? Future.value(const []);
     }
     widget.pending?.attach(this, piece: widget.node.label, count: () => _changeCount, save: _save);
   }
@@ -661,12 +829,14 @@ class _PiecePanelState extends State<PiecePanel> {
     for (final c in _text.values) {
       c.dispose();
     }
+    _rulePath.dispose();
     super.dispose();
   }
 
   String? _current(PropertyInfo p) => _text.containsKey(p.name) ? _text[p.name]!.text : _values[p.name];
 
-  int get _changeCount => (_kind?.properties ?? const []).where((p) => (_current(p) ?? '') != (_loaded(p) ?? '')).length;
+  int get _changeCount =>
+      (_kind?.properties ?? const []).where((p) => (_current(p) ?? '') != (_loaded(p) ?? '')).length + (_ruleChanged ? 1 : 0);
 
   bool get _dirty => _changeCount > 0;
 
@@ -693,13 +863,34 @@ class _PiecePanelState extends State<PiecePanel> {
         out.add(one(now.isEmpty ? null : now));
       }
     }
+    if (_ruleChanged) {
+      // the rule row is made with its first value and deleted with its last (ChildValue)
+      final expr = _ruleExpression;
+      final path = _rulePath.text.trim();
+      final any = (expr ?? '').isNotEmpty || path.isNotEmpty;
+      out.add(ChildValueInput.text('VisibilityRule/VisibilityExpressionRef', (expr ?? '').isEmpty ? null : expr));
+      out.add(ChildValueInput.text('VisibilityRule/VisibilityRulePath', path.isEmpty ? null : path));
+      out.add(ChildValueInput.text('VisibilityRule/VisibilityRuleNegate', any && _ruleNot ? 'true' : null));
+    }
     return out;
   }
 
   /// Saves the changed properties as one step (FD34 B); true when saved.
+  /// A container's new or changed visibility rule asks the visibility
+  /// question first (DS4.19): Cancel saves nothing, also when Save came
+  /// from the Save / Discard / Stay question (the admin then stays).
   Future<bool> _save() async {
     final id = widget.node.id;
     if (id == null) return false;
+    final path = _rulePath.text.trim();
+    if (_ruleChanged &&
+        widget.askRule != null &&
+        ((_ruleExpression ?? '').isNotEmpty || path.isNotEmpty) &&
+        !await widget.askRule!(
+            containerId: id, expressionRef: _ruleExpression, path: path.isEmpty ? null : path, not: _ruleNot)) {
+      return false;
+    }
+    if (!mounted) return false;
     setState(() {
       _saving = true;
       _error = null;
@@ -733,6 +924,28 @@ class _PiecePanelState extends State<PiecePanel> {
             onChanged: readOnly ? null : (b) => setState(() => _values[p.name] = '${b ?? false}'),
           ));
     }
+    final codes = _choices[p.name];
+    if (codes != null && !p.multiValued) {
+      // the codes the property names (D2-19): a dropdown; "list" for a provider
+      return FutureBuilder<List<String>>(
+        future: codes,
+        builder: (context, snap) {
+          final now = _text[p.name]!.text;
+          final items = {'', ...?snap.data, if (now.isNotEmpty) now}.toList();
+          final what = p.refersTo == 'provider' ? '$label (a list)' : label;
+          return testId(
+              id,
+              DropdownButtonFormField<String>(
+                key: ValueKey('$id.${snap.hasData}'),
+                initialValue: now,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: what, isDense: true),
+                items: [for (final c in items) DropdownMenuItem(value: c, child: Text(c.isEmpty ? '(none)' : c))],
+                onChanged: readOnly ? null : (c) => setState(() => _text[p.name]!.text = c ?? ''),
+              ));
+        },
+      );
+    }
     if (p.enumValues != null && !p.multiValued) {
       final items = ['', ...p.enumValues!];
       final v = _values[p.name] ?? '';
@@ -763,6 +976,56 @@ class _PiecePanelState extends State<PiecePanel> {
         ));
   }
 
+  /// The Rules section of a container (formDesigner.md DS4.19; D2b): its
+  /// visibility rule hides every field inside; an expression or a path,
+  /// "not" turns it round.
+  List<Widget> _rules(bool readOnly) => [
+        const SizedBox(height: 8),
+        testId('pieceEditor.rules', Text('Rules', style: Theme.of(context).textTheme.titleSmall)),
+        Text('Visible only when the rule holds; the fields inside are hidden with it.',
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+        const SizedBox(height: 4),
+        FutureBuilder<List<String>>(
+          future: _choices['visibilityRule'],
+          builder: (context, snap) {
+            final items = {'', ...?snap.data, if (_ruleExpression != null) _ruleExpression!}.toList();
+            return testId(
+                'pieceEditor.rule.expression',
+                DropdownButtonFormField<String>(
+                  key: ValueKey('rule.${snap.hasData}'),
+                  initialValue: _ruleExpression ?? '',
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Visibility expression', isDense: true),
+                  items: [
+                    for (final c in items) DropdownMenuItem(value: c, child: Text(c.isEmpty ? '(none — always visible)' : c)),
+                  ],
+                  onChanged: readOnly ? null : (c) => setState(() => _ruleExpression = (c ?? '').isEmpty ? null : c),
+                ));
+          },
+        ),
+        const SizedBox(height: 8),
+        testId(
+            'pieceEditor.rule.path',
+            TextField(
+              controller: _rulePath,
+              readOnly: readOnly,
+              decoration: const InputDecoration(
+                  labelText: 'or a yes/no field of the record', isDense: true, hintText: 'e.g. newsletter'),
+              onChanged: (_) => setState(() {}),
+            )),
+        testId(
+            'pieceEditor.rule.not',
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('not (visible when the rule does not hold)'),
+              value: _ruleNot,
+              onChanged: readOnly ? null : (b) => setState(() => _ruleNot = b ?? false),
+            )),
+        const SizedBox(height: 8),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final node = widget.node;
@@ -782,12 +1045,13 @@ class _PiecePanelState extends State<PiecePanel> {
       const SizedBox(height: 8),
       if (!node.isEmptySlot && props.isEmpty) const Text('No properties.'),
       for (final p in props) Padding(padding: const EdgeInsets.only(bottom: 8), child: _field(p, readOnly)),
+      if (_hasRules) ..._rules(readOnly),
       if (_error != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: testId('pieceEditor.error', Text(_error!, style: const TextStyle(color: Colors.red))),
         ),
-      if (!node.isEmptySlot && props.isNotEmpty)
+      if (!node.isEmptySlot && (props.isNotEmpty || _hasRules))
         Align(
           alignment: Alignment.centerLeft,
           child: testId(

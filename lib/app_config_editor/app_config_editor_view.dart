@@ -7,22 +7,12 @@ import 'app_config_tree_row.dart';
 import 'app_config_detail_panel.dart';
 import 'config_kinds.dart';
 import 'config_node_data_source.dart';
+import 'designer/ask_dialog.dart';
 import 'designer/designer_view.dart';
+import 'designer/piece_menu.dart';
 import 'editor_tree.dart';
 import 'pending_edits.dart';
 import 'tree_editor.dart';
-
-/// What a step of the session changed, kept by the editor beside the
-/// server's undo log (FD29 A): its renderer or form and its node, so the
-/// first undo of a step elsewhere opens it before the second undoes it.
-class _StepTarget {
-  const _StepTarget({required this.ownerId, required this.ownerCode, required this.form, this.nodeId});
-
-  final int ownerId;
-  final String ownerCode;
-  final bool form;
-  final int? nodeId;
-}
 
 class _VisibleNode {
   final AppConfigNode node;
@@ -92,10 +82,6 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// The checker's warnings, for the canvas's ⚠ (designer mode).
   List<ConfigIssueInfo> _issues = const [];
 
-  /// The steps of this session (newest last) and the undone ones (next
-  /// last), beside the server's undo log (FD29 A).
-  final List<_StepTarget> _done = [];
-  final List<_StepTarget> _undone = [];
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -218,14 +204,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   /// Runs a step (a unit of work of its own, FD34 B); asks first when the
   /// shown piece has unsaved changes (FD30 A). On success shows the new
-  /// tree, selects node [selectId] (when given) or the node with the
-  /// selected id, and notes the step's renderer or form (FD29 A) unless
-  /// [record] is false (undo, redo, restore keep their own books). True
-  /// when saved.
-  Future<bool> _step(String name, Future<AppConfigNode?> Function() run,
-      {int? Function()? selectId, bool record = true}) async {
+  /// tree and selects node [selectId] (when given) or the node with the
+  /// selected id; the server's undo log knows each step's form (FD35 A,
+  /// phase D2b). True when saved.
+  Future<bool> _step(String name, Future<AppConfigNode?> Function() run, {int? Function()? selectId}) async {
     final keepId = _place?.node.id;
-    final before = _place?.owner;
     if (!await _pending.mayLeave(context)) return false;
     if (!mounted) return false;
     _service.nextStep = name;
@@ -241,15 +224,6 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       });
       final id = selectId?.call() ?? keepId;
       if (id == null || !_select(id)) setState(() => _selectedKey = key);
-      if (record) {
-        final owner = _place?.owner ?? before;
-        if (owner != null) {
-          _done.add(_StepTarget(ownerId: owner.id, ownerCode: owner.code, form: owner.form, nodeId: id));
-        } else {
-          _done.clear(); // a step outside the trees: the books no longer match
-        }
-        _undone.clear();
-      }
       _refreshSession();
       return true;
     } on ConfigChangeException catch (e) {
@@ -306,12 +280,59 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   bool _canMove(String direction) => _editable && (_place?.move(direction) != null);
 
-  void _move(String direction) {
+  void _move(String direction) async {
     final place = _place;
     final m = place?.move(direction);
     if (place == null || m == null) return;
     final id = place.node.id!;
-    _step(m.step, () => _service.moveNode(id, parentId: m.parentId, position: m.position));
+    // into or out of a container: the visibility question first (DS4.19)
+    if ((direction == 'in' || direction == 'out') &&
+        !await _askBeforeStep(nodeIds: [id], parentId: m.parentId, slot: m.slot, action: 'Move')) {
+      return;
+    }
+    _step(
+        m.step,
+        () => m.slot == null
+            ? _service.moveNode(id, parentId: m.parentId, position: m.position)
+            : _service.moveNodes([id], parentId: m.parentId, slot: m.slot, position: m.position));
+  }
+
+  /// The one question before an admin's structure step that may give fields
+  /// a new visibility rule (formDesigner.md DS4.19; FD48 A, FD49 A,
+  /// D2-confirm 3; phase D2b): asked before Save / Discard / Stay; never on
+  /// undo, redo or restore. The pieces [nodeIds] moved, or the [bindings] of
+  /// a piece being added, into ([parentId], [slot]); or container
+  /// [containerId] with a new rule. True: go on.
+  Future<bool> _askBeforeStep({
+    List<int>? nodeIds,
+    List<String>? bindings,
+    int? parentId,
+    String? slot,
+    int? containerId,
+    String? expressionRef,
+    String? path,
+    bool? not,
+    required String action,
+  }) async {
+    final owner = _place?.owner;
+    if (owner == null || !owner.form) return true;
+    StepHurtInfo hurt;
+    try {
+      hurt = await _service.fetchStepHurt(
+          formCode: owner.code,
+          nodeIds: nodeIds,
+          bindings: bindings,
+          parentId: parentId,
+          slot: slot,
+          containerId: containerId,
+          expressionRef: expressionRef,
+          path: path,
+          not: not);
+    } catch (_) {
+      return true; // the question is advice: without an answer the step goes on
+    }
+    if (!mounted) return false;
+    return askVisibility(context, hurt, action: action);
   }
 
   Set<String> _taken(TreePlace place) {
@@ -332,9 +353,25 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       if (groups.isEmpty) return;
       // the dialog asks for the chosen kind's required values (BUG-insert, phase 3-7)
       final picked = await showInsertDialog(context,
-          groups: groups, taken: _taken(place), where: 'into ${target.holder?.label ?? place.node.label}', kinds: place.kinds);
+          groups: groups,
+          taken: _taken(place),
+          where: 'into ${target.holder?.label ?? place.node.label}',
+          kinds: place.kinds,
+          choices: (r) => _service.fetchChoices(r, ownerId: place.owner?.id));
       if (picked == null) return;
       final (kind, code, values) = picked;
+      // a visibility rule under a container that holds fields: the question first (D2-27)
+      if (kind == 'VisibilityRule' && place.owner!.form && target.holder?.id != null) {
+        String? value(String type) => values.where((v) => v.typeCode == type).firstOrNull?.code;
+        if (!await _askBeforeStep(
+            containerId: target.holder!.id,
+            expressionRef: value('VisibilityExpressionRef'),
+            path: value('VisibilityRulePath'),
+            not: value('VisibilityRuleNegate') == 'true',
+            action: 'Insert')) {
+          return;
+        }
+      }
       int? newId;
       await _step('insert ${kindLabel(kind)} $code', () async {
         final tree = await _service.insertNode(
@@ -372,7 +409,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final n = place.node;
     if (n.id == null || n.id == place.owner!.id || (n is EditorNode && n.isEmptySlot)) return null;
     if (n.typeCode == 'FormContent') return null;
-    if (place.owner!.form && n.typeCode == 'DataFormElement') {
+    // a piece of a form (a container too: the uses of every piece inside, DS4.4, a4)
+    if (place.owner!.form && place.isPiece) {
       return () => _deleteWithUses(n, place.owner!.id, place.container?.id);
     }
     return () async {
@@ -393,9 +431,10 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     };
   }
 
-  /// Deletes an Input or a Table of form [formId] after showing who uses
-  /// it (formDesigner.md DS4.4; FD11 A): the reload entries removed
-  /// together with it, and the warning about Java and tests.
+  /// Deletes a piece of form [formId] after showing who uses it or a piece
+  /// inside it (formDesigner.md DS4.4; FD11 A; a container since D2b): the
+  /// reload entries removed together with it, and the warning about Java
+  /// and tests.
   Future<void> _deleteWithUses(AppConfigNode n, int formId, int? selectAfter) async {
     if (!await _pending.mayLeave(context)) return;
     List<ConfigUseInfo> uses;
@@ -425,7 +464,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                   constraints: const BoxConstraints(maxHeight: 180),
                   child: ListView(shrinkWrap: true, children: [
                     for (final u in cleaned)
-                      Text('• reload entry of ${u.where}', style: const TextStyle(fontSize: 12)),
+                      Text('• reload entry of ${u.where}${u.code == n.label ? '' : ' (on ${u.code})'}',
+                          style: const TextStyle(fontSize: 12)),
                   ]),
                 ),
               ],
@@ -448,21 +488,51 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     await _step('delete ${n.label}', () => _service.deleteNode(n.id!), selectId: () => selectAfter);
   }
 
-  VoidCallback? get _copyAction {
+  /// Why the selected piece cannot be duplicated; null: it can (D2-24).
+  String? get _duplicateGreyed {
+    final n = _place?.node;
+    if (n?.typeCode == 'Wizard') return 'a wizard is its own form: make a new form';
+    return null;
+  }
+
+  /// Duplicate (Ctrl+D, FD75 A, D2-16, D2-22): a copy beside the piece with
+  /// the smallest free number (capacity2), no dialog; Rename (F2) for
+  /// another code.
+  VoidCallback? get _duplicateAction {
     final place = _place;
-    if (!_editable || place == null || !place.isPiece || place.readOnly) return null;
+    if (!_editable || place == null || !place.isPiece || place.readOnly || _duplicateGreyed != null) return null;
     final n = place.node;
     return () async {
-      final taken = _taken(place);
-      final code = await showCodeDialog(context, title: 'Copy ${n.label}', initial: suggestCopy(n.label, taken), taken: taken);
-      if (code == null) return;
+      final before = _taken(place);
       int? newId;
-      await _step('copy ${n.label} as $code', () async {
-        final tree = await _service.copyNode(n.id!, code);
-        newId = _findId(tree, code, place.owner!.id);
+      await _step('duplicate ${n.label}', () async {
+        final tree = await _service.copyNode(n.id!);
+        if (tree != null) {
+          final after = pieceCodes(_ownerNode(editorTree(tree, _kinds), place.owner!.id), place.kinds);
+          final code = after.difference(before).where((c) => c.startsWith(n.label.replaceFirst(RegExp(r'\d+$'), ''))).firstOrNull ??
+              after.difference(before).firstOrNull;
+          if (code != null) newId = _findId(tree, code, place.owner!.id);
+        }
         return tree;
       }, selectId: () => newId);
     };
+  }
+
+  /// The renderer or form node [ownerId] in the editor tree [shown].
+  AppConfigNode _ownerNode(AppConfigNode shown, int ownerId) {
+    AppConfigNode? hit;
+    void walk(AppConfigNode n) {
+      if (hit != null) return;
+      if (n.id == ownerId && (n.isEntityRenderer || n.typeCode == 'DataForm')) {
+        hit = n;
+        return;
+      }
+      for (final c in n.children) {
+        walk(c);
+      }
+    }
+    walk(shown);
+    return hit ?? shown;
   }
 
   VoidCallback? get _renameAction {
@@ -476,27 +546,29 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     };
   }
 
-  /// The step undo (or redo) takes next, when the editor's books match
-  /// the server's log; null: not known (then it acts at once).
-  _StepTarget? _nextTarget(bool undo) {
-    final books = undo ? _done : _undone;
-    final steps = undo ? _sessionInfo.undoSteps : _sessionInfo.redoSteps;
-    return books.isNotEmpty && books.length == steps.length ? books.last : null;
+  /// The step undo (or redo) takes next, with its form or renderer from
+  /// the server (FD35 A; phase D2b: the editor keeps no books of its own,
+  /// so a property saved from a panel counts too); null: none.
+  ConfigEditStepInfo? _nextTarget(bool undo) {
+    final steps = undo ? _sessionInfo.undo : _sessionInfo.redo;
+    return steps.firstOrNull;
   }
 
   /// The next step is on another renderer or form than the selection's.
-  bool _elsewhere(_StepTarget? t) => t != null && t.ownerId != _place?.owner?.id;
+  bool _elsewhere(ConfigEditStepInfo? t) =>
+      t != null && t.targetKind != 'NONE' && t.targetId != null && t.targetId != _place?.owner?.id;
 
   String? _historyTip(bool undo) {
     final steps = undo ? _sessionInfo.undoSteps : _sessionInfo.redoSteps;
     final t = _nextTarget(undo);
     if (steps.isEmpty || !_elsewhere(t)) return null;
-    return '${undo ? 'Undo' : 'Redo'}: ${steps.first} · ${t!.ownerCode}';
+    return '${undo ? 'Undo' : 'Redo'}: ${steps.first} · ${t!.targetCode}';
   }
 
-  /// Undo or redo (FD24 A, FD29 A): when the step is on another renderer
-  /// or form, the first press opens it and selects its piece (a renderer:
-  /// in tree mode), the second undoes it; nothing changes unseen.
+  /// Undo or redo (FD24 A, FD29 A, FD35 A): when the step is on another
+  /// renderer or form, the first press opens it and selects its piece (a
+  /// renderer: in tree mode), the second undoes it; nothing changes unseen.
+  /// Never asks the visibility question (DS4.19).
   VoidCallback? _historyAction(bool undo) {
     final steps = undo ? _sessionInfo.undoSteps : _sessionInfo.redoSteps;
     if (_conflict || steps.isEmpty) return null;
@@ -505,24 +577,101 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       if (_elsewhere(t)) {
         if (!await _pending.mayLeave(context)) return;
         if (!mounted) return;
-        if (!(t!.nodeId != null && _select(t.nodeId!))) _select(t.ownerId);
+        if (!t!.nodeIds.any(_select)) _select(t.targetId!);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
             content: testId('treeEditor.historyNote',
-                Text('"${steps.first}" is on ${t.ownerCode}: press again to ${undo ? 'undo' : 'redo'} it.'))));
+                Text('"${steps.first}" is on ${t.targetCode}: press again to ${undo ? 'undo' : 'redo'} it.'))));
         _focusNode.requestFocus();
         return;
       }
-      final ok = await _step(undo ? 'undo' : 'redo', undo ? _service.undo : _service.redo,
-          selectId: () => t?.nodeId, record: false);
-      if (!ok) return;
-      if (t != null) {
-        (undo ? _done : _undone).removeLast();
-        (undo ? _undone : _done).add(t);
-      } else {
-        _done.clear();
-        _undone.clear();
-      }
+      await _step(undo ? 'undo' : 'redo', undo ? _service.undo : _service.redo,
+          selectId: () => t?.nodeIds.firstOrNull);
     };
+  }
+
+  /// The right-click menu of piece [id] (canvas box or tree row; DS4.14,
+  /// DS4.17): selects it first, then Delete, Duplicate, Rename, and for a
+  /// Table or inline forms the kind change, greyed with the server's reason.
+  Future<void> _pieceMenu(int id, Offset at) async {
+    if (_place?.node.id != id) {
+      if (!await _pending.mayLeave(context)) return;
+      if (!mounted || !_select(id)) return;
+    }
+    final place = _place;
+    if (place == null || !place.isPiece) return;
+    final n = place.node;
+    // a Table is stored as a DataFormElement of type GRID
+    final isTable = n.typeCode == 'Table' || (n.typeCode == 'DataFormElement' && n.typeValue == 'GRID');
+    final to = isTable ? 'FormRef' : (n.typeCode == 'FormRef' ? 'Table' : null);
+    KindChangeInfo? change;
+    if (to != null && place.owner!.form) {
+      try {
+        change = await _service.fetchKindChange(id, to);
+      } catch (e) {
+        change = KindChangeInfo(allowed: false, reason: '$e');
+      }
+    }
+    if (!mounted) return;
+    await showPieceMenu(context, at, [
+      PieceMenuEntry(id: 'delete', label: 'Delete', shortcut: 'Del', action: _deleteAction),
+      PieceMenuEntry(
+          id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', action: _duplicateAction, greyed: _duplicateGreyed),
+      PieceMenuEntry(id: 'rename', label: 'Rename', shortcut: 'F2', action: _renameAction),
+      if (to != null && change != null)
+        PieceMenuEntry(
+          id: to == 'FormRef' ? 'changeToInlineForms' : 'changeToTable',
+          label: to == 'FormRef' ? 'Change to inline forms' : 'Change to table',
+          greyed: change.allowed ? null : (change.reason ?? 'not possible'),
+          action: _editable ? () => _changeKind(n, to, change!) : null,
+        ),
+    ]);
+  }
+
+  /// Changes Table [n] to inline forms or back after a confirmation that
+  /// names what goes (DS4.17, FD43 A); the selection follows the code.
+  Future<void> _changeKind(AppConfigNode n, String kind, KindChangeInfo change) async {
+    final words = kind == 'FormRef' ? 'inline forms' : 'a table';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Change ${n.label} to $words?'),
+        content: SizedBox(
+          width: 440,
+          child: testId(
+            'designer.kindChange',
+            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (change.removes.isEmpty)
+                const Text('Nothing is removed.')
+              else ...[
+                const Text('These go with the change:'),
+                const SizedBox(height: 4),
+                for (final r in change.removes) Text('• $r', style: const TextStyle(fontSize: 12)),
+              ],
+              for (final w in change.warnings)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(w, style: TextStyle(fontSize: 12, color: Colors.orange.shade900)),
+                ),
+              const SizedBox(height: 8),
+              const Text('The code, the place, the rules, the link and the row form stay; Undo brings everything back.',
+                  style: TextStyle(fontSize: 12)),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          testIdButton('designer.kindChange.ok', () => Navigator.pop(context, true), 'Change'),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final owner = _place?.owner;
+    int? newId;
+    await _step('change ${n.label} to ${kind == 'FormRef' ? 'inline forms' : 'table'}', () async {
+      final tree = await _service.changeKind(n.id!, kind);
+      if (owner != null) newId = _findId(tree, n.label, owner.id);
+      return tree;
+    }, selectId: () => newId);
   }
 
   Future<void> _restoreAll() async {
@@ -538,10 +687,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         ],
       ),
     );
-    if (ok == true && await _step('restore', _service.restoreSession, record: false)) {
-      _done.clear();
-      _undone.clear();
-    }
+    if (ok == true) await _step('restore', _service.restoreSession);
   }
 
   /// "New form" (formDesigner.md DS4.8; FD16 B): the code and the entity,
@@ -617,7 +763,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// Moves the dragged piece [id] onto the row at [key] (drag and drop in
   /// the tree, formDesigner.md DS2, DS4.2): into a node that holds pieces
   /// (at the end), else before the piece of that row.
-  void _dropOnRow(int id, String key) {
+  Future<void> _dropOnRow(int id, String key) async {
     final target = _placeAt(key);
     String? from;
     void walk(AppConfigNode n, String k) {
@@ -634,9 +780,12 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final source = _placeAt(from);
     if (target == null || source == null || !source.isPiece || target.node.id == id) return;
     final code = source.node.label;
-    if (target.holds(target.node)) {
-      final parent = target.node.id!;
-      _step('move $code into ${target.node.label}', () => _service.moveNode(id, parentId: parent, position: null));
+    // into a node that holds pieces (a slot, a Box …) at the end
+    final into = target.holds(target.node) ? (parentId: target.node.id!, slot: null as String?) : null;
+    if (into != null) {
+      if (!await _askBeforeStep(nodeIds: [id], parentId: into.parentId, slot: into.slot, action: 'Move')) return;
+      _step('move $code into ${target.node.label}',
+          () => _service.moveNodes([id], parentId: into.parentId, slot: into.slot, position: null));
       return;
     }
     final c = target.container;
@@ -645,12 +794,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     if (identical(source.container, c) && source.index < position) position--;
     if (identical(source.container, c) && source.index == position) return;
     final parent = c.id!;
+    if (!identical(source.container, c) && !await _askBeforeStep(nodeIds: [id], parentId: parent, action: 'Move')) return;
     _step('move $code', () => _service.moveNode(id, parentId: parent, position: position));
   }
 
   /// The editor's command keys, in the tree and on the canvas: Alt+arrows
   /// move (P130 A), Ctrl+Z / Ctrl+Shift+Z (Ctrl+Y) undo and redo, Del
-  /// deletes (formDesigner.md DS4.14).
+  /// deletes, Ctrl+D duplicates, F2 renames (formDesigner.md DS4.14).
   KeyEventResult _commandKey(KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
@@ -678,6 +828,14 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     }
     if (!ctrl && !keyboard.isAltPressed && event.logicalKey == LogicalKeyboardKey.delete) {
       _deleteAction?.call();
+      return KeyEventResult.handled;
+    }
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyD) {
+      _duplicateAction?.call();
+      return KeyEventResult.handled;
+    }
+    if (!ctrl && !keyboard.isAltPressed && event.logicalKey == LogicalKeyboardKey.f2) {
+      _renameAction?.call();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -921,7 +1079,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           canMove: _canMove,
           onMove: _move,
           onDelete: _deleteAction,
-          onCopy: _copyAction,
+          onDuplicate: _duplicateAction,
+          duplicateGreyed: _duplicateGreyed,
           onRename: _renameAction,
           onUndo: _historyAction(true),
           onRedo: _historyAction(false),
@@ -958,10 +1117,12 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
     // Focus scoped to the tree panel only – so _onKey is never in the ancestor
     // chain when a TextField inside the detail panel has focus.
-    final focusedTree = Focus(
-      focusNode: _focusNode,
-      onKeyEvent: _onKey,
-      child: treePanel,
+    final focusedTree = NoBrowserMenu(
+      child: Focus(
+        focusNode: _focusNode,
+        onKeyEvent: _onKey,
+        child: treePanel,
+      ),
     );
 
     final Widget right = designerForm != null
@@ -969,7 +1130,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
             absorbing: _conflict,
             child: Opacity(
               opacity: _conflict ? 0.5 : 1,
-              child: FormDesignerView(
+              child: NoBrowserMenu(
+                child: FormDesignerView(
                 key: ValueKey('designer.${designerForm.id}'),
                 formNode: designerForm,
                 root: _shown!,
@@ -991,7 +1153,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                 mayLeave: () => _pending.mayLeave(context),
                 onOpenNode: (id) => _selectGuarded(id),
                 onOpenMenu: _openMenu,
+                askBeforeStep: ({nodeIds, bindings, required parentId, slot, required action}) =>
+                    _askBeforeStep(nodeIds: nodeIds, bindings: bindings, parentId: parentId, slot: slot, action: action),
+                onMenu: _pieceMenu,
                 onKey: _commandKey,
+                ),
               ),
             ),
           )
@@ -1046,6 +1212,9 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         _showDetailGuarded(vn.key, vn.node);
         // Do not re-focus the tree – the detail panel needs focus next.
       },
+      onSecondaryTap: vn.node.id == null || _kinds?.isPiece(vn.node.typeCode) != true
+          ? null
+          : (at) => _pieceMenu(vn.node.id!, at),
       onToggle: () => setState(() {
         if (_expandedKeys.contains(vn.key)) {
           _expandedKeys.remove(vn.key);
@@ -1098,6 +1267,9 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         service: _service,
         pending: _pending,
         onTreeChanged: changed,
+        choices: (r) => _service.fetchChoices(r, ownerId: node.owner.id),
+        askRule: ({required int containerId, String? expressionRef, String? path, required bool not}) => _askBeforeStep(
+            containerId: containerId, expressionRef: expressionRef, path: path, not: not, action: 'Save'),
       );
     }
     final owner = _placeAt(key)?.owner;

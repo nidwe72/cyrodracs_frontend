@@ -17,6 +17,10 @@ class AppConfigTreeRow extends StatelessWidget {
   final VoidCallback onDoubleTap;
   final VoidCallback onToggle;
 
+  /// The right-click menu of a piece's row (formDesigner.md DS4.14; phase
+  /// D2b), at the pointer (global); null: none.
+  final void Function(Offset position)? onSecondaryTap;
+
   const AppConfigTreeRow({
     super.key,
     required this.node,
@@ -28,6 +32,7 @@ class AppConfigTreeRow extends StatelessWidget {
     required this.onTap,
     required this.onDoubleTap,
     required this.onToggle,
+    this.onSecondaryTap,
   });
 
   @override
@@ -50,6 +55,7 @@ class AppConfigTreeRow extends StatelessWidget {
     // in the editor-proof test, phase WB5b; see testId).
     return testId('configTree.node.${node.label}', keyed: true, InkWell(
       onTap: onTap,
+      onSecondaryTapDown: onSecondaryTap == null ? null : (d) => onSecondaryTap!(d.globalPosition),
       onDoubleTap: onDoubleTap,
       child: Container(
         height: 32,

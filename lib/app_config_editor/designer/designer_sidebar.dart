@@ -3,8 +3,10 @@
 // ✓ when an Input is bound to them and ▸ when not, links opened to the
 // fields behind them, the reverse links as candidates for a Table; with a
 // Table selected the fields of its row entity, for its columns), tab Pieces
-// (Table; the other kinds greyed with the phase that brings them), and the
-// properties of the selected piece below.
+// (the kinds that fit the selected place, from the kind descriptions and
+// what the place holds, DS3.6, FD38 A; phase D2b), and the properties of
+// the selected piece below. A reverse link whose entity has no form is
+// greyed (FD36 A); a field behind a link drops as a display piece (FD46 A).
 
 import 'package:flutter/material.dart';
 
@@ -14,24 +16,11 @@ import '../config_kinds.dart';
 import 'designer_canvas.dart';
 import 'designer_model.dart';
 
-/// The phase that brings a kind to the designer (DS1.3, DS7.4, DS7.5).
-String? phaseOf(String kind) => switch (kind) {
-      tableKind || inputKind => null,
-      // drawn in forms since 3-6 (renderables.md RN10): added empty, filled in the tree
-      'Text' || 'Field' || 'Group' || 'Box' || 'Grid' => null,
-      // built in 3-7, but not offered here: the form's own buttons come from its
-      // flags Save and Delete (open question FD41, recommended: no Action here yet)
-      'Action' => "the form's flags Save and Delete",
-      'Tabs' || 'Tab' => 'with 3-9',
-      'FormRef' => 'with 3-10',
-      'Wizard' => 'with 3-11',
-      _ => 'not drawn in forms yet',
-    };
-
 class DesignerSidebar extends StatefulWidget {
   const DesignerSidebar({
     super.key,
     required this.form,
+    this.slot,
     required this.service,
     required this.version,
     this.kinds,
@@ -39,11 +28,16 @@ class DesignerSidebar extends StatefulWidget {
     this.tableEntity,
     this.tool,
     required this.onTool,
+    this.onDragStart,
+    this.onDragEnd,
     required this.onAddColumn,
     required this.properties,
   });
 
   final DesignerForm form;
+
+  /// The place the Pieces tab lists its kinds for (the selection's slot).
+  final DesignerSlot? slot;
   final AppConfigService service;
 
   /// The configuration version: the fields are asked again after a step
@@ -60,6 +54,10 @@ class DesignerSidebar extends StatefulWidget {
 
   /// Starts (or with null ends) a pick-and-click tool.
   final void Function(DesignerTool? tool) onTool;
+
+  /// A drag from the sidebar starts or ends (the canvas computes its places once).
+  final void Function(DesignerTool tool)? onDragStart;
+  final VoidCallback? onDragEnd;
 
   /// Adds a column for [path] of the row entity to [table].
   final void Function(DesignerBox table, String path) onAddColumn;
@@ -165,7 +163,10 @@ class _DesignerSidebarState extends State<DesignerSidebar> {
       selected: active,
       leading: SizedBox(
         width: 18,
-        child: Text(bound ? '✓' : '▸', style: TextStyle(color: bound ? Colors.green.shade700 : Colors.grey.shade700)),
+        child: Tooltip(
+          message: bound ? 'already in the form: a second piece is read-only for users' : 'not in the form yet',
+          child: Text(bound ? '✓' : '▸', style: TextStyle(color: bound ? Colors.green.shade700 : Colors.grey.shade700)),
+        ),
       ),
       title: Text(c.segment, style: const TextStyle(fontSize: 13)),
       subtitle: Text(c.suggestedElementType ?? c.javaType.split('.').last, style: const TextStyle(fontSize: 11)),
@@ -184,6 +185,9 @@ class _DesignerSidebarState extends State<DesignerSidebar> {
     if (drag != null) {
       row = Draggable<DesignerTool>(
         data: drag,
+        onDragStarted: () => widget.onDragStart?.call(drag),
+        onDragEnd: (_) => widget.onDragEnd?.call(),
+        onDraggableCanceled: (_, __) => widget.onDragEnd?.call(),
         feedback: Material(
           elevation: 4,
           child: Container(padding: const EdgeInsets.all(8), color: Colors.blue.shade50, child: Text(path)),
@@ -217,32 +221,47 @@ class _DesignerSidebarState extends State<DesignerSidebar> {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
           child: Text('Tables (reverse links)', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
         ),
-        for (final r in f.reverseLinks)
-          testId(
-            'designer.link.${r.suggestedCode}',
-            Draggable<DesignerTool>(
-              data: AddReverseLink(r),
-              feedback: Material(
-                elevation: 4,
-                child: Container(padding: const EdgeInsets.all(8), color: Colors.blue.shade50, child: Text(r.suggestedCode)),
-              ),
-              child: ListTile(
-                dense: true,
-                visualDensity: VisualDensity.compact,
-                selected: widget.tool is AddReverseLink && (widget.tool as AddReverseLink).link.suggestedCode == r.suggestedCode,
-                leading: SizedBox(
-                  width: 18,
-                  child: Text(r.bound ? '✓' : '▸', style: TextStyle(color: r.bound ? Colors.green.shade700 : Colors.grey.shade700)),
-                ),
-                title: Text('${r.suggestedCode} (${r.entityLabel}.${r.linkField})', style: const TextStyle(fontSize: 13)),
-                subtitle: Text(r.forms.isEmpty ? 'no form for ${r.entityLabel}' : 'rows ${r.forms.join(', ')}',
-                    style: const TextStyle(fontSize: 11)),
-                onTap: () => widget.onTool(AddReverseLink(r)),
-              ),
-            ),
-          ),
+        for (final r in f.reverseLinks) _reverseLink(r),
       ],
     ]);
+  }
+
+  /// A reverse link: dragged or picked it becomes an empty, editable Table
+  /// (FD42 A); without a form for its entity it is greyed, not draggable
+  /// (FD36 A).
+  Widget _reverseLink(ReverseLink r) {
+    final noForm = r.forms.isEmpty;
+    final tool = AddReverseLink(r);
+    Widget tile = ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      enabled: !noForm,
+      selected: widget.tool is AddReverseLink && (widget.tool as AddReverseLink).link.suggestedCode == r.suggestedCode,
+      leading: SizedBox(
+        width: 18,
+        child: Text(r.bound ? '✓' : '▸', style: TextStyle(color: r.bound ? Colors.green.shade700 : Colors.grey.shade700)),
+      ),
+      title: Text('${r.suggestedCode} (${r.entityLabel}.${r.linkField})', style: const TextStyle(fontSize: 13)),
+      subtitle: Text(noForm ? 'make a form for ${r.entityLabel} first' : 'rows ${r.suggestedForm ?? r.forms.join(', ')}',
+          style: const TextStyle(fontSize: 11)),
+      onTap: noForm ? null : () => widget.onTool(tool),
+    );
+    if (noForm) {
+      tile = Tooltip(message: 'make a form for ${r.entityLabel} first', child: tile);
+    } else {
+      tile = Draggable<DesignerTool>(
+        data: tool,
+        onDragStarted: () => widget.onDragStart?.call(tool),
+        onDragEnd: (_) => widget.onDragEnd?.call(),
+        onDraggableCanceled: (_, __) => widget.onDragEnd?.call(),
+        feedback: Material(
+          elevation: 4,
+          child: Container(padding: const EdgeInsets.all(8), color: Colors.blue.shade50, child: Text(r.suggestedCode)),
+        ),
+        child: tile,
+      );
+    }
+    return testId('designer.link.${r.suggestedCode}', tile);
   }
 
   Widget _columnList() {
@@ -271,25 +290,32 @@ class _DesignerSidebarState extends State<DesignerSidebar> {
   }
 
   Widget _pieceList() {
-    final allowed = widget.kinds?.kind('FormContent')?.childrenRelation?.allowedKinds ?? const [tableKind];
+    final slot = widget.slot ?? widget.form.content;
+    final kinds = slot == null ? const <(String, String?)>[] : pieceKindsFor(slot);
     return ListView(padding: EdgeInsets.zero, children: [
-      for (final k in allowed)
-        if (k != inputKind)
-          testId(
-            'designer.piece.$k',
-            ListTile(
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              enabled: phaseOf(k) == null,
-              selected: widget.tool is AddKind && (widget.tool as AddKind).kind == k,
-              title: Text(kindLabel(k), style: const TextStyle(fontSize: 13)),
-              subtitle: phaseOf(k) == null ? Text('an empty ${kindLabel(k)}', style: const TextStyle(fontSize: 11)) : Text(phaseOf(k)!, style: const TextStyle(fontSize: 11)),
-              onTap: phaseOf(k) == null ? () => widget.onTool(AddKind(k)) : null,
-            ),
+      if (slot != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+          child: testId('designer.pieces.place',
+              Text('What fits into ${slot.place}', style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+        ),
+      for (final (k, greyed) in kinds)
+        testId(
+          'designer.piece.$k',
+          ListTile(
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            enabled: greyed == null,
+            selected: widget.tool is AddKind && (widget.tool as AddKind).kind == k,
+            title: Text(kindLabel(k), style: const TextStyle(fontSize: 13)),
+            subtitle: Text(greyed ?? 'an empty ${kindLabel(k)}', style: const TextStyle(fontSize: 11)),
+            onTap: greyed == null ? () => widget.onTool(AddKind(k)) : null,
           ),
+        ),
       Padding(
         padding: const EdgeInsets.all(12),
-        child: Text('Inputs come from the Fields tab.', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+        child: Text("Inputs come from the Fields tab; the form's buttons from its flags.",
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
       ),
     ]);
   }
