@@ -18,6 +18,7 @@ import '../../core/models/app_config_node.dart';
 import '../../widgets/test_id.dart';
 import '../app_config_service.dart';
 import '../config_kinds.dart';
+import '../tree_editor.dart' show requiredProperties, showRequiredValuesDialog;
 import 'designer_canvas.dart';
 import 'designer_model.dart';
 import 'designer_sidebar.dart';
@@ -261,10 +262,16 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           selectCode: code,
         );
       case AddKind(:final kind):
+        // the required values of the kind first (BUG-insert, phase 3-7: a Text
+        // needs its words, a Field its path), else the server refuses the insert
+        final values = await showRequiredValuesDialog(context,
+            kind: kind, properties: requiredProperties(widget.kinds, kind));
+        if (values == null || !mounted) return; // cancelled
         final code = newCode(kind == tableKind ? 'table' : kind[0].toLowerCase() + kind.substring(1), form.codes);
         await widget.step(
           'insert ${kindLabel(kind)} $code',
-          () => widget.service.insertNode(parentId: form.id, slot: 'content', typeCode: kind, code: code, position: position),
+          () => widget.service.insertNode(
+              parentId: form.id, slot: 'content', typeCode: kind, code: code, position: position, values: values),
           selectCode: code,
         );
     }

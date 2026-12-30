@@ -28,9 +28,9 @@ void main() {
   final source = jsonEncode(fixture);
   Set<String> refs(String key) => {for (final m in RegExp('"$key": "(\\w+)"').allMatches(source)) m[1]!};
 
-  Map<String, dynamic> prop(String name, String typeCode) =>
+  Map<String, dynamic> prop(String name, String typeCode, {bool required = false, List<String>? enums}) =>
       {'name': name, 'typeCode': typeCode, 'javaType': 'java.lang.String', 'multiValued': false, 'default': null,
-       'required': false, 'valueSet': null, 'enumValues': null};
+       'required': required, 'valueSet': null, 'enumValues': enums};
   Map<String, dynamic> rel(String name, List<String> kinds, {bool multiple = false}) =>
       {'name': name, 'multiple': multiple, 'ordered': multiple, 'allowedKinds': kinds, 'typeCode': null};
   final kindsJson = <Map<String, dynamic>>[
@@ -38,12 +38,15 @@ void main() {
      'relations': [rel('title', ['FormTitle']), rel('content', ['FormContent'])]},
     {'code': 'FormTitle', 'properties': [], 'relations': [rel('children', ['Text'], multiple: true)]},
     {'code': 'FormContent', 'properties': [],
-     'relations': [rel('children', ['DataFormElement', 'Table', 'Group', 'Text'], multiple: true)]},
+     'relations': [rel('children', ['DataFormElement', 'Table', 'Group', 'Text', 'Field', 'Action'], multiple: true)]},
     {'code': 'DataFormElement', 'properties': [], 'relations': []},
     {'code': 'Table', 'properties': [], 'relations': []},
     {'code': 'Group', 'properties': [], 'relations': [rel('content', ['GroupContent'])]},
     {'code': 'GroupContent', 'properties': [], 'relations': [rel('children', ['DataFormElement', 'Table', 'Text'], multiple: true)]},
-    {'code': 'Text', 'properties': [prop('value', 'TextValue')], 'relations': []},
+    // the required properties as the server's descriptors mark them (BUG-insert, phase 3-7)
+    {'code': 'Text', 'properties': [prop('words', 'TextWords', required: true)], 'relations': []},
+    {'code': 'Field', 'properties': [prop('path', 'FieldPath', required: true)], 'relations': []},
+    {'code': 'Action', 'properties': [prop('type', 'ActionType', required: true, enums: ['SAVE', 'DELETE'])], 'relations': []},
   ];
 
   /// The fixture as the configuration query answers it, with the providers,
@@ -213,6 +216,17 @@ void main() {
     expect(newCode('email', {'email', 'email2'}), 'email3');
   });
 
+  test('a stored Action is a known box: "Action <code> · <type>" with its label (phase 3-7)', () {
+    final root = AppConfigNode.fromJson(config());
+    final forms = root.children.firstWhere((c) => c.isCollection && c.label == 'dataForms');
+    final form = designerForm(forms.children.firstWhere((f) => f.label == 'tActions'), root: root)!;
+    final box = form.boxes.firstWhere((b) => b.code == 'tActionsButtons');
+    final action = box.children.single;
+    expect(action.known, isTrue);
+    expect(action.title, 'Action tActionsSaveAgain · SAVE');
+    expect(action.subtitle, '"Save the address"');
+  });
+
   testWidgets('the switch shows for a form piece; the canvas and the tree share the selection', (tester) async {
     await pump(tester);
     expect(byTestId('editor.mode.designer'), findsNothing);
@@ -278,6 +292,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(byTestId('designer.toolHint'), findsNothing);
   });
+
+  // BUG-insert (decided A, phase 3-7): the Pieces tab asks for the required
+  // values of a Text or a Field before the insert and sends them with it; an
+  // Action is not offered there (FD41: the form's buttons come from its flags)
+  for (final (kind, field, value, sent) in [
+    ('Text', 'words', 'Contact', {'typeCode': 'TextWords', 'code': 'Contact', 'enumValue': null}),
+    ('Field', 'path', 'email', {'typeCode': 'FieldPath', 'code': 'email', 'enumValue': null}),
+  ]) {
+    testWidgets('the Pieces tab: a $kind asks for its $field and sends it with the insert', (tester) async {
+      await pump(tester);
+      await openOverview(tester);
+      await tapRow(tester, 'website');
+      await designer(tester);
+      await tester.tap(byTestId('designer.tab.pieces'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListTile>(find.descendant(of: byTestId('designer.piece.Action'), matching: find.byType(ListTile))).enabled,
+          isFalse, reason: 'no Action in the Pieces tab (FD41)');
+      await tester.tap(byTestId('designer.piece.$kind'));
+      await tester.pumpAndSettle();
+      await tester.tap(byTestId('designer.gap.0'));
+      await tester.pumpAndSettle();
+      expect(byTestId('requiredValues.value.$field'), findsOneWidget);
+      FilledButton ok() =>
+          tester.widget<FilledButton>(find.descendant(of: byTestId('requiredValues.ok'), matching: find.byType(FilledButton)));
+      expect(ok().onPressed, isNull);
+      await tester.enterText(find.descendant(of: byTestId('requiredValues.value.$field'), matching: find.byType(TextField)), value);
+      await tester.pump();
+      await tester.tap(byTestId('requiredValues.ok'));
+      await tester.pumpAndSettle();
+      final insert = link.calls.singleWhere((c) => c.operationName == 'InsertNode');
+      final input = insert.variables['input'] as Map;
+      expect(input['typeCode'], kind);
+      expect(input['slot'], 'content');
+      expect(input['position'], 0);
+      expect(input['values'], [sent]);
+    });
+  }
 
   testWidgets('a reverse link becomes a Table with its link, row form and columns in one step', (tester) async {
     await pump(tester);

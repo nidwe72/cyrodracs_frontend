@@ -330,14 +330,20 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     return () async {
       final groups = insertKinds(place.kinds, target.parentKind, form: place.owner!.form, holder: target.holder);
       if (groups.isEmpty) return;
+      // the dialog asks for the chosen kind's required values (BUG-insert, phase 3-7)
       final picked = await showInsertDialog(context,
-          groups: groups, taken: _taken(place), where: 'into ${target.holder?.label ?? place.node.label}');
+          groups: groups, taken: _taken(place), where: 'into ${target.holder?.label ?? place.node.label}', kinds: place.kinds);
       if (picked == null) return;
-      final (kind, code) = picked;
+      final (kind, code, values) = picked;
       int? newId;
       await _step('insert ${kindLabel(kind)} $code', () async {
         final tree = await _service.insertNode(
-            parentId: target.parentId, slot: target.slot, typeCode: kind, code: code, position: target.position);
+            parentId: target.parentId,
+            slot: target.slot,
+            typeCode: kind,
+            code: code,
+            position: target.position,
+            values: values);
         newId = _findId(tree, code, place.owner!.id);
         return tree;
       }, selectId: () => newId);

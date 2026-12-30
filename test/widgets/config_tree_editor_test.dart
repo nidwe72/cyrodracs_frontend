@@ -21,20 +21,23 @@ import '../support/form_trees.dart';
 /// (P123 A, phase 1b-8; the server deletes its template), a step
 /// on an older version greys the editor, and the preview outline (P131 A).
 void main() {
-  Map<String, dynamic> prop(String name, String typeCode, {String java = 'java.lang.String', List<String>? enums}) =>
-      {'name': name, 'typeCode': typeCode, 'javaType': java, 'multiValued': false, 'default': null, 'required': false,
-       'valueSet': null, 'enumValues': enums};
+  Map<String, dynamic> prop(String name, String typeCode,
+          {String java = 'java.lang.String', List<String>? enums, bool required = false, String? valueSet}) =>
+      {'name': name, 'typeCode': typeCode, 'javaType': java, 'multiValued': false, 'default': null, 'required': required,
+       'valueSet': valueSet, 'enumValues': enums};
   Map<String, dynamic> rel(String name, List<String> kinds, {bool multiple = false}) =>
       {'name': name, 'multiple': multiple, 'ordered': multiple, 'allowedKinds': kinds, 'typeCode': null};
-  const pieces = ['Text', 'Field', 'Literal', 'Box', 'Group', 'Badge'];
+  const pieces = ['Text', 'Field', 'Literal', 'Box', 'Group', 'Badge', 'Icon'];
   const layouts = ['HBoxLayout', 'VBoxLayout'];
   final kindsJson = <Map<String, dynamic>>[
     {'code': 'EntityRenderer', 'properties': [prop('entityType', 'EntityRendererEntityType')],
      'relations': [rel('layout', layouts), rel('children', pieces, multiple: true)]},
-    {'code': 'Field', 'properties': [prop('path', 'FieldPath'), prop('role', 'FieldRole', enums: ['title', 'body', 'caption'])],
+    // the required properties as the server's descriptors mark them (BUG-insert, phase 3-7)
+    {'code': 'Field', 'properties': [prop('path', 'FieldPath', required: true), prop('role', 'FieldRole', enums: ['title', 'body', 'caption'])],
      'relations': [rel('hints', ['LayoutHints'])]},
     {'code': 'Literal', 'properties': [prop('value', 'LiteralValue')], 'relations': [rel('hints', ['LayoutHints'])]},
-    {'code': 'Text', 'properties': [prop('value', 'TextValue')], 'relations': []},
+    {'code': 'Text', 'properties': [prop('words', 'TextWords', required: true)], 'relations': []},
+    {'code': 'Icon', 'properties': [prop('icon', 'IconIcon', required: true, valueSet: 'icon')], 'relations': []},
     {'code': 'Badge', 'properties': [prop('path', 'BadgePath')], 'relations': []},
     {'code': 'Box', 'properties': [], 'relations': [rel('layout', layouts), rel('children', pieces, multiple: true)]},
     {'code': 'Group', 'properties': [prop('frame', 'GroupFrame', enums: ['card', 'line', 'none'])],
@@ -175,11 +178,11 @@ void main() {
       expect((slot.parentId, slot.slot, slot.parentKind), (56, 'title', 'GroupTitle'));
     });
 
-    test('the insert list: forms first offer Input and Table, then what forms do not draw yet', () {
+    test('the insert list: forms first offer Input and Table, then the other pieces', () {
       final form = insertKinds(kinds, 'FormContent', form: true);
       expect(form.first.$1, 'Form fields');
       expect(form.first.$2, ['DataFormElement', 'Table']);
-      expect(form[1].$1, notDrawnInFormsYet);
+      expect(form[1].$1, formPiecesGroup);
       expect(form[1].$2, containsAll(['Field', 'Literal', 'Group']));
       final renderer = insertKinds(kinds, 'EntityRenderer', form: false);
       expect(renderer.first.$1, 'Words');
@@ -263,6 +266,47 @@ void main() {
       expect(edit['session'], startsWith('cfg-'));
       expect(find.textContaining('saved · checked'), findsOneWidget);
     });
+
+    // BUG-insert (decided A, phase 3-7): the insert dialog asks for the chosen
+    // kind's required values and sends them with the insert (the server refuses
+    // an insert without them: MISSING_REQUIRED)
+    for (final (kind, field, value, sent) in [
+      ('Text', 'words', 'Hello', {'typeCode': 'TextWords', 'code': 'Hello', 'enumValue': null}),
+      ('Field', 'path', 'venue.name', {'typeCode': 'FieldPath', 'code': 'venue.name', 'enumValue': null}),
+      ('Icon', 'icon', 'place', {'typeCode': 'IconIcon', 'code': null, 'enumValue': 'place'}),
+    ]) {
+      testWidgets('inserting a $kind asks for its required $field and sends it', (tester) async {
+        await pump(tester);
+        await openCity(tester);
+        await tester.tap(byTestId('treeEditor.insert'));
+        await tester.pumpAndSettle();
+        await tester.tap(byTestId('treeEditor.insert.kind.$kind'));
+        await tester.pumpAndSettle();
+        final ok = byTestId('treeEditor.insert.ok');
+        FilledButton okButton() => tester.widget<FilledButton>(find.descendant(of: ok, matching: find.byType(FilledButton)));
+        expect(byTestId('treeEditor.insert.value.$field'), findsOneWidget);
+        expect(okButton().onPressed, isNull, reason: 'the required value is missing');
+        expect(find.text('$field is required'), findsOneWidget);
+        if (kind == 'Icon') {
+          await tester.tap(byTestId('treeEditor.insert.value.icon'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(value).last);
+          await tester.pumpAndSettle();
+        } else {
+          await tester.enterText(
+              find.descendant(of: byTestId('treeEditor.insert.value.$field'), matching: find.byType(TextField)), value);
+          await tester.pump();
+        }
+        expect(okButton().onPressed, isNotNull);
+        await tester.tap(ok);
+        await tester.pumpAndSettle();
+        final insert = link.calls.singleWhere((c) => c.operationName == 'InsertNode');
+        final input = insert.variables['input'] as Map;
+        expect(input['typeCode'], kind);
+        expect(input['parentId'], 50);
+        expect(input['values'], [sent]);
+      });
+    }
 
     testWidgets('a step on an older version greys the editor until a reload', (tester) async {
       moveAnswer = {

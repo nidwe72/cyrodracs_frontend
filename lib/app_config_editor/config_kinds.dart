@@ -136,8 +136,15 @@ const insertGroups = <(String, List<String>)>[
   ('Spacers', ['Stretch', 'Spacing']),
 ];
 
-/// The kinds a form draws in its content slot before phase 3-6 (renderables.md RN15.3).
+/// The form's input fields (renderables.md RN15.3): the first group of a form's insert list.
 const formFieldKinds = ['DataFormElement', 'Table'];
 
+/// The buttons of a form (phase 3-7, the Action leaf): the second group.
+const formButtonKinds = ['Action'];
+
+/// Kinds only a form draws: never offered in a renderer (the server refuses them there).
+const formOnlyKinds = [...formFieldKinds, ...formButtonKinds];
+
 /// The heading of the kinds a form stores but does not draw yet (parley P128 A).
-const notDrawnInFormsYet = 'not drawn in forms yet (3-6)';
+/// The group of the other pieces in a form's insert list (drawn in forms since phase 3-6).
+const formPiecesGroup = 'Pieces';

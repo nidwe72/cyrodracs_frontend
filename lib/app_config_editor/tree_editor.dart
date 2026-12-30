@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../basic/render_query.dart';
 import '../core/rendered.dart';
 import '../models/app_config_node.dart';
+import '../widgets/rendered/icon_names.dart';
 import '../widgets/rendered/rendered_view.dart';
 import '../widgets/test_id.dart';
 import 'app_config_service.dart';
@@ -142,10 +143,13 @@ List<(String, List<String>)> insertKinds(ConfigKinds kinds, String parentKind, {
   if (form) {
     final fields = [for (final k in formFieldKinds) if (allowed.contains(k)) k];
     if (fields.isNotEmpty) out.add(('Form fields', fields));
-    final rest = [for (final k in allowed) if (!formFieldKinds.contains(k)) k];
-    if (rest.isNotEmpty) out.add((notDrawnInFormsYet, rest));
+    final buttons = [for (final k in formButtonKinds) if (allowed.contains(k)) k];
+    if (buttons.isNotEmpty) out.add(('Buttons', buttons));
+    final rest = [for (final k in allowed) if (!formOnlyKinds.contains(k)) k];
+    if (rest.isNotEmpty) out.add((formPiecesGroup, rest));
   } else {
-    final placed = <String>{};
+    // a renderer never draws an input field, a table or an action (the server refuses them)
+    final placed = <String>{...formOnlyKinds};
     for (final (name, group) in insertGroups) {
       final ks = [for (final k in group) if (allowed.contains(k)) k];
       placed.addAll(ks);
@@ -183,22 +187,176 @@ String suggestCode(String kind, Set<String> taken) {
   return '$base$n';
 }
 
-/// The insert list: the kinds by group and the new node's code (new in the
-/// renderer or form, parley P92). Returns the kind and the code.
-Future<(String, String)?> showInsertDialog(BuildContext context,
-    {required List<(String, List<String>)> groups, required Set<String> taken, required String where}) {
-  return showDialog<(String, String)>(
+/// The required properties of [kind] without a default (BUG-insert, decided
+/// A, phase 3-7): a node of [kind] inserted without them does not load
+/// (`MISSING_REQUIRED`), so the server refuses the insert; the insert
+/// dialog and the designer's Pieces tab ask for them and send them with it.
+List<PropertyInfo> requiredProperties(ConfigKinds? kinds, String kind) => [
+      for (final p in kinds?.kind(kind)?.properties ?? const <PropertyInfo>[])
+        if (p.required && p.defaultValue == null && !p.multiValued) p,
+    ];
+
+/// Why the [values] of the required [properties] are not complete; null: complete.
+String? requiredValuesProblem(List<PropertyInfo> properties, Map<String, String> values) {
+  for (final p in properties) {
+    final v = (values[p.name] ?? '').trim();
+    if (v.isEmpty) return '${p.name} is required';
+    if ((p.javaType == 'java.lang.Integer' || p.javaType == 'int') && int.tryParse(v) == null) {
+      return '${p.name} must be a whole number';
+    }
+  }
+  return null;
+}
+
+/// The [values] of [properties] as the insert sends them (an enum or a value
+/// set in the row's enum value, else in its code).
+List<ChildValueInput> requiredValueInputs(List<PropertyInfo> properties, Map<String, String> values) => [
+      for (final p in properties)
+        p.enumValued
+            ? ChildValueInput.enumValue(p.typeCode, values[p.name]?.trim())
+            : ChildValueInput.text(p.typeCode, values[p.name]?.trim()),
+    ];
+
+/// The fields of required [properties] (BUG-insert): a dropdown for an enum
+/// and the icon set, a checkbox for a yes/no, else a text field. Writes
+/// into [values] and calls [onChanged]; test ids `<idPrefix>.<name>`.
+class RequiredValuesFields extends StatefulWidget {
+  const RequiredValuesFields(
+      {super.key, required this.properties, required this.values, required this.onChanged, required this.idPrefix});
+
+  final List<PropertyInfo> properties;
+  final Map<String, String> values;
+  final VoidCallback onChanged;
+  final String idPrefix;
+
+  @override
+  State<RequiredValuesFields> createState() => _RequiredValuesFieldsState();
+}
+
+class _RequiredValuesFieldsState extends State<RequiredValuesFields> {
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final p in widget.properties) Padding(padding: const EdgeInsets.only(top: 8), child: _field(p)),
+    ]);
+  }
+
+  void _set(PropertyInfo p, String? v) {
+    setState(() {
+      if (v == null || v.isEmpty) {
+        widget.values.remove(p.name);
+      } else {
+        widget.values[p.name] = v;
+      }
+    });
+    widget.onChanged();
+  }
+
+  Widget _field(PropertyInfo p) {
+    final id = '${widget.idPrefix}.${p.name}';
+    final label = '${p.name} *';
+    if (p.isBoolean) {
+      widget.values.putIfAbsent(p.name, () => 'false');
+      return testId(
+          id,
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(label),
+            value: widget.values[p.name] == 'true',
+            onChanged: (b) => _set(p, '${b ?? false}'),
+          ));
+    }
+    final choices = p.enumValues ?? (p.valueSet == 'icon' ? rendererIcons.keys.toList() : null);
+    if (choices != null) {
+      final v = widget.values[p.name];
+      return testId(
+          id,
+          DropdownButtonFormField<String>(
+            initialValue: choices.contains(v) ? v : null,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: label, isDense: true),
+            items: [for (final e in choices) DropdownMenuItem(value: e, child: Text(e))],
+            onChanged: (e) => _set(p, e),
+          ));
+    }
+    return testId(
+        id,
+        TextFormField(
+          initialValue: widget.values[p.name],
+          decoration: InputDecoration(
+            labelText: label,
+            isDense: true,
+            helperText: p.valueSet == null ? null : 'one of the set ${p.valueSet}',
+          ),
+          onChanged: (v) => _set(p, v),
+        ));
+  }
+}
+
+/// Asks for the required values of a new [kind] (BUG-insert; the designer's
+/// Pieces tab): the values to send with the insert, null when cancelled.
+/// Without required properties it returns an empty list at once.
+Future<List<ChildValueInput>?> showRequiredValuesDialog(BuildContext context,
+    {required String kind, required List<PropertyInfo> properties}) async {
+  if (properties.isEmpty) return const [];
+  final values = <String, String>{};
+  return showDialog<List<ChildValueInput>>(
     context: context,
-    builder: (_) => _InsertDialog(groups: groups, taken: taken, where: where),
+    builder: (context) => StatefulBuilder(builder: (context, setState) {
+      final problem = requiredValuesProblem(properties, values);
+      return AlertDialog(
+        title: Text('New ${kindLabel(kind)}'),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('A ${kindLabel(kind)} needs these values:', style: const TextStyle(fontSize: 13)),
+              RequiredValuesFields(
+                  properties: properties, values: values, idPrefix: 'requiredValues.value', onChanged: () => setState(() {})),
+              if (problem != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(problem, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                ),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          testId(
+            'requiredValues.ok',
+            FilledButton(
+              onPressed: problem == null ? () => Navigator.pop(context, requiredValueInputs(properties, values)) : null,
+              child: const Text('Add'),
+            ),
+          ),
+        ],
+      );
+    }),
+  );
+}
+
+/// The insert list: the kinds by group, the new node's code (new in the
+/// renderer or form, parley P92) and (BUG-insert, phase 3-7) the required
+/// values of the chosen kind, read from [kinds]. Returns the kind, the code
+/// and the values to send with the insert.
+Future<(String, String, List<ChildValueInput>)?> showInsertDialog(BuildContext context,
+    {required List<(String, List<String>)> groups, required Set<String> taken, required String where, ConfigKinds? kinds}) {
+  return showDialog<(String, String, List<ChildValueInput>)>(
+    context: context,
+    builder: (_) => _InsertDialog(groups: groups, taken: taken, where: where, kinds: kinds),
   );
 }
 
 class _InsertDialog extends StatefulWidget {
-  const _InsertDialog({required this.groups, required this.taken, required this.where});
+  const _InsertDialog({required this.groups, required this.taken, required this.where, this.kinds});
 
   final List<(String, List<String>)> groups;
   final Set<String> taken;
   final String where;
+  final ConfigKinds? kinds;
 
   @override
   State<_InsertDialog> createState() => _InsertDialogState();
@@ -207,6 +365,10 @@ class _InsertDialog extends StatefulWidget {
 class _InsertDialogState extends State<_InsertDialog> {
   String? _kind;
   final _code = TextEditingController();
+  /// The required values of the chosen kind, by property name.
+  final Map<String, String> _values = {};
+
+  List<PropertyInfo> get _required => _kind == null ? const [] : requiredProperties(widget.kinds, _kind!);
 
   @override
   void dispose() {
@@ -225,11 +387,13 @@ class _InsertDialogState extends State<_InsertDialog> {
   @override
   Widget build(BuildContext context) {
     final problem = _problem;
+    final required = _required;
+    final missing = required.isEmpty ? null : requiredValuesProblem(required, _values);
     return AlertDialog(
       title: Text('Insert ${widget.where}'),
       content: SizedBox(
         width: 380,
-        height: 420,
+        height: 470,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: ListView(children: [
@@ -249,6 +413,7 @@ class _InsertDialogState extends State<_InsertDialog> {
                       onTap: () => setState(() {
                         final old = _kind;
                         _kind = k;
+                        if (old != k) _values.clear();
                         if (_code.text.isEmpty || (old != null && _code.text == suggestCode(old, widget.taken))) {
                           _code.text = suggestCode(k, widget.taken);
                         }
@@ -266,6 +431,21 @@ class _InsertDialogState extends State<_InsertDialog> {
               onChanged: (_) => setState(() {}),
             ),
           ),
+          // the chosen kind's required values (BUG-insert): sent with the insert
+          if (required.isNotEmpty)
+            RequiredValuesFields(
+              key: ValueKey('required.$_kind'),
+              properties: required,
+              values: _values,
+              idPrefix: 'treeEditor.insert.value',
+              onChanged: () => setState(() {}),
+            ),
+          if (missing != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: testId('treeEditor.insert.missing',
+                  Text(missing, style: TextStyle(fontSize: 12, color: Colors.grey.shade700))),
+            ),
         ]),
       ),
       actions: [
@@ -273,7 +453,9 @@ class _InsertDialogState extends State<_InsertDialog> {
         testId(
           'treeEditor.insert.ok',
           FilledButton(
-            onPressed: problem == null ? () => Navigator.pop(context, (_kind!, _code.text.trim())) : null,
+            onPressed: problem == null && missing == null
+                ? () => Navigator.pop(context, (_kind!, _code.text.trim(), requiredValueInputs(required, _values)))
+                : null,
             child: const Text('Insert'),
           ),
         ),
