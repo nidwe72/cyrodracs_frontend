@@ -185,6 +185,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   List<String> _parentReferenceOptions = const [];
   bool _editable = false;
   bool _allowAdd = true; // ViewNode "+" (V5)
+  bool _formSave = true; // a form's flag Save (P97 A, phase 3-7)
+  bool _formDelete = false; // a form's flag Delete
   // Expression state
   String _selectedExpressionType = _kExpressionTypes.first;
   String _selectedInjectableBaseClass = _kInjectableBaseClasses.first;
@@ -277,6 +279,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedValidityExpressionRef = n?.validityExpressionRef;
     _editable = n?.editable ?? false;
     _allowAdd = n?.allowAdd ?? true;
+    _formSave = n?.formSave ?? true;
+    _formDelete = n?.formDelete ?? false;
     // Expression
     _selectedExpressionType = (n?.typeValue != null && _kExpressionTypes.contains(n!.typeValue))
         ? n.typeValue! : _kExpressionTypes.first;
@@ -1207,6 +1211,30 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(height: 12),
             _entityDropdown(),
           ],
+          // The form's buttons from its flags (P97 A, phase 3-7)
+          if (n.hasEntityField) ...[
+            const SizedBox(height: 12),
+            testId('configEditor.formSave', CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              title: const Text('Save'),
+              subtitle: const Text('Shows the save button. Off: the form only shows a record.',
+                  style: TextStyle(fontSize: 11)),
+              value: _formSave,
+              onChanged: (v) => setState(() => _formSave = v ?? true),
+            )),
+            testId('configEditor.formDelete', CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              title: const Text('Delete'),
+              subtitle: const Text('Shows a delete button for a saved record; it asks first.',
+                  style: TextStyle(fontSize: 11)),
+              value: _formDelete,
+              onChanged: (v) => setState(() => _formDelete = v ?? false),
+            )),
+          ],
           if (n.isEntityProvider) ...[
             const SizedBox(height: 12),
             _filterInjectableRefDropdown(),
@@ -1562,6 +1590,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && !exprTypeChanged && !exprBaseClassChanged && !exprBodyChanged && !exprDescChanged
         && !filterInjectableRefChanged && !visibilityExprRefChanged && !validityExprRefChanged
         && !labelChanged
+        && !(n.hasEntityField && (_formSave != n.formSave || _formDelete != n.formDelete))
         && !(n.isContextBinding && ((_contextTarget ?? '') != (n.contextTarget ?? '')
             || (_contextSource ?? '') != (n.contextSource ?? '')))
         && !(n.hasTypeField && (_parentReference ?? '') != (n.parentReference ?? ''))
@@ -1586,6 +1615,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       if (templateChanged) values.add(ChildValueInput.text('EntityRendererTemplate', emptyToNull(templateText)));
     } else if (n.hasEntityField) {
       if (entityChanged) values.add(ChildValueInput.enumValue('DataFormEntityType', _selectedEntity, code: '${code}_entity'));
+      // the default (Save on, Delete off) is sent as empty: no row means the default
+      if (_formSave != n.formSave) values.add(ChildValueInput.text('DataFormSave', _formSave ? null : 'false'));
+      if (_formDelete != n.formDelete) values.add(ChildValueInput.text('DataFormDelete', _formDelete ? 'true' : null));
     } else if (n.hasTypeField) {
       if (typeChanged) values.add(ChildValueInput.enumValue('DataFormElementType', _selectedType, code: '${code}_type'));
       if (labelChanged) values.add(ChildValueInput.text('DataFormElementLabel', emptyToNull(_inputLabelCtrl.text)));

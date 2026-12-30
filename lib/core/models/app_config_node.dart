@@ -279,6 +279,10 @@ class AppConfigNode {
 
   /// True when this instance node exposes an "entity" enum field (DataForm).
   bool get hasEntityField => typeCode == 'DataForm';
+  /// A form's flag Save (its tree's `save`; on unless stored off; P97 A, phase 3-7).
+  bool get formSave => formTree?['save'] != false;
+  /// A form's flag Delete (its tree's `delete`; off unless stored on).
+  bool get formDelete => formTree?['delete'] == true;
 
   /// True when this instance node exposes a "dataBinding" field (DataFormElement).
   bool get hasDataBindingField => typeCode == 'DataFormElement';

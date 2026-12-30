@@ -413,6 +413,29 @@ void main() {
     expect(byTestId('designer.form'), findsOneWidget);
   });
 
+  testWidgets("the form's panel switches its buttons: Delete on, Save off (P97 A, phase 3-7)", (tester) async {
+    await pump(tester);
+    await expand(tester, 'default');
+    await expand(tester, 'dataForms');
+    await tapRow(tester, 'contactOverviewForm');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    CheckboxListTile box(String id) =>
+        tester.widget<CheckboxListTile>(find.descendant(of: byTestId(id), matching: find.byType(CheckboxListTile)));
+    expect(box('configEditor.formSave').value, isTrue);
+    expect(box('configEditor.formDelete').value, isFalse);
+    await tester.tap(byTestId('configEditor.formDelete'));
+    await tester.tap(byTestId('configEditor.formSave'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+    await tester.pumpAndSettle();
+    final save = link.calls.singleWhere((c) => c.operationName == 'SetChildValues');
+    expect((save.variables['input'] as Map)['values'], [
+      {'typeCode': 'DataFormSave', 'code': 'false', 'enumValue': null},
+      {'typeCode': 'DataFormDelete', 'code': 'true', 'enumValue': null},
+    ]);
+  });
+
   testWidgets('designer mode: Discard drops the changes and selects the other piece', (tester) async {
     await pump(tester);
     await openOverview(tester);
