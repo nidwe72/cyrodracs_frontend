@@ -1466,10 +1466,10 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             crossAxisAlignment: WrapCrossAlignment.center,
             runSpacing: 8,
             children: [
-              ElevatedButton(
+              testId('configEditor.save', ElevatedButton(
                 onPressed: _loading ? null : () => _onSave(n),
                 child: _loading ? _spinner() : const Text('Save'),
-              ),
+              )),
               if (n.isDeletable) ...[
                 const SizedBox(width: 12),
                 OutlinedButton(
@@ -2770,7 +2770,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       const DropdownMenuItem<String>(value: null, child: Text('(none)')),
       ...codes.map((c) => DropdownMenuItem(value: c, child: Text(c))),
     ];
-    return DropdownButtonFormField<String>(
+    return testId('configEditor.columnRenderer', DropdownButtonFormField<String>(
       isExpanded: true,
       value: codes.contains(_selectedTableColRendererRef) ? _selectedTableColRendererRef : null,
       decoration: const InputDecoration(
@@ -2780,7 +2780,7 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
       ),
       items: items,
       onChanged: (v) => setState(() => _selectedTableColRendererRef = v),
-    );
+    ));
   }
 
   /// CF3.4.5 — admin opt-out for the visible-rows restriction. Default

@@ -446,6 +446,15 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     if (!mounted) return;
     final cleaned = [for (final u in uses) if (u.cleanedUp) u];
     final others = [for (final u in uses) if (!u.cleanedUp) u];
+    // a container: the pieces that go with it (DS4.4, a4)
+    final inside = <String>[];
+    void walk(AppConfigNode c) {
+      for (final k in c.children) {
+        if (_kinds?.isPiece(k.typeCode) == true) inside.add(k.label);
+        walk(k);
+      }
+    }
+    walk(n);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -455,6 +464,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           child: testId(
             'designer.delete.uses',
             Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (inside.isNotEmpty) ...[
+                testId('designer.delete.inside',
+                    Text('With the pieces inside (${inside.length}): ${inside.join(', ')}', style: const TextStyle(fontSize: 12))),
+                const SizedBox(height: 8),
+              ],
               if (cleaned.isEmpty)
                 const Text('No other piece of the form reloads on it.')
               else ...[

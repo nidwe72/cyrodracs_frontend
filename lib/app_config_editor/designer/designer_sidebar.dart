@@ -195,7 +195,7 @@ class _DesignerSidebarState extends State<DesignerSidebar> {
         child: row,
       );
     }
-    return testId('designer.field.$path', row);
+    return testId('designer.field.$path', row, keyed: true);
   }
 
   Widget _formFields() {
@@ -261,7 +261,7 @@ class _DesignerSidebarState extends State<DesignerSidebar> {
         child: tile,
       );
     }
-    return testId('designer.link.${r.suggestedCode}', tile);
+    return testId('designer.link.${r.suggestedCode}', tile, keyed: true);
   }
 
   Widget _columnList() {
@@ -311,6 +311,7 @@ class _DesignerSidebarState extends State<DesignerSidebar> {
             subtitle: Text(greyed ?? 'an empty ${kindLabel(k)}', style: const TextStyle(fontSize: 11)),
             onTap: greyed == null ? () => widget.onTool(AddKind(k)) : null,
           ),
+          keyed: true,
         ),
       Padding(
         padding: const EdgeInsets.all(12),

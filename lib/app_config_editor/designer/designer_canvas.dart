@@ -288,7 +288,7 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
   Widget _ghost(DesignerGhost g) => testId(
         g.testId,
         Tooltip(
-          message: 'Drawn from the flags of ${g.ownerCode}: click to change them',
+          message: '${g.text} · drawn from the flags of ${g.ownerCode}: click to change them',
           child: InkWell(
             onTap: g.ownerId == null ? null : () => w.onSelect(g.ownerId!),
             child: Container(
@@ -515,6 +515,8 @@ class _Shown extends StatefulWidget {
 }
 
 class _ShownState extends State<_Shown> {
+  Timer? _again;
+
   @override
   void initState() {
     super.initState();
@@ -527,16 +529,26 @@ class _ShownState extends State<_Shown> {
     if (widget.selected && !old.selected) _show();
   }
 
+  @override
+  void dispose() {
+    _again?.cancel();
+    super.dispose();
+  }
+
   void _show() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final scrollable = Scrollable.maybeOf(context);
-      if (scrollable == null) return;
-      Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 150), alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd)
-          .then((_) {
-        if (mounted) Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
-      });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensure());
+    // once more when the canvas has settled (banners, the sidebar's lists
+    // and the record's hidden pieces arrive after the first frame)
+    _again?.cancel();
+    _again = Timer(const Duration(milliseconds: 400), () {
+      if (mounted && widget.selected) _ensure();
     });
+  }
+
+  void _ensure() {
+    if (!mounted || Scrollable.maybeOf(context) == null) return;
+    Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
   }
 
   @override

@@ -788,7 +788,8 @@ List<(String kind, String? greyed)> pieceKindsFor(DesignerSlot slot) {
     final v = placeVerdict(slot, Placing(kind: k, label: kindLabel(k)));
     if (v.ok) {
       out.add((k, null));
-    } else if (k == 'Wizard') {
+    } else if (k == 'Wizard' && slot.holds == PlaceHolds.fields) {
+      // greyed only where fields stand: elsewhere a wizard never fits
       out.add((k, 'a wizard is its own form: make a new form'));
     }
   }
