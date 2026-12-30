@@ -164,6 +164,16 @@ void main() {
       expect(place([0]).move('up'), isNull, reason: 'a layout does not move');
     });
 
+    test('a renderer without a tree takes its first piece (1b-9: no template any more)', () {
+      final json = withFormTrees(appConfig());
+      (json['entityRenderers'] as List).add({'id': 60, 'code': 'fresh', 'entityType': 'Event', 'hasTree': false});
+      final tree = editorTree(AppConfigNode.fromJson(json), kinds);
+      final renderers = collection(tree, 'entityRenderers');
+      final fresh = renderers.children.firstWhere((r) => r.label == 'fresh');
+      final target = TreePlace([tree, renderers, fresh], kinds).insertTarget;
+      expect((target?.parentId, target?.position, target?.parentKind), (60, null, 'EntityRenderer'));
+    });
+
     test('an insert goes after the selected piece, into a box, or into an empty slot', () {
       expect(place([1]).insertTarget?.parentId, 50);
       expect(place([1]).insertTarget?.position, 1);

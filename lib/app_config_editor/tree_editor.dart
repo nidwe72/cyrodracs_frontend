@@ -36,7 +36,9 @@ class TreePlace {
       if (n is EditorNode) return n.owner;
     }
     final n = node;
-    if (n.isEntityRenderer && n.rendererTree != null && n.id != null) {
+    // a renderer without a tree too: it takes its first piece here (since
+    // renderables.md phase 1b-9 there is no template to give it a text)
+    if (n.isEntityRenderer && n.id != null) {
       return EditorOwner(
           id: n.id!,
           code: n.label,
