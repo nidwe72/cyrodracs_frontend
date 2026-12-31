@@ -225,6 +225,8 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     } else if (old.root.configVersion != widget.root.configVersion) {
       _loadUses();
       _loadHidden();
+      // a step (undo too) may have moved the selected piece to another page
+      if (old.selectedId == widget.selectedId) _followSelection();
     }
   }
 

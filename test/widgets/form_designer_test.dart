@@ -861,7 +861,9 @@ void main() {
     expect(details.hidden, isTrue, reason: 'every piece hidden for the record: dimmed');
     expect(openPageOf(bar, null, const {})!.code, 'tabDetails');
     expect(openPageOf(bar, null, const {'contactForm_tabs': 'tabJobs'})!.code, 'tabJobs');
-    expect(openPageOf(bar, 552, const {'contactForm_tabs': 'tabJobs'})!.code, 'tabAddresses', reason: 'the selection wins');
+    expect(openPageOf(bar, 552, const {'contactForm_tabs': 'tabJobs'})!.code, 'tabJobs',
+        reason: 'the kept page wins: a header held while dragging opens it with the piece selected');
+    expect(openPageOf(bar, 552, const {})!.code, 'tabAddresses', reason: 'nothing kept: the selection opens its page');
     expect(pagesShowing(form, 552), {'contactForm_tabs': 'tabAddresses'});
     expect(newPageCode('tab', {'tab1'}), 'tab2');
   });

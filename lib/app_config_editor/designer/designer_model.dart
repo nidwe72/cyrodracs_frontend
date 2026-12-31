@@ -848,17 +848,20 @@ bool holdsNode(DesignerBox b, int? id) {
   return false;
 }
 
-/// The open page of [bar] (DS3.10): the page holding the selected node
-/// [selectedId], else the one kept in [openPages] (bar code → page code),
-/// else the first; null: no pages.
+/// The open page of [bar] (DS3.10): the one kept in [openPages] (bar code
+/// → page code), else the page holding the selected node [selectedId], else
+/// the first; null: no pages.
 DesignerBox? openPageOf(DesignerBox bar, int? selectedId, Map<String, String> openPages) {
   final pages = pagesOf(bar);
   if (pages.isEmpty) return null;
+  // the page the editor keeps open wins (it follows the selection itself, and
+  // a header held while dragging opens another page with the piece selected)
+  final kept = pages.where((p) => p.code == openPages[bar.code]).firstOrNull;
+  if (kept != null) return kept;
   for (final p in pages) {
     if (holdsNode(p, selectedId)) return p;
   }
-  final kept = openPages[bar.code];
-  return pages.where((p) => p.code == kept).firstOrNull ?? pages.first;
+  return pages.first;
 }
 
 /// The pages that must be open to show node [id] (bar code → page code),
