@@ -708,11 +708,11 @@ class AppConfigService {
   /// Deletes the pieces [ids] in one step ("delete 3 pieces").
   Future<AppConfigNode?> deleteNodes(List<int> ids) {
     return _mutateWithVars(
-      r"""
+      r'''
         mutation DeleteNodes($ids: [Int!]!, $edit: ConfigEditInput) {
           deleteConfigNodes(ids: $ids, edit: $edit) { ...AppConfigFields }
         }
-      """,
+      ''',
       {'ids': ids},
     );
   }
@@ -721,11 +721,11 @@ class AppConfigService {
   /// pieces [ids] in one step.
   Future<AppConfigNode?> setNodesValues(List<int> ids, List<ChildValueInput> values) {
     return _mutateWithVars(
-      r"""
+      r'''
         mutation SetNodesValues($ids: [Int!]!, $values: [ChildValueInput!]!, $edit: ConfigEditInput) {
           setConfigNodesValues(ids: $ids, values: $values, edit: $edit) { ...AppConfigFields }
         }
-      """,
+      ''',
       {'ids': ids, 'values': [for (final v in values) v.toJson()]},
     );
   }
@@ -735,11 +735,11 @@ class AppConfigService {
   /// `columns`, `label`); one step.
   Future<AppConfigNode?> wrapNodes(List<int> ids, {required String kind, required String code, List<ChildValueInput> values = const []}) {
     return _mutateWithVars(
-      r"""
+      r'''
         mutation WrapNodes($ids: [Int!]!, $kind: String!, $code: String!, $values: [ChildValueInput!], $edit: ConfigEditInput) {
           wrapConfigNodes(ids: $ids, kind: $kind, code: $code, values: $values, edit: $edit) { ...AppConfigFields }
         }
-      """,
+      ''',
       {'ids': ids, 'kind': kind, 'code': code, 'values': [for (final v in values) v.toJson()]},
     );
   }
@@ -748,11 +748,11 @@ class AppConfigService {
   /// its rule on every piece without one (the server's default); one step.
   Future<AppConfigNode?> unwrapNode(int id, {bool keepRule = true}) {
     return _mutateWithVars(
-      r"""
+      r'''
         mutation UnwrapNode($id: Int!, $keepRule: Boolean, $edit: ConfigEditInput) {
           unwrapConfigNode(id: $id, keepRule: $keepRule, edit: $edit) { ...AppConfigFields }
         }
-      """,
+      ''',
       {'id': id, 'keepRule': keepRule},
     );
   }
@@ -761,11 +761,11 @@ class AppConfigService {
   /// Group, Tab, Step or Form) to [kind] with [values] by property name.
   Future<AppConfigNode?> setLayout(int ownerId, {String? slot, required String kind, List<ChildValueInput> values = const []}) {
     return _mutateWithVars(
-      r"""
+      r'''
         mutation SetLayout($ownerId: Int!, $slot: String, $kind: String!, $values: [ChildValueInput!], $edit: ConfigEditInput) {
           setConfigLayout(ownerId: $ownerId, slot: $slot, kind: $kind, values: $values, edit: $edit) { ...AppConfigFields }
         }
-      """,
+      ''',
       {'ownerId': ownerId, if (slot != null) 'slot': slot, 'kind': kind, 'values': [for (final v in values) v.toJson()]},
     );
   }
@@ -774,11 +774,11 @@ class AppConfigService {
   /// empty value removes one.
   Future<AppConfigNode?> setNodeHints(int id, List<ChildValueInput> values) {
     return _mutateWithVars(
-      r"""
+      r'''
         mutation SetNodeHints($id: Int!, $values: [ChildValueInput!]!, $edit: ConfigEditInput) {
           setConfigNodeHints(id: $id, values: $values, edit: $edit) { ...AppConfigFields }
         }
-      """,
+      ''',
       {'id': id, 'values': [for (final v in values) v.toJson()]},
     );
   }
@@ -787,7 +787,7 @@ class AppConfigService {
   /// (DS4.3, FD52 A).
   Future<RuleTidyUpInfo> fetchRuleTidyUp(int containerId) async {
     final result = await _client.query(QueryOptions(
-      document: gql(r"""
+      document: gql(r'''
         query RuleTidyUp($containerId: Int!) {
           configRuleTidyUp(containerId: $containerId) {
             rule note
@@ -796,7 +796,7 @@ class AppConfigService {
             kept { piece what reason }
           }
         }
-      """),
+      '''),
       variables: {'containerId': containerId},
       fetchPolicy: FetchPolicy.noCache,
     ));
@@ -807,11 +807,11 @@ class AppConfigService {
   /// Applies the tidy-up of container [containerId] (recomputed on the server); one step.
   Future<AppConfigNode?> applyRuleTidyUp(int containerId) {
     return _mutateWithVars(
-      r"""
+      r'''
         mutation ApplyRuleTidyUp($containerId: Int!, $edit: ConfigEditInput) {
           applyConfigRuleTidyUp(containerId: $containerId, edit: $edit) { ...AppConfigFields }
         }
-      """,
+      ''',
       {'containerId': containerId},
     );
   }
