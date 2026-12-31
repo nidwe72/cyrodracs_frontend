@@ -11,6 +11,7 @@ import 'designer/ask_dialog.dart';
 import 'designer/batch_panel.dart';
 import 'designer/designer_model.dart';
 import 'designer/designer_view.dart';
+import 'designer/handles.dart';
 import 'designer/piece_menu.dart';
 import 'designer/wrap_dialog.dart';
 import 'editor_tree.dart';
@@ -1064,11 +1065,17 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final code = newCode(switch (kind) { 'Group' => 'group', 'Box' => 'box', 'Grid' => 'grid', _ => 'tabs' }, form?.codes ?? const {});
     final ids = [for (final b in boxes) b.id!];
     int? newId;
-    await _step('wrap in $kind', () async {
+    final ok = await _step('wrap in $kind', () async {
       final tree = await _service.wrapNodes(ids, kind: kind, code: code, values: values);
       newId = _findId(tree, code, owner.id);
       return tree;
     }, selectId: () => newId);
+    // tables of a filling page lose their height share (DS4.6)
+    if (ok && mounted && form != null && boxes.any((b) => handlesOf(form, b).height)) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: testId('designer.wrap.heightNotice',
+              Text("The tables inside $code keep their own height: they no longer share the window's height."))));
+    }
   }
 
   /// Unwraps [box] after the confirmation naming what goes (DS4.3, FD56 A);

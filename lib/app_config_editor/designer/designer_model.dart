@@ -114,6 +114,7 @@ class DesignerSlot {
     this.actionTypes = const [],
     this.allowed = const [],
     this.layout,
+    this.layoutJson = const {},
     this.children = false,
     this.formContent = false,
   });
@@ -142,8 +143,26 @@ class DesignerSlot {
   /// The kinds the descriptors allow here.
   final List<String> allowed;
 
-  /// The layout kind (`FormLayout` when none is stored).
+  /// The layout kind (`FormLayout` when none is stored; a Box's children
+  /// `HBoxLayout`, as the form view draws it).
   final String? layout;
+
+  /// The layout row as the tree sends it (`columns`, `columnsWhenCompact`,
+  /// `columnWeights`, `keepInOneLine`, its `id`); empty: the default.
+  final Map<String, dynamic> layoutJson;
+
+  /// The layout row's id; null: the default, not stored.
+  int? get layoutId => (layoutJson['id'] as num?)?.toInt();
+
+  /// A GridLayout's columns (2 by default), and on a compact container.
+  int get columns => ((layoutJson['columns'] as num?)?.toInt() ?? 2).clamp(1, 99);
+  int get columnsWhenCompact => ((layoutJson['columnsWhenCompact'] as num?)?.toInt() ?? 1).clamp(1, columns);
+
+  /// A GridLayout's weights (`[2, 1]`); empty: equal.
+  List<int> get columnWeights => [for (final w in (layoutJson['columnWeights'] as List?) ?? const []) if (w is num) w.toInt()];
+
+  /// An HBoxLayout that stays side by side on a compact container.
+  bool get keepInOneLine => layoutJson['keepInOneLine'] == true;
   final bool children;
 
   /// The form's own content slot (its places keep the D1 ids `designer.gap.N`).
@@ -277,6 +296,15 @@ class DesignerBox {
   bool get isFormPiece => formPieceKinds.contains(kind);
 
   bool get broken => problems.isNotEmpty;
+
+  /// The layout hints (`stretch`, `columnSpan`) as the tree sends them.
+  Map<String, dynamic> get hints => json['hints'] is Map ? (json['hints'] as Map).cast<String, dynamic>() : const {};
+
+  /// Its share in an HBoxLayout; 0: none stored (an equal share, drawn as 1).
+  int get stretch => (hints['stretch'] as num?)?.toInt() ?? 0;
+
+  /// Its column span in a GridLayout (1 by default).
+  int get columnSpan => ((hints['columnSpan'] as num?)?.toInt() ?? 1).clamp(1, 99);
 
   /// Every piece inside, in tree order (not itself).
   Iterable<DesignerBox> get inside sync* {
@@ -485,7 +513,8 @@ DesignerForm? designerForm(AppConfigNode formNode,
         allowed: rel.allowedKinds,
         layout: ref.children && ownerKind != 'Box'
             ? null
-            : map(json?['layout'])['kind'] as String? ?? (ref.children && ownerKind == 'Box' ? 'FormLayout' : 'FormLayout'),
+            : map(json?['layout'])['kind'] as String? ?? (ref.children && ownerKind == 'Box' ? 'HBoxLayout' : 'FormLayout'),
+        layoutJson: ref.children && ownerKind != 'Box' ? const {} : map(json?['layout']),
         children: ref.children,
         formContent: form && ref.name == 'content',
       );

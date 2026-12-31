@@ -17,10 +17,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/grid_placement.dart';
+import '../../core/rendered.dart' show kCompactWidth;
 import '../../widgets/test_id.dart';
 import '../app_config_service.dart';
 import '../config_kinds.dart';
 import 'designer_model.dart';
+import 'handles.dart';
 
 /// The widths of the width switch (FD19 A): only the canvas and the
 /// Preview get narrower; the width-class defaults do the rest. Desktop is at
@@ -174,6 +177,7 @@ class DesignerCanvas extends StatefulWidget {
     this.onOpenPage,
     this.selectedIds = const {},
     this.onSelectMore,
+    this.onHints,
   });
 
   final DesignerForm form;
@@ -232,6 +236,10 @@ class DesignerCanvas extends StatefulWidget {
 
   /// Ctrl+click ([range] false) or Shift+click on piece [id].
   final void Function(int id, bool range)? onSelectMore;
+
+  /// A handle was released (DS4.6): hint [name] (`stretch`, `columnSpan`) of
+  /// [box] to [value] (null: removed, the default).
+  final void Function(DesignerBox box, String name, int? value)? onHints;
 
   @override
   State<DesignerCanvas> createState() => _DesignerCanvasState();
@@ -392,15 +400,7 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
 
   /// One slot: a frame with its tag, its places and pieces, its ghosts.
   Widget _slot(DesignerSlot s, {bool top = false}) {
-    final pieces = s.pieces;
-    final children = <Widget>[];
-    // a form content holding a Wizard draws no place beside it (D2-11)
-    final places = !s.holdsWizard;
-    for (var i = 0; i < pieces.length; i++) {
-      if (places) children.add(_place(s, i));
-      children.add(_box(pieces[i]));
-    }
-    if (places) children.add(_place(s, pieces.length, empty: pieces.isEmpty));
+    final children = <Widget>[_arranged(s)];
     if (s.ghosts.isNotEmpty) {
       children.add(Padding(
         padding: const EdgeInsets.only(top: 2),
@@ -422,6 +422,63 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
         ]),
       ),
     );
+  }
+
+  /// The pieces of slot [s] in its layout (DS4.6, phase D3b), at the width
+  /// class of the slot's own width (compact below 600 px, as the form view):
+  /// an HBox side by side by share (stacked when compact unless it keeps
+  /// them in one line), a Grid in rows by its columns and the spans (the
+  /// shared placement [placeGrid]), a VBox and a FormLayout stacked. In a row
+  /// the places are thin vertical bars between the cells, by index.
+  Widget _arranged(DesignerSlot s) {
+    final pieces = s.pieces;
+    // a form content holding a Wizard draws no place beside it (D2-11)
+    final places = !s.holdsWizard;
+    Widget stacked() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (var i = 0; i < pieces.length; i++) ...[
+            if (places) _place(s, i),
+            _box(pieces[i]),
+          ],
+          if (places) _place(s, pieces.length, empty: pieces.isEmpty),
+        ]);
+    final layout = s.layout;
+    if (pieces.isEmpty || (layout != 'HBoxLayout' && layout != 'GridLayout')) return stacked();
+    return LayoutBuilder(builder: (context, c) {
+      final compact = c.hasBoundedWidth && c.maxWidth < kCompactWidth;
+      if (layout == 'HBoxLayout') {
+        if (compact && !s.keepInOneLine) return stacked();
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var i = 0; i < pieces.length; i++) ...[
+            if (places) _place(s, i, vertical: true),
+            Expanded(flex: pieces[i].stretch > 0 ? pieces[i].stretch : 1, child: _box(pieces[i])),
+          ],
+          if (places) _place(s, pieces.length, vertical: true),
+        ]);
+      }
+      final columns = compact ? s.columnsWhenCompact : s.columns;
+      if (columns <= 1) return stacked();
+      final weights = columnWeightsOf(compact ? const [] : s.columnWeights, columns);
+      final rows = gridRows(placeGrid([for (final p in pieces) p.columnSpan], columns));
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var r = 0; r < rows.length; r++)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final cell in rows[r]) ...[
+              if (places) _place(s, cell.index, vertical: true),
+              Expanded(
+                flex: weights.sublist(cell.column, cell.column + cell.span).fold(0, (a, b) => a + b),
+                child: LayoutBuilder(builder: (context, c) {
+                  _cellWidths[pieces[cell.index].id] = c.maxWidth;
+                  return _box(pieces[cell.index]);
+                }),
+              ),
+            ],
+            if (places && r == rows.length - 1) _place(s, pieces.length, vertical: true),
+            // a row that leaves columns free keeps their width
+            if (rows[r].last.column + rows[r].last.span < columns)
+              Spacer(flex: weights.sublist(rows[r].last.column + rows[r].last.span).fold(0, (a, b) => a + b)),
+          ]),
+      ]);
+    });
   }
 
   Widget _place(DesignerSlot s, int index, {bool empty = false, bool vertical = false}) {
@@ -475,6 +532,7 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
         child: Text(b.title + (b.mandatory ? ' *' : ''),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500), overflow: TextOverflow.ellipsis),
       ),
+      ..._handles(b),
       if (b.badges.isNotEmpty)
         // the badges wrap on a narrow canvas (phone width, cells of a row)
         Flexible(
@@ -733,6 +791,41 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
     );
     return testId('designer.page.${page.code}', header);
   }
+
+  /// The handles of [b] (DS4.6): share, height share, span.
+  List<Widget> _handles(DesignerBox b) {
+    final onHints = w.onHints;
+    if (onHints == null) return const [];
+    final h = handlesOf(w.form, b);
+    final share = b.stretch > 0 ? b.stretch : 1;
+    return [
+      if (h.width)
+        HandleBadge(
+          id: 'designer.box.${b.code}.width',
+          text: 'width $share',
+          tooltip: 'its share of the row: click for ${nextShare(share)}',
+          onTap: () => onHints(b, 'stretch', nextShare(share) == 1 ? null : nextShare(share)),
+        ),
+      if (h.height)
+        HandleBadge(
+          id: 'designer.box.${b.code}.height',
+          text: 'height $share',
+          tooltip: "its share of the window's height: click for ${nextShare(share)}",
+          onTap: () => onHints(b, 'stretch', nextShare(share) == 1 ? null : nextShare(share)),
+        ),
+      if (h.spanOf != null)
+        SpanHandle(
+          id: 'designer.box.${b.code}.span',
+          span: b.columnSpan.clamp(1, h.spanOf!),
+          columns: h.spanOf!,
+          columnWidth: () => (_cellWidths[b.id] ?? 0) / b.columnSpan.clamp(1, h.spanOf!),
+          onSpan: (n) => onHints(b, 'columnSpan', n == 1 ? null : n),
+        ),
+    ];
+  }
+
+  /// The width of each grid cell by its piece's id (the span handle snaps by it).
+  final Map<int?, double> _cellWidths = {};
 
   /// A Table's columns as header boxes, reordered by dragging (DS4.16).
   Widget _columns(DesignerBox table) {

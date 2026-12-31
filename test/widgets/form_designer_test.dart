@@ -1125,4 +1125,64 @@ void main() {
     final w = unwrapInfo(wizard.boxByCode('eventSteps')!);
     expect(w.goes, containsAll(['after Finish: eventForm', 'the summary of the last step']));
   });
+
+  Future<void> openEventForm(WidgetTester tester) async {
+    await expand(tester, 'default');
+    await expand(tester, 'dataForms');
+    await expand(tester, 'eventForm');
+    await expand(tester, 'eventForm_content');
+    await tapRow(tester, 'series');
+    await designer(tester);
+  }
+
+  testWidgets('arrangement: name_row side by side on desktop with places between the cells, stacked on a phone (DS4.6)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    final first = tester.getTopLeft(byTestId('designer.box.firstName'));
+    final last = tester.getTopLeft(byTestId('designer.box.lastName'));
+    expect(first.dy, last.dy);
+    expect(last.dx, greaterThan(first.dx));
+    final gap = tester.getRect(byTestId('designer.gap.name_row.1'));
+    expect(gap.left, greaterThanOrEqualTo(tester.getRect(byTestId('designer.box.firstName')).right - 1));
+    expect(gap.width, greaterThanOrEqualTo(8));
+
+    await tester.tap(byTestId('designer.width'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('phone').last);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(byTestId('designer.box.lastName')).dy, greaterThan(tester.getTopLeft(byTestId('designer.box.firstName')).dy));
+  });
+
+  testWidgets('handles: the span handle of year in when_grid saves one step; members height 1 → 2 (DS4.6)', (tester) async {
+    await pump(tester);
+    await openEventForm(tester);
+    // when_grid: year and date in row 1
+    expect(tester.getTopLeft(byTestId('designer.box.year')).dy, tester.getTopLeft(byTestId('designer.box.date')).dy);
+    final handle = byTestId('designer.box.year.span');
+    expect(find.descendant(of: handle, matching: find.text('span 1 ⇔')), findsOneWidget);
+    await tester.drag(handle, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    final hints = link.calls.where((c) => c.operationName == 'SetNodeHints').single.variables;
+    expect(hints['id'], 1011);
+    expect(hints['values'], [{'typeCode': 'columnSpan', 'code': '2', 'enumValue': null}]);
+    expect(undoSteps.first, 'span of year');
+    // no width badge in a grid, no height badge outside a filling form
+    expect(byTestId('designer.box.year.width'), findsNothing);
+  });
+
+  testWidgets('handles: a table of a filling form shows its height share; a click steps 1 → 2 (DS4.6)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    await tester.tap(byTestId('designer.page.tabJobs'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: byTestId('designer.box.staff.height'), matching: find.text('height 2')), findsOneWidget);
+    expect(find.descendant(of: byTestId('designer.box.members.height'), matching: find.text('height 1')), findsOneWidget);
+    await tester.ensureVisible(byTestId('designer.box.members.height'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.box.members.height'));
+    await tester.pumpAndSettle();
+    final hints = link.calls.where((c) => c.operationName == 'SetNodeHints').single.variables;
+    expect(hints['values'], [{'typeCode': 'stretch', 'code': '2', 'enumValue': null}]);
+    expect(undoSteps.first, 'height of members');
+  });
 }

@@ -23,6 +23,7 @@ import '../tree_editor.dart' show askedProperties, showRequiredValuesDialog;
 import 'designer_canvas.dart';
 import 'designer_model.dart';
 import 'designer_sidebar.dart';
+import 'handles.dart';
 
 /// A structure step of the editor: runs [run] as the step [name] (one undo
 /// line) and selects the piece [selectCode] of the form afterwards (or
@@ -466,6 +467,21 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     }
   }
 
+  /// A handle released (DS4.6): one step `setConfigNodeHints`; an empty
+  /// value removes the hint (back to the default).
+  Future<void> _hints(DesignerBox box, String name, int? value) async {
+    final id = box.id;
+    if (id == null) return;
+    final what = name == 'columnSpan' ? 'span' : (handlesOfHeight(box) ? 'height' : 'width');
+    await widget.step('$what of ${box.code}',
+        () => widget.service.setNodeHints(id, [ChildValueInput.text(name, value?.toString())]));
+  }
+
+  bool handlesOfHeight(DesignerBox box) {
+    final form = _form;
+    return form != null && handlesOf(form, box).height;
+  }
+
   Future<void> _addColumn(DesignerBox table, String path) async {
     final id = table.id;
     if (id == null) return;
@@ -777,6 +793,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           openPages: widget.openPages ?? const {},
           onOpenPage: widget.onOpenPage,
           selectedIds: widget.selectedIds,
+          onHints: _hints,
           onSelectMore: widget.onSelectMore == null
               ? null
               : (id, range) {
