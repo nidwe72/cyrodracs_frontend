@@ -1305,4 +1305,17 @@ void main() {
     expect(byTestId('pieceEditor.rules.later'), findsOneWidget);
     expect(byTestId('pieceEditor.rule.expression'), findsNothing);
   });
+
+  testWidgets("a Group's panel: its properties, Rules, Title and Layout, and Save (D3b)", (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tapBox(tester, 'name');
+    expect(tester.takeException(), isNull);
+    expect(byTestId('pieceEditor.rules'), findsOneWidget);
+    expect(byTestId('designer.group.title'), findsOneWidget);
+    expect(byTestId('designer.layout.kind'), findsOneWidget);
+    expect(byTestId('pieceEditor.save'), findsOneWidget);
+  });
 }
