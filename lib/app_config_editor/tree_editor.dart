@@ -5,6 +5,7 @@
 // property panel made from the kinds' descriptors (saved on Save) and the
 // preview of the whole renderer with the selected piece outlined.
 
+import 'designer/path_rule.dart';
 import 'package:flutter/material.dart';
 
 import '../basic/render_query.dart';
@@ -739,9 +740,17 @@ class PiecePanel extends StatefulWidget {
     this.pending,
     this.choices,
     this.askRule,
+    this.afterRuleSaved,
+    this.extra,
   });
 
   final EditorNode node;
+
+  /// Called after a container's rule was saved (the tidy-up, DS4.19; D3b).
+  final void Function(int containerId)? afterRuleSaved;
+
+  /// More of the panel below the rules (the designer's layout and hints, D3b).
+  final Widget? extra;
 
   /// The codes a property names (D2-19, refersTo): a dropdown instead of a
   /// text; null: a text.
@@ -897,8 +906,10 @@ class _PiecePanelState extends State<PiecePanel> {
     });
     try {
       widget.service.nextStep = 'change ${widget.node.label}';
+      final ruleSaved = _ruleChanged && ((_ruleExpression ?? '').isNotEmpty || path.isNotEmpty);
       final tree = await widget.service.setChildValues(id, values: _changes());
       if (tree != null) widget.onTreeChanged(tree);
+      if (tree != null && ruleSaved) widget.afterRuleSaved?.call(id);
       return tree != null;
     } catch (e) {
       if (mounted) setState(() => _error = e is ConfigChangeException ? e.message : '$e');
@@ -979,7 +990,20 @@ class _PiecePanelState extends State<PiecePanel> {
   /// The Rules section of a container (formDesigner.md DS4.19; D2b): its
   /// visibility rule hides every field inside; an expression or a path,
   /// "not" turns it round.
-  List<Widget> _rules(bool readOnly) => [
+  List<Widget> _rules(bool readOnly) => const {'Tabs', 'Wizard'}.contains(widget.node.typeCode)
+      ? [
+          // a rule on a whole tab bar or wizard is refused by the server for
+          // now (FD86, open): the section says so instead of failing on Save
+          const SizedBox(height: 8),
+          testId('pieceEditor.rules', Text('Rules', style: Theme.of(context).textTheme.titleSmall)),
+          testId(
+              'pieceEditor.rules.later',
+              Text('A rule on a whole ${widget.node.typeCode == 'Tabs' ? 'tab bar' : 'wizard'} comes later: '
+                  'give each ${widget.node.typeCode == 'Tabs' ? 'tab' : 'step'} its rule.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600))),
+          const SizedBox(height: 8),
+        ]
+      : [
         const SizedBox(height: 8),
         testId('pieceEditor.rules', Text('Rules', style: Theme.of(context).textTheme.titleSmall)),
         Text('Visible only when the rule holds; the fields inside are hidden with it.',
@@ -1004,25 +1028,31 @@ class _PiecePanelState extends State<PiecePanel> {
           },
         ),
         const SizedBox(height: 8),
-        testId(
-            'pieceEditor.rule.path',
-            TextField(
-              controller: _rulePath,
-              readOnly: readOnly,
-              decoration: const InputDecoration(
-                  labelText: 'or a yes/no field of the record', isDense: true, hintText: 'e.g. newsletter'),
-              onChanged: (_) => setState(() {}),
-            )),
-        testId(
-            'pieceEditor.rule.not',
-            CheckboxListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('not (visible when the rule does not hold)'),
-              value: _ruleNot,
-              onChanged: readOnly ? null : (b) => setState(() => _ruleNot = b ?? false),
-            )),
+        // or a path rule: "visible when [field ▾] is set / is not set" (FD81, D3b)
+        PathRuleField(
+          id: 'pieceEditor.rule',
+          service: widget.service,
+          formCode: widget.node.owner.code,
+          path: _rulePath.text.trim().isEmpty ? null : _rulePath.text.trim(),
+          notSet: _ruleNot,
+          readOnly: readOnly,
+          onChanged: (p, not) => setState(() {
+            _rulePath.text = p ?? '';
+            _ruleNot = p != null && not;
+          }),
+        ),
+        // an expression rule keeps its "not" (no path: the path's own is "is not set")
+        if (_rulePath.text.trim().isEmpty && (_ruleExpression ?? '').isNotEmpty)
+          testId(
+              'pieceEditor.rule.not',
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('not (visible when the expression does not hold)'),
+                value: _ruleNot,
+                onChanged: readOnly ? null : (b) => setState(() => _ruleNot = b ?? false),
+              )),
         const SizedBox(height: 8),
       ];
 
@@ -1045,7 +1075,9 @@ class _PiecePanelState extends State<PiecePanel> {
       const SizedBox(height: 8),
       if (!node.isEmptySlot && props.isEmpty) const Text('No properties.'),
       for (final p in props) Padding(padding: const EdgeInsets.only(bottom: 8), child: _field(p, readOnly)),
-      if (_hasRules) ..._rules(readOnly),
+      if (_hasRules || (widget.node.owner.form && const {'Tabs', 'Wizard'}.contains(widget.node.typeCode)))
+        ..._rules(readOnly),
+      if (widget.extra != null) widget.extra!,
       if (_error != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),

@@ -12,6 +12,8 @@ import 'designer/batch_panel.dart';
 import 'designer/designer_model.dart';
 import 'designer/designer_view.dart';
 import 'designer/handles.dart';
+import 'designer/layout_section.dart';
+import 'designer/tidy_up_dialog.dart';
 import 'designer/piece_menu.dart';
 import 'designer/wrap_dialog.dart';
 import 'editor_tree.dart';
@@ -1016,6 +1018,59 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     }, selectIds: () => ids);
   }
 
+  /// After a container's rule was saved (DS4.3, FD52 A): the tidy-up the
+  /// server proposes, if any; Apply is its own step.
+  Future<void> _tidyUp(int containerId) async {
+    RuleTidyUpInfo info;
+    try {
+      info = await _service.fetchRuleTidyUp(containerId);
+    } catch (_) {
+      return; // no proposal then; the rule is saved
+    }
+    if (!info.proposes || !mounted) return;
+    final box = _modelOf(_place?.owner?.id)?.box(containerId);
+    final what = box == null ? 'it' : '${box.kind} ${box.code}';
+    if (!await showTidyUpDialog(context, what, info) || !mounted) return;
+    await _step('tidy rules under $what', () => _service.applyRuleTidyUp(containerId), selectId: () => containerId);
+  }
+
+  /// The layout and hints of [node] in its panel (DS4.6; D3b): for a Box
+  /// its children's layout, for a Group / Tab / Step its content's, for a
+  /// selected content slot (the form's too) that slot's; the hints of a
+  /// piece in its parent's layout; a Group's title. Null outside a form.
+  Widget? _layoutSection(int? formId, int? nodeId) {
+    final form = _modelOf(formId);
+    if (form == null || nodeId == null) return null;
+    final box = form.box(nodeId);
+    DesignerSlot? slot;
+    int? owner;
+    String? slotName;
+    if (box != null && box.kind == 'Box') {
+      slot = box.slots.where((s) => s.children).firstOrNull;
+      owner = box.id;
+    } else if (box != null && const {'Group', 'Tab', 'Step'}.contains(box.kind)) {
+      slot = box.slots.where((s) => s.name == 'content').firstOrNull;
+      owner = box.id;
+      slotName = 'content';
+    } else if (box == null) {
+      slot = form.slotById(nodeId);
+      if (slot != null && slot.name != 'content') slot = null;
+      owner = slot?.formContent == true ? form.id : slot?.ownerId;
+      slotName = 'content';
+    }
+    if (box == null && slot == null) return null;
+    return LayoutSection(
+      key: ValueKey('layout.$nodeId.${identityHashCode(_shown)}'),
+      service: _service,
+      readOnly: !_editable,
+      slot: slot,
+      layoutOwnerId: owner,
+      slotName: slotName,
+      piece: box,
+      step: (name, run) => _step(name, run),
+    );
+  }
+
   /// The Wrap menu of the selection bar (DS4.3).
   Future<void> _wrapMenu(Offset at) => showPieceMenu(context, at, _wrapEntries());
 
@@ -1769,6 +1824,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         choices: (r) => _service.fetchChoices(r, ownerId: node.owner.id),
         askRule: ({required int containerId, String? expressionRef, String? path, required bool not}) => _askBeforeStep(
             containerId: containerId, expressionRef: expressionRef, path: path, not: not, action: 'Save'),
+        afterRuleSaved: (id) => _tidyUp(id),
+        extra: node.owner.form ? _layoutSection(node.owner.id, node.id) : null,
       );
     }
     final owner = _placeAt(key)?.owner;
@@ -1784,6 +1841,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       onDelete: owner != null && owner.form && node?.typeCode == 'DataFormElement' && node?.id != null
           ? (n) => _deleteWithUses(n, owner.id, _placeAt(key)?.container?.id)
           : null,
+      extra: owner != null && owner.form && node?.typeCode == 'DataFormElement' ? _layoutSection(owner.id, node?.id) : null,
     );
   }
 

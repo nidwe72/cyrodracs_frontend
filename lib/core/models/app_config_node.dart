@@ -104,6 +104,10 @@ class AppConfigNode {
   final String? visibilityExpressionRef;     // Expression code ref for visibility
   /// The DB id of the child object holding [visibilityExpressionRef].
   final int? visibilityExpressionRefNodeId;
+  /// A path rule of the visibility rule (FD81: visible when the field is
+  /// set; with [visibilityRuleNegate] when it is not set).
+  final String? visibilityRulePath;
+  final bool visibilityRuleNegate;
   /// The Expression code of the element's validity rule.
   final String? validityExpressionRef;       // Expression code ref of the ValidityRule (FC1)
   /// Display elements: the DisplayTone (`WARNING`), null = neutral
@@ -197,6 +201,8 @@ class AppConfigNode {
     this.editabilityExpressionRef,
     this.visibilityExpressionRef,
     this.visibilityExpressionRefNodeId,
+    this.visibilityRulePath,
+    this.visibilityRuleNegate = false,
     this.validityExpressionRef,
     this.toneValue,
     this.viewNodeLabel,
@@ -256,6 +262,8 @@ class AppConfigNode {
         editabilityExpressionRef: editabilityExpressionRef,
         visibilityExpressionRef: visibilityExpressionRef,
         visibilityExpressionRefNodeId: visibilityExpressionRefNodeId,
+        visibilityRulePath: visibilityRulePath,
+        visibilityRuleNegate: visibilityRuleNegate,
         validityExpressionRef: validityExpressionRef,
         toneValue: toneValue,
         viewNodeLabel: viewNodeLabel,
@@ -474,6 +482,8 @@ class AppConfigNode {
       editabilityExpressionRef: ruleRef('editabilityRule'),
       visibilityExpressionRef: ruleRef('visibilityRule'),
       visibilityExpressionRefNodeId: idOf(map(n['visibilityRule']), 'expressionRef'),
+      visibilityRulePath: map(n['visibilityRule'])['path'] as String?,
+      visibilityRuleNegate: map(n['visibilityRule'])['negate'] == true,
       validityExpressionRef: ruleRef('validityRule'),
       children: [
         if (table) ...[

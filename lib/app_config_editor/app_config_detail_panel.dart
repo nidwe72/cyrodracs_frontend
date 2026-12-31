@@ -1,3 +1,4 @@
+import 'designer/path_rule.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/test_id.dart';
@@ -120,6 +121,9 @@ class AppConfigDetailPanel extends StatefulWidget {
   final AppConfigNode? node;
   final AppConfigNode? root;
   final bool stale;
+
+  /// More of the panel above the buttons (the designer's hints, D3b).
+  final Widget? extra;
   final AppConfigService service;
   final void Function(AppConfigNode updatedTree) onTreeChanged;
 
@@ -146,6 +150,7 @@ class AppConfigDetailPanel extends StatefulWidget {
     this.configForms,
     this.pending,
     this.onDelete,
+    this.extra,
   });
 
   @override
@@ -172,6 +177,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
   String? _selectedEntityRendererRef;
   String? _selectedFilterInjectableRef;
   String? _selectedVisibilityExpressionRef;
+  // the path rule of the visibility rule (FD81, D3b)
+  String? _visibilityPath;
+  bool _visibilityNotSet = false;
   String? _selectedEditabilityExpressionRef;
   String? _selectedValidityExpressionRef;
   String? _contextTarget;
@@ -274,6 +282,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
     _selectedEntityRendererRef = n?.entityRendererRef;
     _selectedFilterInjectableRef = n?.filterInjectableRef;
     _selectedVisibilityExpressionRef = n?.visibilityExpressionRef;
+    _visibilityPath = n?.visibilityRulePath;
+    _visibilityNotSet = n?.visibilityRuleNegate ?? false;
     _selectedEditabilityExpressionRef = n?.editabilityExpressionRef;
     _selectedValidityExpressionRef = n?.validityExpressionRef;
     _editable = n?.editable ?? false;
@@ -1442,6 +1452,18 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               Expanded(child: _visibilityExpressionRefDropdown()),
               _ruleEditButton('visibility', _selectedVisibilityExpressionRef),
             ]),
+            const SizedBox(height: 4),
+            PathRuleField(
+              id: 'configEditor.rule',
+              service: widget.service,
+              formCode: _formOf(n.id),
+              path: _visibilityPath,
+              notSet: _visibilityNotSet,
+              onChanged: (p, not) => setState(() {
+                _visibilityPath = p;
+                _visibilityNotSet = p != null && not;
+              }),
+            ),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(child: _validityExpressionRefDropdown()),
@@ -1460,6 +1482,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             ),
             ..._editabilityFields(dataBindingText: _dataBindingCtrl.text),
           ],
+          // the designer's layout hints of the piece (DS4.6, D3b)
+          if (widget.extra != null) widget.extra!,
           const SizedBox(height: 16),
           _errorText(),
           Wrap(
@@ -1605,7 +1629,9 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         && (_selectedFilterInjectableRef ?? '') != (n.filterInjectableRef ?? '');
     // DataFormElement visibility expression ref
     final visibilityExprRefChanged = n.hasTypeField
-        && (_selectedVisibilityExpressionRef ?? '') != (n.visibilityExpressionRef ?? '');
+        && ((_selectedVisibilityExpressionRef ?? '') != (n.visibilityExpressionRef ?? '')
+            || (_visibilityPath ?? '') != (n.visibilityRulePath ?? '')
+            || _visibilityNotSet != n.visibilityRuleNegate);
     // DataFormElement validity expression ref (FC1, validity.md VR1)
     final validityExprRefChanged = n.hasTypeField
         && (_selectedValidityExpressionRef ?? '') != (n.validityExpressionRef ?? '');
@@ -1672,8 +1698,19 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         values.add(ChildValueInput.enumValue('DisplayTone', _selectedTone, code: '${code}_tone'));
       }
       if (visibilityExprRefChanged) {
-        values.add(ChildValueInput.text('VisibilityRule/VisibilityExpressionRef',
-            emptyToNull(_selectedVisibilityExpressionRef)));
+        // the rule row is made with its first value and deleted with its last
+        // only what changed: the row stays while one of its values does
+        if ((_selectedVisibilityExpressionRef ?? '') != (n.visibilityExpressionRef ?? '')) {
+          values.add(ChildValueInput.text('VisibilityRule/VisibilityExpressionRef',
+              emptyToNull(_selectedVisibilityExpressionRef)));
+        }
+        if ((_visibilityPath ?? '') != (n.visibilityRulePath ?? '')) {
+          values.add(ChildValueInput.text('VisibilityRule/VisibilityRulePath', emptyToNull(_visibilityPath)));
+        }
+        final negate = _visibilityPath != null && _visibilityNotSet;
+        if (negate != n.visibilityRuleNegate) {
+          values.add(ChildValueInput.text('VisibilityRule/VisibilityRuleNegate', negate ? 'true' : null));
+        }
       }
       if (validityExprRefChanged) {
         values.add(ChildValueInput.text('ValidityRule/ValidityExpressionRef',

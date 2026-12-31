@@ -1185,4 +1185,124 @@ void main() {
     expect(hints['values'], [{'typeCode': 'stretch', 'code': '2', 'enumValue': null}]);
     expect(undoSteps.first, 'height of members');
   });
+
+  testWidgets('layout in the panel: name_row becomes a grid of 2 columns, one step (DS4.6)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    await tapBox(tester, 'name_row');
+    final kind = byTestId('designer.layout.kind');
+    await tester.ensureVisible(kind);
+    await tester.pumpAndSettle();
+    await tester.tap(kind);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('grid').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: byTestId('designer.layout.columns'), matching: find.byType(TextField)), '2');
+    await tester.ensureVisible(byTestId('designer.layout.save'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.layout.save'));
+    await tester.pumpAndSettle();
+    final layout = link.calls.where((c) => c.operationName == 'SetLayout').single.variables;
+    expect(layout['ownerId'], 1931);
+    expect(layout['slot'], isNull);
+    expect(layout['kind'], 'GridLayout');
+    expect(layout['values'], [{'typeCode': 'columns', 'code': '2', 'enumValue': null}]);
+    expect(undoSteps.first, 'layout of name_row → grid');
+  });
+
+  testWidgets('layout in the panel: when_grid side by side confirms what goes; year greys its share (DS4.6)', (tester) async {
+    await pump(tester);
+    await openEventForm(tester);
+    // year in a grid: the span counts, the share is ignored here
+    await tapBox(tester, 'year');
+    await tester.ensureVisible(byTestId('designer.hints'));
+    await tester.pumpAndSettle();
+    TextField field(String id) => tester.widget<TextField>(find.descendant(of: byTestId(id), matching: find.byType(TextField)));
+    expect(field('designer.hints.columnSpan').enabled, isTrue);
+    expect(field('designer.hints.stretch').enabled, isFalse);
+    expect(find.text('ignored here: only side by side reads it'), findsOneWidget);
+
+    await tapBox(tester, 'when_grid');
+    await tester.ensureVisible(byTestId('designer.layout.kind'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.layout.kind'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('side by side').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(byTestId('designer.layout.save'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.layout.save'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: byTestId('designer.layout.replace'), matching: find.textContaining('These go: columns 2')),
+        findsOneWidget);
+    await tester.tap(byTestId('designer.layout.replace.ok'));
+    await tester.pumpAndSettle();
+    final layout = link.calls.where((c) => c.operationName == 'SetLayout').single.variables;
+    expect(layout['ownerId'], 2039);
+    expect(layout['kind'], 'HBoxLayout');
+  });
+
+  testWidgets('a path rule on an Input: "visible when email is set" saved as the rule path (FD81)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    final path = byTestId('configEditor.rule.path');
+    await tester.ensureVisible(path);
+    await tester.pumpAndSettle();
+    await tester.tap(path);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('email').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(byTestId('configEditor.save'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('configEditor.save'));
+    await tester.pumpAndSettle();
+    final save = link.calls.singleWhere((c) => c.operationName == 'SetChildValues');
+    expect((save.variables['input'] as Map)['values'],
+        [{'typeCode': 'VisibilityRule/VisibilityRulePath', 'code': 'email', 'enumValue': null}]);
+  });
+
+  testWidgets("the tidy-up after a container's rule: Apply is its own step (DS4.3, FD52 A)", (tester) async {
+    await pump(tester);
+    stepHurt = {'rules': [], 'fields': [], 'count': 0, 'capped': false, 'exampleId': null, 'exampleLabel': null};
+    tidyUp = {
+      'rule': 'showJobs',
+      'note': null,
+      'outRows': [{'piece': 'name_value', 'what': 'rule showJobs', 'reason': null}],
+      'inRows': [],
+      'kept': [{'piece': 'name_value', 'what': 'reload kind', 'reason': 'reloads its list'}],
+    };
+    await openOverview(tester);
+    await tapRow(tester, 'name');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('pieceEditor.rule.expression'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('showJobs').last);
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('pieceEditor.save'));
+    await tester.pumpAndSettle();
+    if (byTestId('designer.ask.ok').evaluate().isNotEmpty) {
+      await tester.tap(byTestId('designer.ask.ok'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.descendant(of: byTestId('designer.tidyUp.out'), matching: find.text('• name_value: rule showJobs')), findsOneWidget);
+    expect(find.descendant(of: byTestId('designer.tidyUp.kept'), matching: find.textContaining('reloads its list')), findsOneWidget);
+    await tester.tap(byTestId('designer.tidyUp.apply'));
+    await tester.pumpAndSettle();
+    final apply = link.calls.where((c) => c.operationName == 'ApplyRuleTidyUp').single.variables;
+    expect(apply['containerId'], 1663);
+    expect(undoSteps.first, 'tidy rules under Group name');
+  });
+
+  testWidgets('a Tabs has no rule yet: its Rules section says it comes later (FD86 open)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    // the bar's header (the middle of its box is a page's content)
+    await tester.tapAt(tester.getTopLeft(byTestId('designer.box.contactForm_tabs')) + const Offset(30, 10));
+    await tester.pumpAndSettle();
+    expect(byTestId('pieceEditor.rules.later'), findsOneWidget);
+    expect(byTestId('pieceEditor.rule.expression'), findsNothing);
+  });
 }
