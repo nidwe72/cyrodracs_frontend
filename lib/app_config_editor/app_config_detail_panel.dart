@@ -122,7 +122,7 @@ class AppConfigDetailPanel extends StatefulWidget {
   final AppConfigNode? root;
   final bool stale;
 
-  /// More of the panel above the buttons (the designer's hints, D3b).
+  /// More of the panel below the buttons (the designer's hints, D3b).
   final Widget? extra;
   final AppConfigService service;
   final void Function(AppConfigNode updatedTree) onTreeChanged;
@@ -1482,8 +1482,6 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             ),
             ..._editabilityFields(dataBindingText: _dataBindingCtrl.text),
           ],
-          // the designer's layout hints of the piece (DS4.6, D3b)
-          if (widget.extra != null) widget.extra!,
           const SizedBox(height: 16),
           _errorText(),
           Wrap(
@@ -1510,6 +1508,8 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               ],
             ],
           ),
+          // the designer's hints of the piece below the buttons: they save on their own (DS4.6, D3b)
+          if (widget.extra != null) widget.extra!,
         ],
       ),
     );

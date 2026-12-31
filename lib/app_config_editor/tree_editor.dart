@@ -749,7 +749,7 @@ class PiecePanel extends StatefulWidget {
   /// Called after a container's rule was saved (the tidy-up, DS4.19; D3b).
   final void Function(int containerId)? afterRuleSaved;
 
-  /// More of the panel below the rules (the designer's layout and hints, D3b).
+  /// More of the panel below Save (the designer's layout and hints, D3b).
   final Widget? extra;
 
   /// The codes a property names (D2-19, refersTo): a dropdown instead of a
@@ -1077,7 +1077,6 @@ class _PiecePanelState extends State<PiecePanel> {
       for (final p in props) Padding(padding: const EdgeInsets.only(bottom: 8), child: _field(p, readOnly)),
       if (_hasRules || (widget.node.owner.form && const {'Tabs', 'Wizard'}.contains(widget.node.typeCode)))
         ..._rules(readOnly),
-      if (widget.extra != null) widget.extra!,
       if (_error != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -1094,6 +1093,8 @@ class _PiecePanelState extends State<PiecePanel> {
             ),
           ),
         ),
+      // the designer's layout, hints and title below Save: they save on their own
+      if (widget.extra != null) widget.extra!,
       if (!node.owner.form) ...[
         const Divider(height: 32),
         RendererPreview(
