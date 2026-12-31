@@ -2,7 +2,8 @@
 // D2-24; phase D2b), one menu for the boxes of the canvas and the rows of
 // the tree: Delete, Duplicate (Ctrl+D), Rename (F2), and for a Table or
 // inline forms "Change to inline forms" / "Change to table"; an entry that
-// cannot be used is greyed with its reason. Room for D3's "Move to tab ▸".
+// cannot be used is greyed with its reason. D3b: "Move to tab ▸" opens a
+// second menu at the same place with the pages.
 // The browser's own context menu is switched off only while the pointer is
 // over the tree or the canvas, so the app's fields keep copy and paste.
 
@@ -47,7 +48,7 @@ Future<void> showPieceMenu(BuildContext context, Offset position, List<PieceMenu
                   Expanded(child: Text(e.label)),
                   if (e.shortcut != null) Text(e.shortcut!, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                 ]),
-                if (e.greyed != null)
+                if (e.greyed != null && e.greyed!.isNotEmpty)
                   testId('designer.menu.${e.id}.reason',
                       Text(e.greyed!, style: TextStyle(fontSize: 11, color: Colors.grey.shade600))),
               ]),

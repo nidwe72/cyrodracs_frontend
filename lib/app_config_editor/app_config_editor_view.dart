@@ -8,6 +8,7 @@ import 'app_config_detail_panel.dart';
 import 'config_kinds.dart';
 import 'config_node_data_source.dart';
 import 'designer/ask_dialog.dart';
+import 'designer/designer_model.dart';
 import 'designer/designer_view.dart';
 import 'designer/piece_menu.dart';
 import 'editor_tree.dart';
@@ -644,6 +645,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       PieceMenuEntry(
           id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', action: _duplicateAction, greyed: _duplicateGreyed),
       PieceMenuEntry(id: 'rename', label: 'Rename', shortcut: 'F2', action: _renameAction),
+      ..._moveToPageEntry(at),
       if (to != null && change != null)
         PieceMenuEntry(
           id: to == 'FormRef' ? 'changeToInlineForms' : 'changeToTable',
@@ -652,6 +654,107 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           action: _editable ? () => _changeKind(n, to, change!) : null,
         ),
     ]);
+  }
+
+  /// The designer's model of form [formId] (a form of the tree shown), for
+  /// the menu's pages and the selection's rules; null: none.
+  DesignerForm? _modelOf(int? formId) {
+    final kinds = _kinds;
+    final shown = _shown;
+    if (kinds == null || shown == null || formId == null) return null;
+    final forms = shown.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+    final node = forms?.children.where((f) => f.id == formId).firstOrNull;
+    return node == null ? null : designerForm(node, kinds: kinds, root: shown);
+  }
+
+  /// The ids of the selected pieces, in tree order: the multi-selection
+  /// (DS4.13) or the selected piece.
+  List<int> get _selectedIds {
+    final id = _place?.node.id;
+    return id == null ? const [] : [id];
+  }
+
+  /// "Move to tab ▸" / "Move to step ▸" (DS3.10, phase D3b): the pages of
+  /// the bars of the form, the nearest bar above the piece first; grouped by
+  /// bar when the form has several; the piece's own page greyed, a page the
+  /// pieces do not fit greyed with the reason.
+  List<PieceMenuEntry> _moveToPageEntry(Offset at) {
+    final owner = _place?.owner;
+    final form = owner != null && owner.form ? _modelOf(owner.id) : null;
+    final ids = _selectedIds;
+    final boxes = [for (final id in ids) form?.box(id)].whereType<DesignerBox>().toList();
+    if (form == null || boxes.isEmpty) return const [];
+    final bars = form.allBoxes.where(isPageBar).where((bar) => !boxes.any((b) => identical(b, bar) || b.inside.contains(bar))).toList();
+    if (bars.isEmpty || boxes.any((b) => b.isPage)) return const [];
+    // the nearest bar above the first piece comes first
+    DesignerBox? nearest;
+    for (DesignerSlot? s = boxes.first.slot; s != null; s = s.up) {
+      final o = s.owner;
+      if (o != null && isPageBar(o)) {
+        nearest = o;
+        break;
+      }
+    }
+    if (nearest != null) bars
+      ..remove(nearest)
+      ..insert(0, nearest);
+    final steps = bars.first.kind == 'Wizard';
+    return [
+      PieceMenuEntry(
+        id: 'moveToPage',
+        label: steps ? 'Move to step ▸' : 'Move to tab ▸',
+        action: !_editable ? null : () => _moveToPageMenu(at, form, bars, boxes),
+      ),
+    ];
+  }
+
+  Future<void> _moveToPageMenu(Offset at, DesignerForm form, List<DesignerBox> bars, List<DesignerBox> boxes) async {
+    final entries = <PieceMenuEntry>[];
+    for (final bar in bars) {
+      if (bars.length > 1) {
+        entries.add(PieceMenuEntry(id: 'moveToPage.bar.${bar.code}', label: '${kindLabel(bar.kind)} ${bar.code}', greyed: ''));
+      }
+      for (final page in pagesOf(bar)) {
+        final content = page.slots.where((s) => s.holds == PlaceHolds.fields).firstOrNull;
+        String? greyed;
+        if (boxes.every((b) => holdsNode(page, b.id))) {
+          greyed = boxes.length == 1 ? 'it stands here' : 'they stand here';
+        } else if (content == null) {
+          greyed = 'no place for pieces';
+        } else {
+          for (final b in boxes) {
+            final v = placeVerdict(content, Placing(kind: b.kind, label: '${kindLabel(b.kind)} ${b.code}', moving: b, actionType: b.actionType));
+            if (!v.ok) {
+              greyed = v.reason;
+              break;
+            }
+          }
+        }
+        final label = page.label == null || page.label!.trim().isEmpty ? page.code : page.label!;
+        entries.add(PieceMenuEntry(
+          id: 'moveToPage.${page.code}',
+          label: '${bar.kind == 'Wizard' ? '${pagesOf(bar).indexOf(page) + 1} ' : ''}$label',
+          greyed: greyed,
+          action: () => _moveToPage(bar, page, boxes),
+        ));
+      }
+    }
+    if (!mounted) return;
+    await showPieceMenu(context, at, entries);
+  }
+
+  /// Moves [boxes] to the end of [page] (one step, the visibility question
+  /// first); the page opens with the moved pieces selected.
+  Future<void> _moveToPage(DesignerBox bar, DesignerBox page, List<DesignerBox> boxes) async {
+    final ids = [for (final b in boxes) b.id!];
+    final pageId = page.id;
+    if (pageId == null) return;
+    if (!await _askBeforeStep(nodeIds: ids, parentId: pageId, slot: 'content', action: 'Move')) return;
+    final what = boxes.length == 1 ? boxes.single.code : '${boxes.length} pieces';
+    final ok = await _step('move $what to ${bar.kind == 'Wizard' ? 'step' : 'tab'} ${page.code}',
+        () => _service.moveNodes(ids, parentId: pageId, slot: 'content', position: null),
+        selectId: () => ids.first);
+    if (ok && mounted) _openPage(bar.code, page.code);
   }
 
   /// Changes Table [n] to inline forms or back after a confirmation that

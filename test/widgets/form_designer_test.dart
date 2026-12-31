@@ -877,4 +877,51 @@ void main() {
     expect(find.descendant(of: byTestId('designer.width.note'), matching: find.text('desktop · 1024 px, scrolls')), findsOneWidget);
     expect(tester.getSize(byTestId('designer.pagebar.contactForm_tabs')).width, greaterThan(900), reason: 'drawn at 1024 px, wider than the pane of about 760 px');
   });
+
+  testWidgets('Move to tab ▸ by the menu: one move into the page content, the page opens (DS3.10)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    await tester.ensureVisible(byTestId('designer.box.email'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.box.email'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.menu.moveToPage'));
+    await tester.pumpAndSettle();
+    // the own page greyed
+    expect(find.descendant(of: byTestId('designer.menu.moveToPage.tabDetails'), matching: find.text('it stands here')), findsOneWidget);
+    await tester.tap(byTestId('designer.menu.moveToPage.tabTagsEvents'));
+    await tester.pumpAndSettle();
+    final move = link.calls.where((c) => c.operationName == 'MoveNodes').single.variables;
+    expect(move['ids'], [505]);
+    expect(move['parentId'], 1928);
+    expect(move['slot'], 'content');
+    expect(move['position'], isNull);
+    expect(undoSteps.first, 'move email to tab tabTagsEvents');
+  });
+
+  testWidgets('dragging: held over a header the page opens; a drop on the header puts the piece at its end (DS3.10)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    final gesture = await tester.startGesture(tester.getCenter(byTestId('designer.box.kind')), kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await gesture.moveTo(tester.getCenter(byTestId('designer.page.tabTagsEvents')));
+    await tester.pump();
+    await gesture.moveBy(const Offset(2, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(byTestId('designer.box.tags'), findsNothing, reason: 'not yet');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(byTestId('designer.box.tags'), findsOneWidget, reason: 'the page opened after a moment');
+    await gesture.moveTo(tester.getCenter(byTestId('designer.page.tabTagsEvents')));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final move = link.calls.where((c) => c.operationName == 'MoveNodes').single.variables;
+    expect(move['ids'], [423]);
+    expect(move['parentId'], 1928);
+    expect(move['slot'], 'content');
+    expect(move['position'], 3);
+  });
 }
