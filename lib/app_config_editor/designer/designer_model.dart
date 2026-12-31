@@ -868,6 +868,141 @@ String newPageCode(String base, Set<String> taken) {
   return '$base$n';
 }
 
+// -----------------------------------------------------------------------------
+// Wrap and unwrap (DS4.3, phase D3b)
+// -----------------------------------------------------------------------------
+
+/// The kinds a selection can be wrapped in (no Wizard: a wizard is its own form).
+const wrapKinds = ['Group', 'Box', 'Grid', 'Tabs'];
+
+/// Where [b] stands, in the words of a refusal: "the Box name_row".
+String _standsIn(DesignerBox b) {
+  final o = b.slot?.owner;
+  return o == null ? 'the form' : 'the ${kindLabel(o.kind)} ${o.code}';
+}
+
+/// Why [boxes] cannot be wrapped in [kind] (the server's refusals, K3);
+/// null: they can.
+String? wrapGreyed(List<DesignerBox> boxes, String kind) {
+  if (boxes.isEmpty) return 'nothing selected';
+  for (final b in boxes) {
+    if (b.kind == 'Tab') return 'a tab stands only in a tab bar: ${b.code} cannot be wrapped';
+    if (b.kind == 'Step') return 'a step stands only in a wizard: ${b.code} cannot be wrapped';
+    if (b.kind == 'Wizard') return 'a wizard must stay alone in its form: ${b.code}';
+  }
+  final slot = boxes.first.slot;
+  if (boxes.any((b) => !identical(b.slot, slot))) {
+    final seen = <DesignerSlot?>{};
+    final parts = [
+      for (final b in boxes)
+        if (seen.add(b.slot)) '${b.code} stands in ${_standsIn(b)}',
+    ];
+    return 'not side by side in one place: ${parts.join(', ')}';
+  }
+  if (slot == null) return 'the form itself cannot be wrapped';
+  final container = kind == 'Grid' ? 'Box' : kind;
+  final v = placeVerdict(slot, Placing(kind: container, label: 'A new ${kind == 'Grid' ? 'Grid' : kind}'));
+  if (!v.ok) return v.reason;
+  // the pieces must fit inside the new container: a form piece needs a place that draws fields
+  if (slot.holds != PlaceHolds.fields && boxes.any((b) => b.isFormPiece || b.holdsFormPieces)) {
+    return 'no field is drawn there';
+  }
+  return null;
+}
+
+/// What an unwrap of [box] does (DS4.3): its pieces, what goes with it, its
+/// rule and the pieces that keep a rule of their own.
+class UnwrapInfo {
+  const UnwrapInfo({
+    required this.code,
+    required this.pieces,
+    this.goes = const [],
+    this.rule,
+    this.ruleTargets = 0,
+    this.ownRules = const [],
+  });
+
+  final String code;
+
+  /// The pieces that take the container's place, in order.
+  final List<DesignerBox> pieces;
+
+  /// What goes with it: "title "Organisation"", "the labels Details, Addresses",
+  /// "columns 2", "after Finish: eventForm".
+  final List<String> goes;
+
+  /// The rule written on the pieces with the tick on (the container's, or
+  /// the pages' rules for a Tabs or a Wizard); null: none.
+  final String? rule;
+
+  /// The number of pieces that get the rule.
+  final int ruleTargets;
+
+  /// The pieces that keep a rule of their own.
+  final List<String> ownRules;
+}
+
+/// Why [box] cannot be unwrapped; null: it can (a Group, Box, Tabs or Wizard).
+String? unwrapGreyed(DesignerBox box) {
+  if (box.kind == 'Tab') return "a tab's pieces cannot stand in a tab bar: use Move to tab or Delete";
+  if (box.kind == 'Step') return "a step's pieces cannot stand in a wizard: use Move to step or Delete";
+  if (!const {'Group', 'Box', 'Tabs', 'Wizard'}.contains(box.kind)) return 'only a Group, Box, Tabs or Wizard can be unwrapped';
+  return null;
+}
+
+/// What an unwrap of [box] does, read from its tree JSON.
+UnwrapInfo unwrapInfo(DesignerBox box) {
+  final pages = isPageBar(box) ? pagesOf(box) : const <DesignerBox>[];
+  final pieces = isPageBar(box)
+      ? [for (final p in pages) for (final s in p.slots) ...s.pieces]
+      : [for (final s in box.slots) if (s.holds == PlaceHolds.fields || s.children) ...s.pieces];
+  final goes = <String>[];
+  Map<String, dynamic> map(Object? o) => o is Map ? o.cast<String, dynamic>() : const {};
+  if (box.kind == 'Group') {
+    final title = (map(box.json['title'])['children'] as List?)?.whereType<Map>().map((c) => c['value']).whereType<String>().join(' ');
+    if (title != null && title.isNotEmpty) goes.add('the title "$title"');
+  }
+  final layout = map(box.json['layout']);
+  if (layout['kind'] == 'GridLayout') goes.add('the grid layout, columns ${layout['columns'] ?? 2}');
+  if (pages.isNotEmpty) {
+    goes.add('the ${box.kind == 'Wizard' ? 'steps' : 'tabs'} ${pages.map((p) => p.label == null || p.label!.isEmpty ? p.code : p.label!).join(', ')}');
+  }
+  if (box.kind == 'Wizard') {
+    if (box.json['afterFinish'] is String) goes.add('after Finish: ${box.json['afterFinish']}');
+    if (box.json['summary'] != false) goes.add('the summary of the last step');
+  }
+  // the rule: the container's, else the pages' (each on its own pieces)
+  String? rule = box.visibilityRule;
+  var targets = 0;
+  final own = <String>[];
+  if (rule != null) {
+    for (final p in pieces) {
+      if (p.visibilityRule == null) {
+        targets++;
+      } else {
+        own.add(p.code);
+      }
+    }
+  } else {
+    final ruled = [for (final p in pages) if (p.visibilityRule != null) p];
+    if (ruled.isNotEmpty) {
+      rule = ruled.map((p) => p.visibilityRule!).toSet().join(', ');
+      for (final p in ruled) {
+        for (final s in p.slots) {
+          for (final x in s.pieces) {
+            if (x.visibilityRule == null) {
+              targets++;
+            } else {
+              own.add(x.code);
+            }
+          }
+        }
+      }
+    }
+  }
+  return UnwrapInfo(code: box.code, pieces: pieces, goes: goes, rule: rule, ruleTargets: targets, ownRules: own);
+}
+
 /// A new code for a piece from [base] that form [taken] does not have
 /// yet: [base] itself, else with the smallest number (P92).
 String newCode(String base, Set<String> taken) {

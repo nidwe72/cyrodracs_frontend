@@ -12,6 +12,7 @@ import 'designer/batch_panel.dart';
 import 'designer/designer_model.dart';
 import 'designer/designer_view.dart';
 import 'designer/piece_menu.dart';
+import 'designer/wrap_dialog.dart';
 import 'editor_tree.dart';
 import 'pending_edits.dart';
 import 'tree_editor.dart';
@@ -666,6 +667,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', action: _duplicateAction, greyed: _duplicateGreyed),
       PieceMenuEntry(id: 'rename', label: 'Rename', shortcut: 'F2', action: _renameAction),
       ..._moveToPageEntry(at),
+      ..._wrapEntries(),
+      ..._unwrapEntry(),
       if (to != null && change != null)
         PieceMenuEntry(
           id: to == 'FormRef' ? 'changeToInlineForms' : 'changeToTable',
@@ -1012,8 +1015,75 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     }, selectIds: () => ids);
   }
 
-  /// The Wrap menu (b4).
-  Future<void> _wrapMenu(Offset at) async {}
+  /// The Wrap menu of the selection bar (DS4.3).
+  Future<void> _wrapMenu(Offset at) => showPieceMenu(context, at, _wrapEntries());
+
+  /// "Wrap in Group / Box / Grid / Tabs" for the selection (DS4.3, phase
+  /// D3b), greyed with the server's reasons (K3).
+  List<PieceMenuEntry> _wrapEntries() {
+    final boxes = _selectedBoxes;
+    if (boxes.isEmpty) return const [];
+    return [
+      for (final k in wrapKinds)
+        PieceMenuEntry(
+          id: 'wrap.$k',
+          label: 'Wrap in $k',
+          shortcut: k == 'Group' ? 'Ctrl+G' : null,
+          greyed: wrapGreyed(boxes, k),
+          action: _editable ? () => _wrap(k) : null,
+        ),
+    ];
+  }
+
+  /// "Unwrap" for a selected Group, Box, Tabs or Wizard; greyed on a Tab or a Step (FD51 A).
+  List<PieceMenuEntry> _unwrapEntry() {
+    if (_several) return const [];
+    final box = _selectedBoxes.firstOrNull;
+    if (box == null || !const {'Group', 'Box', 'Tabs', 'Wizard', 'Tab', 'Step'}.contains(box.kind)) return const [];
+    return [
+      PieceMenuEntry(id: 'unwrap', label: 'Unwrap', greyed: unwrapGreyed(box), action: _editable ? () => _unwrap(box) : null),
+    ];
+  }
+
+  /// Wraps the selection in [kind] (DS4.3): its small dialog, then one step;
+  /// the new container is selected afterwards.
+  Future<void> _wrap(String kind) async {
+    final boxes = _selectedBoxes;
+    final owner = _place?.owner;
+    if (owner == null || boxes.isEmpty) return;
+    final greyed = wrapGreyed(boxes, kind);
+    if (greyed != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(greyed)));
+      return;
+    }
+    if (!await _pending.mayLeave(context)) return;
+    if (!mounted) return;
+    final values = await showWrapDialog(context, kind);
+    if (values == null || !mounted) return;
+    final form = _modelOf(owner.id);
+    final code = newCode(switch (kind) { 'Group' => 'group', 'Box' => 'box', 'Grid' => 'grid', _ => 'tabs' }, form?.codes ?? const {});
+    final ids = [for (final b in boxes) b.id!];
+    int? newId;
+    await _step('wrap in $kind', () async {
+      final tree = await _service.wrapNodes(ids, kind: kind, code: code, values: values);
+      newId = _findId(tree, code, owner.id);
+      return tree;
+    }, selectId: () => newId);
+  }
+
+  /// Unwraps [box] after the confirmation naming what goes (DS4.3, FD56 A);
+  /// its pieces are selected afterwards.
+  Future<void> _unwrap(DesignerBox box) async {
+    final greyed = unwrapGreyed(box);
+    if (greyed != null || box.id == null) return;
+    if (!await _pending.mayLeave(context)) return;
+    if (!mounted) return;
+    final info = unwrapInfo(box);
+    final keep = await showUnwrapDialog(context, info);
+    if (keep == null || !mounted) return;
+    final ids = [for (final p in info.pieces) if (p.id != null) p.id!];
+    await _step('unwrap ${box.code}', () => _service.unwrapNode(box.id!, keepRule: keep), selectIds: () => ids);
+  }
 
   /// Changes Table [n] to inline forms or back after a confirmation that
   /// names what goes (DS4.17, FD43 A); the selection follows the code.
@@ -1220,6 +1290,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     }
     if (!ctrl && !keyboard.isAltPressed && event.logicalKey == LogicalKeyboardKey.delete) {
       _deleteAction?.call();
+      return KeyEventResult.handled;
+    }
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyG) {
+      // Wrap in Group (DS4.3)
+      if (_editable && _selectedBoxes.isNotEmpty) _wrap('Group');
       return KeyEventResult.handled;
     }
     if (ctrl && event.logicalKey == LogicalKeyboardKey.keyD) {

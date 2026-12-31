@@ -1047,4 +1047,82 @@ void main() {
     await withKey(tester, LogicalKeyboardKey.controlLeft, () => tapRow(tester, 'active'));
     expect(find.descendant(of: byTestId('designer.selectionBar'), matching: find.text('2 selected')), findsOneWidget);
   });
+
+  testWidgets('wrap: greyed for kind + firstName (not side by side), no request (DS4.3)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    await tapBox(tester, 'kind');
+    await withKey(tester, LogicalKeyboardKey.controlLeft, () => tester.tap(byTestId('designer.box.firstName')));
+    await tester.tap(byTestId('designer.selectionBar.wrap'));
+    await tester.pumpAndSettle();
+    expect(
+        find.descendant(
+            of: byTestId('designer.menu.wrap.Box.reason'),
+            matching: find.text('not side by side in one place: kind stands in the Tab tabDetails, firstName stands in the Box name_row')),
+        findsOneWidget);
+    await tester.tap(byTestId('designer.menu.wrap.Box'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'WrapNodes'), isEmpty);
+  });
+
+  testWidgets('wrap one piece in a Group with a title: one step "wrap in Group", the code group (DS4.3)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.box.website'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.menu.wrap.Group'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: byTestId('designer.wrap.value'), matching: find.byType(TextField)), 'Web');
+    await tester.tap(byTestId('designer.wrap.ok'));
+    await tester.pumpAndSettle();
+    final wrap = link.calls.where((c) => c.operationName == 'WrapNodes').single.variables;
+    expect(wrap['ids'], [1667]);
+    expect(wrap['kind'], 'Group');
+    expect(wrap['code'], 'group');
+    expect(wrap['values'], [{'typeCode': 'title', 'code': 'Web', 'enumValue': null}]);
+    expect(undoSteps.first, 'wrap in Group');
+  });
+
+  testWidgets('unwrap a Group: the confirmation names its title; Ctrl+G wraps in a Group (DS4.3)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.box.name'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.menu.unwrap'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: byTestId('designer.unwrap'), matching: find.text('• the title "name"')), findsOneWidget);
+    await tester.tap(byTestId('designer.unwrap.ok'));
+    await tester.pumpAndSettle();
+    final unwrap = link.calls.where((c) => c.operationName == 'UnwrapNode').single.variables;
+    expect(unwrap['id'], 1663);
+    expect(unwrap['keepRule'], isTrue);
+    expect(undoSteps.first, 'unwrap name');
+
+    await tapBox(tester, 'website');
+    await withKey(tester, LogicalKeyboardKey.controlLeft, () => tester.sendKeyEvent(LogicalKeyboardKey.keyG));
+    expect(byTestId('designer.wrap.value'), findsOneWidget);
+  });
+
+  test('unwrap: the rule tick counts the pieces without a rule; a Tab is greyed; wrap reasons (DS4.3)', () {
+    final json = config();
+    final f = (json['dataForms'] as List).firstWhere((f) => f['code'] == 'contactForm');
+    final tabs = (f['tree']['content']['children'] as List).first as Map;
+    tabs['visibilityRule'] = {'kind': 'VisibilityRule', 'code': 'contactForm_tabs_visibility', 'expressionRef': 'isPerson'};
+    final form = model('contactForm', json: json);
+    final info = unwrapInfo(form.boxByCode('contactForm_tabs')!);
+    expect(info.goes, contains('the tabs Details, Addresses, Jobs & members, Tags & events'));
+    expect(info.rule, 'isPerson');
+    expect(info.ownRules, contains('jobs'), reason: 'jobs has the rule showJobs');
+    expect(info.ruleTargets + info.ownRules.length, info.pieces.length);
+    expect(unwrapGreyed(form.boxByCode('tabJobs')!), contains('use Move to tab or Delete'));
+    expect(wrapGreyed([form.boxByCode('tabJobs')!], 'Group'), 'a tab stands only in a tab bar: tabJobs cannot be wrapped');
+    expect(wrapGreyed([form.boxByCode('email')!, form.boxByCode('website')!], 'Grid'), isNull);
+    final wizard = model('newEventWizard');
+    final w = unwrapInfo(wizard.boxByCode('eventSteps')!);
+    expect(w.goes, containsAll(['after Finish: eventForm', 'the summary of the last step']));
+  });
 }
