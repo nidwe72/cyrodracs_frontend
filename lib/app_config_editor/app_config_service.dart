@@ -289,6 +289,45 @@ class ChildValueInput {
       };
 }
 
+/// One row of the rule tidy-up (DS4.3): the [piece], [what] goes or comes
+/// ("rule isOrganisation", "reload kind") and, for a kept row, why.
+class TidyRowInfo {
+  final String piece;
+  final String what;
+  final String? reason;
+
+  const TidyRowInfo({required this.piece, required this.what, this.reason});
+
+  factory TidyRowInfo.fromJson(Map<String, dynamic> json) =>
+      TidyRowInfo(piece: json['piece'] as String? ?? '', what: json['what'] as String? ?? '', reason: json['reason'] as String?);
+}
+
+/// The tidy-up the server proposes after a container got a rule (DS4.3,
+/// FD52 A): the rows that go ([outRows]), come ([inRows]) and stay
+/// ([kept], with their reasons); nothing to propose when both lists are empty.
+class RuleTidyUpInfo {
+  final String? rule;
+  final List<TidyRowInfo> outRows;
+  final List<TidyRowInfo> inRows;
+  final List<TidyRowInfo> kept;
+  final String? note;
+
+  const RuleTidyUpInfo({this.rule, this.outRows = const [], this.inRows = const [], this.kept = const [], this.note});
+
+  bool get proposes => outRows.isNotEmpty || inRows.isNotEmpty;
+
+  factory RuleTidyUpInfo.fromJson(Map<String, dynamic> json) {
+    List<TidyRowInfo> rows(Object? l) =>
+        [for (final r in (l as List?) ?? const []) if (r is Map) TidyRowInfo.fromJson(r.cast<String, dynamic>())];
+    return RuleTidyUpInfo(
+        rule: json['rule'] as String?,
+        outRows: rows(json['outRows']),
+        inRows: rows(json['inRows']),
+        kept: rows(json['kept']),
+        note: json['note'] as String?);
+  }
+}
+
 /// A problem in the stored configuration (`ConfigIssue` in the backend).
 class ConfigIssueInfo {
   final String code;
@@ -659,6 +698,121 @@ class AppConfigService {
         }
       ''',
       {'ids': ids, 'parentId': parentId, if (slot != null) 'slot': slot, if (position != null) 'position': position},
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // D3 (formDesigner.md DS4.3, DS4.6, DS4.13; phase D3b, the calls of RD3A)
+  // ---------------------------------------------------------------------------
+
+  /// Deletes the pieces [ids] in one step ("delete 3 pieces").
+  Future<AppConfigNode?> deleteNodes(List<int> ids) {
+    return _mutateWithVars(
+      r"""
+        mutation DeleteNodes($ids: [Int!]!, $edit: ConfigEditInput) {
+          deleteConfigNodes(ids: $ids, edit: $edit) { ...AppConfigFields }
+        }
+      """,
+      {'ids': ids},
+    );
+  }
+
+  /// Sets [values] (by property name: `editable`, `mandatory`) on the
+  /// pieces [ids] in one step.
+  Future<AppConfigNode?> setNodesValues(List<int> ids, List<ChildValueInput> values) {
+    return _mutateWithVars(
+      r"""
+        mutation SetNodesValues($ids: [Int!]!, $values: [ChildValueInput!]!, $edit: ConfigEditInput) {
+          setConfigNodesValues(ids: $ids, values: $values, edit: $edit) { ...AppConfigFields }
+        }
+      """,
+      {'ids': ids, 'values': [for (final v in values) v.toJson()]},
+    );
+  }
+
+  /// Wraps the sibling pieces [ids] in a new container of [kind] (`Group`,
+  /// `Box`, `Grid`, `Tabs`) coded [code], with [values] by name (`title`,
+  /// `columns`, `label`); one step.
+  Future<AppConfigNode?> wrapNodes(List<int> ids, {required String kind, required String code, List<ChildValueInput> values = const []}) {
+    return _mutateWithVars(
+      r"""
+        mutation WrapNodes($ids: [Int!]!, $kind: String!, $code: String!, $values: [ChildValueInput!], $edit: ConfigEditInput) {
+          wrapConfigNodes(ids: $ids, kind: $kind, code: $code, values: $values, edit: $edit) { ...AppConfigFields }
+        }
+      """,
+      {'ids': ids, 'kind': kind, 'code': code, 'values': [for (final v in values) v.toJson()]},
+    );
+  }
+
+  /// Unwraps container [id] (Group, Box, Tabs, Wizard); [keepRule] writes
+  /// its rule on every piece without one (the server's default); one step.
+  Future<AppConfigNode?> unwrapNode(int id, {bool keepRule = true}) {
+    return _mutateWithVars(
+      r"""
+        mutation UnwrapNode($id: Int!, $keepRule: Boolean, $edit: ConfigEditInput) {
+          unwrapConfigNode(id: $id, keepRule: $keepRule, edit: $edit) { ...AppConfigFields }
+        }
+      """,
+      {'id': id, 'keepRule': keepRule},
+    );
+  }
+
+  /// Sets the layout of [ownerId] (slot null for a Box, `content` for a
+  /// Group, Tab, Step or Form) to [kind] with [values] by property name.
+  Future<AppConfigNode?> setLayout(int ownerId, {String? slot, required String kind, List<ChildValueInput> values = const []}) {
+    return _mutateWithVars(
+      r"""
+        mutation SetLayout($ownerId: Int!, $slot: String, $kind: String!, $values: [ChildValueInput!], $edit: ConfigEditInput) {
+          setConfigLayout(ownerId: $ownerId, slot: $slot, kind: $kind, values: $values, edit: $edit) { ...AppConfigFields }
+        }
+      """,
+      {'ownerId': ownerId, if (slot != null) 'slot': slot, 'kind': kind, 'values': [for (final v in values) v.toJson()]},
+    );
+  }
+
+  /// Sets the layout hints of piece [id] (`stretch`, `columnSpan`, …); an
+  /// empty value removes one.
+  Future<AppConfigNode?> setNodeHints(int id, List<ChildValueInput> values) {
+    return _mutateWithVars(
+      r"""
+        mutation SetNodeHints($id: Int!, $values: [ChildValueInput!]!, $edit: ConfigEditInput) {
+          setConfigNodeHints(id: $id, values: $values, edit: $edit) { ...AppConfigFields }
+        }
+      """,
+      {'id': id, 'values': [for (final v in values) v.toJson()]},
+    );
+  }
+
+  /// What the tidy-up proposes for container [containerId] and its rule
+  /// (DS4.3, FD52 A).
+  Future<RuleTidyUpInfo> fetchRuleTidyUp(int containerId) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r"""
+        query RuleTidyUp($containerId: Int!) {
+          configRuleTidyUp(containerId: $containerId) {
+            rule note
+            outRows { piece what reason }
+            inRows { piece what reason }
+            kept { piece what reason }
+          }
+        }
+      """),
+      variables: {'containerId': containerId},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception('${result.exception}');
+    return RuleTidyUpInfo.fromJson((result.data!['configRuleTidyUp'] as Map).cast<String, dynamic>());
+  }
+
+  /// Applies the tidy-up of container [containerId] (recomputed on the server); one step.
+  Future<AppConfigNode?> applyRuleTidyUp(int containerId) {
+    return _mutateWithVars(
+      r"""
+        mutation ApplyRuleTidyUp($containerId: Int!, $edit: ConfigEditInput) {
+          applyConfigRuleTidyUp(containerId: $containerId, edit: $edit) { ...AppConfigFields }
+        }
+      """,
+      {'containerId': containerId},
     );
   }
 

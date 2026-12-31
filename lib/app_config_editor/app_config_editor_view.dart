@@ -8,6 +8,7 @@ import 'app_config_detail_panel.dart';
 import 'config_kinds.dart';
 import 'config_node_data_source.dart';
 import 'designer/ask_dialog.dart';
+import 'designer/batch_panel.dart';
 import 'designer/designer_model.dart';
 import 'designer/designer_view.dart';
 import 'designer/piece_menu.dart';
@@ -87,6 +88,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// the editor session (formDesigner.md DS3.10; phase D3b): kept across
   /// saves, undo and redo, shared by the canvas and the Preview.
   final Map<String, String> _openPages = {};
+
+  /// The multi-selection (formDesigner.md DS4.13; FD44 A, FD80 B; phase
+  /// D3b): the ids of the selected pieces of one form while more than one
+  /// is selected; the selected node is one of them. [_anchor] is the last
+  /// piece clicked plainly or with Ctrl (Shift ranges start there).
+  final Set<int> _multi = {};
+  int? _anchor;
 
 
   // ---------------------------------------------------------------------------
@@ -213,7 +221,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// tree and selects node [selectId] (when given) or the node with the
   /// selected id; the server's undo log knows each step's form (FD35 A,
   /// phase D2b). True when saved.
-  Future<bool> _step(String name, Future<AppConfigNode?> Function() run, {int? Function()? selectId}) async {
+  Future<bool> _step(String name, Future<AppConfigNode?> Function() run,
+      {int? Function()? selectId, List<int> Function()? selectIds}) async {
     final keepId = _place?.node.id;
     if (!await _pending.mayLeave(context)) return false;
     if (!mounted) return false;
@@ -228,8 +237,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         _detailNode = null;
         _detailKey = null;
       });
-      final id = selectId?.call() ?? keepId;
+      final ids = selectIds?.call() ?? const <int>[];
+      final id = selectId?.call() ?? ids.firstOrNull ?? keepId;
       if (id == null || !_select(id)) setState(() => _selectedKey = key);
+      // several pieces stay selected after a step on all of them (DS4.13)
+      if (ids.length > 1) setState(() => _multi..clear()..addAll(ids));
       _refreshSession();
       return true;
     } on ConfigChangeException catch (e) {
@@ -256,8 +268,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     if (mounted) _select(id);
   }
 
-  /// Selects the node with row id [id] in the tree shown, opening its parents.
-  bool _select(int id, {String? code}) {
+  /// Selects the node with row id [id] in the tree shown, opening its
+  /// parents; a plain selection ends a multi-selection unless [keepMulti].
+  bool _select(int id, {String? code, bool keepMulti = false}) {
+    if (!keepMulti) {
+      _multi.clear();
+      _anchor = id;
+    }
     String? found;
     void walk(AppConfigNode n, String key) {
       if (found != null) return;
@@ -410,6 +427,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   }
 
   VoidCallback? get _deleteAction {
+    if (_several) return _editable ? _deleteSelection : null;
     final place = _place;
     if (!_editable || place == null || place.readOnly || place.owner == null) return null;
     final n = place.node;
@@ -518,6 +536,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   /// Why the selected piece cannot be duplicated; null: it can (D2-24).
   String? get _duplicateGreyed {
+    if (_several) return 'several pieces: Duplicate of a selection comes with D4';
     final n = _place?.node;
     if (n?.typeCode == 'Wizard') return 'a wizard is its own form: make a new form';
     return null;
@@ -623,7 +642,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   Future<void> _pieceMenu(int id, Offset at) async {
     if (_place?.node.id != id) {
       if (!await _pending.mayLeave(context)) return;
-      if (!mounted || !_select(id)) return;
+      // a right-click on a piece of the selection keeps it (DS4.13)
+      if (!mounted || !_select(id, keepMulti: _multi.length > 1 && _multi.contains(id))) return;
     }
     final place = _place;
     if (place == null || !place.isPiece) return;
@@ -662,6 +682,16 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final kinds = _kinds;
     final shown = _shown;
     if (kinds == null || shown == null || formId == null) return null;
+    final key = (identityHashCode(shown), identityHashCode(kinds), formId);
+    if (key == _modelKey) return _model;
+    _modelKey = key;
+    return _model = _readModel(kinds, shown, formId);
+  }
+
+  Object? _modelKey;
+  DesignerForm? _model;
+
+  DesignerForm? _readModel(ConfigKinds kinds, AppConfigNode shown, int formId) {
     final forms = shown.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
     final node = forms?.children.where((f) => f.id == formId).firstOrNull;
     return node == null ? null : designerForm(node, kinds: kinds, root: shown);
@@ -671,8 +701,231 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// (DS4.13) or the selected piece.
   List<int> get _selectedIds {
     final id = _place?.node.id;
-    return id == null ? const [] : [id];
+    if (id == null) return const [];
+    if (_multi.length > 1 && _multi.contains(id)) {
+      final form = _modelOf(_place?.owner?.id);
+      if (form != null) {
+        final ids = [for (final b in form.allBoxes) if (b.id != null && _multi.contains(b.id)) b.id!];
+        if (ids.length > 1) return ids;
+      }
+    }
+    return [id];
   }
+
+  /// More than one piece is selected.
+  bool get _several => _selectedIds.length > 1;
+
+  /// Ctrl+click ([range] false) or Shift+click on piece [id] (DS4.13, phase
+  /// D3b): Ctrl adds or removes it; Shift selects the pieces from the anchor
+  /// to it in their place (same parent, in order). A piece of another form,
+  /// of another parent (Shift) or on a page that is not open acts as a plain
+  /// click (FD80 B).
+  Future<void> _selectMore(int id, {required bool range}) async {
+    final current = _place?.node.id;
+    final form = _modelOf(_place?.owner?.id);
+    final box = form?.box(id);
+    if (form == null || box == null || current == null || form.box(current) == null || current == id && !range) {
+      if (current != id) await _selectGuarded(id);
+      return;
+    }
+    final here = pagesShowing(form, current);
+    final there = pagesShowing(form, id);
+    final otherPage = there.entries.any((e) => here[e.key] != null && here[e.key] != e.value) ||
+        there.entries.any((e) => (_openPages[e.key] ?? pagesOf(form.boxByCode(e.key)!).first.code) != e.value);
+    if (otherPage) {
+      await _selectGuarded(id);
+      return;
+    }
+    if (!await _pending.mayLeave(context)) return;
+    if (!mounted) return;
+    if (range) {
+      final anchor = form.box(_anchor ?? current) ?? form.box(current)!;
+      if (anchor.slot == null || !identical(anchor.slot, box.slot)) {
+        _select(id);
+        return;
+      }
+      final pieces = box.slot!.pieces;
+      final a = pieces.indexOf(anchor);
+      final b = pieces.indexOf(box);
+      final ids = [for (final p in pieces.sublist(a < b ? a : b, (a < b ? b : a) + 1)) if (p.id != null) p.id!];
+      final keep = _anchor;
+      _select(id, keepMulti: true);
+      setState(() {
+        _multi
+          ..clear()
+          ..addAll(ids);
+        _anchor = keep;
+      });
+      return;
+    }
+    if (!_multi.contains(current)) {
+      _multi
+        ..clear()
+        ..add(current);
+    }
+    if (_multi.contains(id)) {
+      _multi.remove(id);
+      final next = _multi.lastOrNull;
+      if (next != null) _select(next, keepMulti: true);
+      if (_multi.length < 2) _multi.clear();
+    } else {
+      _multi.add(id);
+      _anchor = id;
+      _select(id, keepMulti: true);
+    }
+    setState(() {});
+  }
+
+  /// Ends a multi-selection (Esc); the selected piece stays.
+  void _clearSelection() {
+    if (_multi.isEmpty) return;
+    setState(_multi.clear);
+  }
+
+  /// The selected pieces of the designer's form as boxes, in tree order.
+  List<DesignerBox> get _selectedBoxes {
+    final form = _modelOf(_place?.owner?.id);
+    if (form == null) return const [];
+    return [for (final id in _selectedIds) form.box(id)].whereType<DesignerBox>().toList();
+  }
+
+  /// Deletes the selected pieces (DS4.13, phase D3b): one dialog listing the
+  /// uses of each, then one step; afterwards the parent of the first is
+  /// selected.
+  Future<void> _deleteSelection() async {
+    final boxes = _selectedBoxes;
+    final owner = _place?.owner;
+    if (boxes.length < 2 || owner == null || !_editable) return;
+    if (!await _pending.mayLeave(context)) return;
+    final uses = <String, List<ConfigUseInfo>>{};
+    for (final b in boxes) {
+      try {
+        uses[b.code] = await _service.fetchConfigUses(b.code, formId: owner.id);
+      } catch (_) {
+        uses[b.code] = const [];
+      }
+    }
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete ${boxes.length} pieces?'),
+        content: SizedBox(
+          width: 440,
+          child: testId(
+            'designer.delete.uses',
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: ListView(shrinkWrap: true, children: [
+                for (final b in boxes) ...[
+                  Text(b.code, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  if (b.inside.isNotEmpty)
+                    Text('  with the pieces inside: ${b.inside.map((i) => i.code).join(', ')}', style: const TextStyle(fontSize: 12)),
+                  if (uses[b.code]!.isEmpty)
+                    const Text('  No other piece of the form reloads on it.', style: TextStyle(fontSize: 12))
+                  else
+                    for (final u in uses[b.code]!)
+                      Text(u.cleanedUp ? '  • reload entry of ${u.where} removed together with it' : '  • used by ${u.where}',
+                          style: const TextStyle(fontSize: 12)),
+                  const SizedBox(height: 6),
+                ],
+                Text('Java code and UI tests may name them too; the server cannot see them, so check them.',
+                    style: TextStyle(fontSize: 12, color: Colors.orange.shade900)),
+                const SizedBox(height: 4),
+                const Text('One Undo brings them all back.', style: TextStyle(fontSize: 12)),
+              ]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          testIdButton('treeEditor.delete.ok', () => Navigator.pop(context, true), 'Delete'),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    // the place they stood in (as a single delete selects its container)
+    final parent = boxes.first.slot?.id ?? boxes.first.slot?.owner?.id ?? owner.id;
+    await _step('delete ${boxes.length} pieces', () => _service.deleteNodes([for (final b in boxes) b.id!]),
+        selectId: () => parent);
+  }
+
+  /// Alt+↑ / Alt+↓ on several pieces of one place (FD55 A): they move as one
+  /// block by one place, the position counted without them (the server's
+  /// order rule).
+  void _moveSeveral(String direction) {
+    final boxes = _selectedBoxes;
+    if (boxes.length < 2 || !_editable) return;
+    final slot = boxes.first.slot;
+    if (slot == null || slot.parentId == null || boxes.any((b) => !identical(b.slot, slot))) return;
+    final pieces = slot.pieces;
+    final moved = boxes.toSet();
+    final first = pieces.indexOf(boxes.first);
+    final last = pieces.indexOf(boxes.last);
+    final othersBeforeFirst = pieces.sublist(0, first).where((p) => !moved.contains(p)).length;
+    final othersBeforeLast = pieces.sublist(0, last).where((p) => !moved.contains(p)).length;
+    final others = pieces.length - moved.length;
+    final int position;
+    if (direction == 'up') {
+      if (othersBeforeFirst == 0) return;
+      position = othersBeforeFirst - 1;
+    } else if (direction == 'down') {
+      if (othersBeforeLast >= others) return;
+      position = othersBeforeLast + 1;
+    } else {
+      return;
+    }
+    final ids = [for (final b in boxes) b.id!];
+    _step('move ${ids.length} pieces $direction',
+        () => _service.moveNodes(ids, parentId: slot.parentId!, slot: slot.slotName, position: position),
+        selectIds: () => ids);
+  }
+
+  /// The bar over the canvas while several pieces are selected (DS4.13):
+  /// "3 selected · Wrap in ▸ · Move to tab ▸ · Delete".
+  Widget? _selectionBar() {
+    final boxes = _selectedBoxes;
+    if (boxes.length < 2) return null;
+    Widget button(String id, String text, void Function(Offset at)? onTap) => testId(
+          'designer.selectionBar.$id',
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: onTap == null
+                  ? null
+                  : () {
+                      final box = context.findRenderObject() as RenderBox;
+                      onTap(box.localToGlobal(Offset(0, box.size.height)));
+                    },
+              child: Text(text),
+            ),
+          ),
+        );
+    final move = _moveToPageEntry(Offset.zero).firstOrNull;
+    return testId(
+      'designer.selectionBar',
+      Container(
+        color: Colors.blue.shade50,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+          Text('${boxes.length} selected', style: const TextStyle(fontWeight: FontWeight.w600)),
+          button('wrap', 'Wrap in ▸', _editable ? (at) => _wrapMenu(at) : null),
+          if (move != null) button('moveToPage', move.label, _editable ? (at) => _moveToPageEntry(at).first.action?.call() : null),
+          button('delete', 'Delete', _editable ? (_) => _deleteSelection() : null),
+        ]),
+      ),
+    );
+  }
+
+  /// The batch panel of a multi-selection (DS4.13).
+  Widget _batchPanel(List<DesignerBox> boxes) => BatchPanel(
+        key: ValueKey('batch.${boxes.map((b) => b.id).join(',')}.${_root?.configVersion}'),
+        boxes: boxes,
+        pending: _pending,
+        save: (name, values) {
+          final ids = [for (final b in boxes) b.id!];
+          return _step(name, () => _service.setNodesValues(ids, values), selectIds: () => ids);
+        },
+      );
 
   /// "Move to tab ▸" / "Move to step ▸" (DS3.10, phase D3b): the pages of
   /// the bars of the form, the nearest bar above the piece first; grouped by
@@ -751,11 +1004,16 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     if (pageId == null) return;
     if (!await _askBeforeStep(nodeIds: ids, parentId: pageId, slot: 'content', action: 'Move')) return;
     final what = boxes.length == 1 ? boxes.single.code : '${boxes.length} pieces';
-    final ok = await _step('move $what to ${bar.kind == 'Wizard' ? 'step' : 'tab'} ${page.code}',
-        () => _service.moveNodes(ids, parentId: pageId, slot: 'content', position: null),
-        selectId: () => ids.first);
-    if (ok && mounted) _openPage(bar.code, page.code);
+    await _step('move $what to ${bar.kind == 'Wizard' ? 'step' : 'tab'} ${page.code}', () async {
+      final tree = await _service.moveNodes(ids, parentId: pageId, slot: 'content', position: null);
+      // the page opens with the moved pieces selected
+      if (tree != null) _openPages[bar.code] = page.code;
+      return tree;
+    }, selectIds: () => ids);
   }
+
+  /// The Wrap menu (b4).
+  Future<void> _wrapMenu(Offset at) async {}
 
   /// Changes Table [n] to inline forms or back after a confirmation that
   /// names what goes (DS4.17, FD43 A); the selection follows the code.
@@ -943,7 +1201,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         _ => null,
       };
       if (direction != null) {
-        if (_canMove(direction)) _move(direction);
+        if (_several) {
+          _moveSeveral(direction);
+        } else if (_canMove(direction)) {
+          _move(direction);
+        }
         return KeyEventResult.handled;
       }
     }
@@ -1236,7 +1498,10 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     if (designerForm != null) {
       // designer mode: the selected node's panel at once (the canvas selects)
       final place = _place;
-      detailPanel = _panelFor(_selectedKey, place?.node, stale: false, keySuffix: _root?.configVersion, reselect: true);
+      final several = _selectedBoxes;
+      detailPanel = several.length > 1
+          ? _batchPanel(several)
+          : _panelFor(_selectedKey, place?.node, stale: false, keySuffix: _root?.configVersion, reselect: true);
     } else {
       detailPanel = _panelFor(_detailKey, _detailNode, stale: _detailKey != _selectedKey);
     }
@@ -1271,14 +1536,18 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                 selectedId: _place?.node.id,
                 properties: detailPanel,
                 onSelect: _selectGuarded,
-                step: (name, run, {selectCode}) {
+                step: (name, run, {selectCode, selectCodes}) {
                   int? newId;
+                  var newIds = <int>[];
                   final owner = designerForm.id!;
                   return _step(name, () async {
                     final tree = await run();
                     if (selectCode != null) newId = _findId(tree, selectCode, owner);
+                    if (selectCodes != null) {
+                      newIds = [for (final c in selectCodes) _findId(tree, c, owner)].whereType<int>().toList();
+                    }
                     return tree;
-                  }, selectId: selectCode == null ? null : () => newId);
+                  }, selectId: selectCode == null ? null : () => newId, selectIds: selectCodes == null ? null : () => newIds);
                 },
                 mayLeave: () => _pending.mayLeave(context),
                 onOpenNode: (id) => _selectGuarded(id),
@@ -1289,6 +1558,10 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                 onKey: _commandKey,
                 openPages: _openPages,
                 onOpenPage: _openPage,
+                selectedIds: _selectedIds.toSet(),
+                onSelectMore: _selectMore,
+                onClearSelection: _clearSelection,
+                selectionBar: _selectionBar(),
                 ),
               ),
             ),
@@ -1329,14 +1602,26 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     Widget row = AppConfigTreeRow(
       node: vn.node,
       depth: vn.depth,
-      isSelected: vn.key == _selectedKey,
+      isSelected: vn.key == _selectedKey || (vn.node.id != null && _multi.length > 1 && _multi.contains(vn.node.id) && vn.node.isInstance),
       isExpanded: _expandedKeys.contains(vn.key),
       hasChildren: vn.node.children.isNotEmpty,
       isMatch: matchKeySet.contains(vn.key),
       onTap: () async {
+        final keyboard = HardwareKeyboard.instance;
+        final more = keyboard.isControlPressed || keyboard.isMetaPressed;
+        if (designer && vn.node.id != null && (more || keyboard.isShiftPressed)) {
+          // Ctrl / Shift in the tree (DS4.13; a piece on another page: a plain click, FD80 B)
+          await _selectMore(vn.node.id!, range: !more);
+          _focusNode.requestFocus();
+          return;
+        }
         if (designer && vn.key != _selectedKey && !await _pending.mayLeave(context)) return;
         if (!mounted) return;
-        setState(() => _selectedKey = vn.key);
+        setState(() {
+          _selectedKey = vn.key;
+          _multi.clear();
+          _anchor = vn.node.id;
+        });
         _focusNode.requestFocus();
       },
       onDoubleTap: () {
@@ -1423,7 +1708,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// Opens page [page] of bar [bar] (DS3.10).
   void _openPage(String bar, String page) {
     if (_openPages[bar] == page) return;
-    setState(() => _openPages[bar] = page);
+    setState(() {
+      _openPages[bar] = page;
+      // a page change ends a multi-selection (FD80 B)
+      _multi.clear();
+    });
   }
 
   /// Selects the menu (`viewTree`) in tree mode (the banner's "add to menu …").

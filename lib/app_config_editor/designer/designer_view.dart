@@ -27,7 +27,8 @@ import 'designer_sidebar.dart';
 /// A structure step of the editor: runs [run] as the step [name] (one undo
 /// line) and selects the piece [selectCode] of the form afterwards (or
 /// keeps the selection); true when saved.
-typedef DesignerStep = Future<bool> Function(String name, Future<AppConfigNode?> Function() run, {String? selectCode});
+typedef DesignerStep = Future<bool> Function(String name, Future<AppConfigNode?> Function() run,
+    {String? selectCode, List<String>? selectCodes});
 
 /// The one question before an admin's structure step that may give fields
 /// a new visibility rule (formDesigner.md DS4.19; the editor's hook, also
@@ -56,6 +57,10 @@ class FormDesignerView extends StatefulWidget {
     this.onKey,
     this.openPages,
     this.onOpenPage,
+    this.selectedIds = const {},
+    this.onSelectMore,
+    this.onClearSelection,
+    this.selectionBar,
   });
 
   /// The form shown (a `DataForm` node of the editor's tree).
@@ -103,6 +108,18 @@ class FormDesignerView extends StatefulWidget {
 
   /// Opens page [page] of bar [bar] (a header clicked, a Preview tab).
   final void Function(String bar, String page)? onOpenPage;
+
+  /// The selected pieces (DS4.13): more than one while several are selected.
+  final Set<int> selectedIds;
+
+  /// Ctrl+click ([range] false) or Shift+click on piece [id].
+  final Future<void> Function(int id, {required bool range})? onSelectMore;
+
+  /// Ends a multi-selection (Esc).
+  final VoidCallback? onClearSelection;
+
+  /// The bar over the canvas while several pieces are selected.
+  final Widget? selectionBar;
 
   @override
   State<FormDesignerView> createState() => _FormDesignerViewState();
@@ -167,8 +184,18 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     final key = (identityHashCode(form), identityHashCode(tool));
     if (key != _verdictsKey) {
       _verdictsKey = key;
-      final placing = tool.placing;
-      _verdicts = Map.identity()..addAll({for (final s in form.allSlots) s: placeVerdict(s, placing)});
+      final placings = tool.placings;
+      PlaceVerdict all(DesignerSlot s) {
+        // a selection fits where every piece of it fits (DS4.13)
+        PlaceVerdict? ok;
+        for (final p in placings) {
+          final v = placeVerdict(s, p);
+          if (!v.ok) return v;
+          ok ??= v;
+        }
+        return ok ?? placeVerdict(s, tool.placing);
+      }
+      _verdicts = Map.identity()..addAll({for (final s in form.allSlots) s: all(s)});
     }
     return _verdicts;
   }
@@ -326,12 +353,24 @@ class _FormDesignerViewState extends State<FormDesignerView> {
       _refusal = null;
       _dragging = null;
     });
-    final v = placeVerdict(slot, tool.placing);
-    if (!v.ok) {
-      _refuse(v.reason ?? 'not here', '${slot.gapId}.$index');
-      return;
+    for (final p in tool.placings) {
+      final v = placeVerdict(slot, p);
+      if (!v.ok) {
+        _refuse(v.reason ?? 'not here', '${slot.gapId}.$index');
+        return;
+      }
     }
     switch (tool) {
+      case MovePiece(:final box, :final ids, :final boxes) when boxes.length > 1:
+        // a selection moves as one (FD55 A): the position counted among the
+        // place's pieces without the moved ones (the server's order rule)
+        final moved = boxes.toSet();
+        final to = slot.pieces.sublist(0, index.clamp(0, slot.pieces.length)).where((p) => !moved.contains(p)).length;
+        if (!await _ask(nodeIds: ids, slot: slot, action: 'Move')) return;
+        await widget.step('move ${ids.length} pieces${identical(box.slot, slot) ? '' : ' into ${slot.code}'}',
+            () => widget.service.moveNodes(ids, parentId: parent, slot: slot.slotName, position: to),
+            selectCodes: [for (final b in boxes) b.code]);
+        return;
       case MovePiece(:final box, :final ids, :final code):
         var to = index;
         if (identical(box.slot, slot)) {
@@ -523,6 +562,10 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     final plain = !keyboard.isAltPressed && !keyboard.isControlPressed && !keyboard.isMetaPressed;
     if (event.logicalKey == LogicalKeyboardKey.escape && _tool != null) {
       setState(() => _tool = null);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape && widget.selectedIds.length > 1) {
+      widget.onClearSelection?.call();
       return KeyEventResult.handled;
     }
     if (plain && form != null) {
@@ -733,6 +776,14 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           width: _width,
           openPages: widget.openPages ?? const {},
           onOpenPage: widget.onOpenPage,
+          selectedIds: widget.selectedIds,
+          onSelectMore: widget.onSelectMore == null
+              ? null
+              : (id, range) {
+                  _canvasFocus.requestFocus();
+                  setState(() => _refusal = null);
+                  widget.onSelectMore!(id, range: range);
+                },
           onSelect: (id) {
             _canvasFocus.requestFocus();
             setState(() => _refusal = null);
@@ -767,6 +818,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
               ),
             ),
           if (banner != null) banner,
+          if (widget.selectionBar != null && !_preview) widget.selectionBar!,
           const Divider(height: 1),
           Expanded(
             child: LayoutBuilder(builder: (context, c) {

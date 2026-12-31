@@ -59,6 +59,7 @@ void main() {
   late List<Map<String, dynamic>> formUses;
   late Map<String, dynamic> stepHurt;
   late List<Map<String, dynamic>> added;
+  late Map<String, dynamic> tidyUp;
 
   Map<String, dynamic> completion(String segment, {bool bound = false, String? editor, String? label}) => {
         'segment': segment, 'javaType': 'java.lang.String', 'leaf': true, 'suggestedElementType': editor,
@@ -69,6 +70,7 @@ void main() {
     undoSteps = [];
     undoTargets = [];
     added = [];
+    tidyUp = {'rule': null, 'note': null, 'outRows': [], 'inRows': [], 'kept': []};
     stepHurt = {'rules': [], 'fields': [], 'count': 0, 'capped': false, 'exampleId': null, 'exampleLabel': null};
     formUses = [
       {'code': 'contactOverviewForm', 'kind': 'FORM', 'holderId': 3001, 'holderCode': 'overview', 'holderType': 'ViewNode',
@@ -140,7 +142,21 @@ void main() {
         case 'DeleteNode':
         case 'SetChildValues':
         case 'UndoEdit':
+        case 'DeleteNodes':
+        case 'SetNodesValues':
+        case 'WrapNodes':
+        case 'UnwrapNode':
+        case 'SetLayout':
+        case 'SetNodeHints':
+        case 'ApplyRuleTidyUp':
           final field = switch (name) {
+            'DeleteNodes' => 'deleteConfigNodes',
+            'SetNodesValues' => 'setConfigNodesValues',
+            'WrapNodes' => 'wrapConfigNodes',
+            'UnwrapNode' => 'unwrapConfigNode',
+            'SetLayout' => 'setConfigLayout',
+            'SetNodeHints' => 'setConfigNodeHints',
+            'ApplyRuleTidyUp' => 'applyConfigRuleTidyUp',
             'InsertNode' => 'insertConfigNode',
             'MoveNode' => 'moveConfigNode',
             'MoveNodes' => 'moveConfigNodes',
@@ -166,6 +182,8 @@ void main() {
           return {field: config(version: 'v:${undoSteps.length + 1}', extraOverview: added)};
         case 'EntityTypeNames':
           return {'entityTypeNames': ['CONTACT', 'TAG']};
+        case 'RuleTidyUp':
+          return {'configRuleTidyUp': tidyUp};
         default:
           return null;
       }
@@ -923,5 +941,110 @@ void main() {
     expect(move['parentId'], 1928);
     expect(move['slot'], 'content');
     expect(move['position'], 3);
+  });
+
+  Future<void> withKey(WidgetTester tester, LogicalKeyboardKey key, Future<void> Function() body) async {
+    await tester.sendKeyDownEvent(key);
+    await body();
+    await tester.sendKeyUpEvent(key);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapBox(WidgetTester tester, String code) async {
+    await tester.tap(byTestId('designer.box.$code'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('multi-select: Ctrl+click three, Delete: one dialog, one step "delete 3 pieces" (DS4.13)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tapBox(tester, 'kind');
+    await withKey(tester, LogicalKeyboardKey.controlLeft, () async {
+      await tester.tap(byTestId('designer.box.active'));
+      await tester.pump();
+      await tester.tap(byTestId('designer.box.website'));
+      await tester.pump();
+    });
+    expect(find.descendant(of: byTestId('designer.selectionBar'), matching: find.text('3 selected')), findsOneWidget);
+    expect(byTestId('designer.batchPanel'), findsOneWidget);
+    // Ctrl+D greyed in the menu
+    await tester.tap(byTestId('designer.box.active'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: byTestId('designer.menu.duplicate'), matching: find.textContaining('comes with D4')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.tap(byTestId('designer.selectionBar.delete'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.delete.uses'), findsOneWidget);
+    await tester.tap(byTestId('treeEditor.delete.ok'));
+    await tester.pumpAndSettle();
+    final del = link.calls.where((c) => c.operationName == 'DeleteNodes').single.variables;
+    expect((del['ids'] as List).length, 3);
+    expect(undoSteps.first, 'delete 3 pieces');
+    expect(byTestId('designer.selectionBar'), findsNothing);
+  });
+
+  testWidgets('multi-select: Shift+click selects a range of one place; the batch panel sets Editable on all (DS4.13)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tapBox(tester, 'kind');
+    await withKey(tester, LogicalKeyboardKey.shiftLeft, () => tester.tap(byTestId('designer.box.nationality')));
+    expect(find.descendant(of: byTestId('designer.selectionBar'), matching: find.text('3 selected')), findsOneWidget);
+    // Mandatory is greyed: a Badge has none
+    final mandatory = tester.widget<CheckboxListTile>(find.descendant(of: byTestId('designer.batch.mandatory'), matching: find.byType(CheckboxListTile)));
+    expect(mandatory.onChanged, isNull);
+    // Esc ends the selection
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.selectionBar'), findsNothing);
+  });
+
+  testWidgets('multi-select: a selection of two dragged into a Group moves as one step; a page change ends it (FD55 A, FD80 B)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tapBox(tester, 'kind');
+    await withKey(tester, LogicalKeyboardKey.controlLeft, () => tester.tap(byTestId('designer.box.website')));
+    final gesture = await tester.startGesture(tester.getCenter(byTestId('designer.box.kind')), kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await gesture.moveTo(tester.getCenter(byTestId('designer.gap.name_content.0')));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final move = link.calls.where((c) => c.operationName == 'MoveNodes').single.variables;
+    expect((move['ids'] as List).length, 2);
+    expect(move['slot'], 'content');
+    expect(move['position'], 0);
+    expect(undoSteps.first, 'move 2 pieces into name_content');
+  });
+
+  testWidgets('multi-select: changing the page ends it (FD80 B)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    await tapBox(tester, 'kind');
+    await withKey(tester, LogicalKeyboardKey.controlLeft, () => tester.tap(byTestId('designer.box.organisation')));
+    expect(byTestId('designer.selectionBar'), findsOneWidget);
+    await tester.tap(byTestId('designer.page.tabJobs'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.selectionBar'), findsNothing);
+  });
+
+  testWidgets('multi-select in the tree: Shift+click selects the range of one place (DS4.13)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'kind');
+    await designer(tester);
+    await withKey(tester, LogicalKeyboardKey.shiftLeft, () => tapRow(tester, 'nationality'));
+    expect(find.descendant(of: byTestId('designer.selectionBar'), matching: find.text('3 selected')), findsOneWidget);
+    await withKey(tester, LogicalKeyboardKey.controlLeft, () => tapRow(tester, 'active'));
+    expect(find.descendant(of: byTestId('designer.selectionBar'), matching: find.text('2 selected')), findsOneWidget);
   });
 }

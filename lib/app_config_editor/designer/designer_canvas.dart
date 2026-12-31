@@ -15,6 +15,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../widgets/test_id.dart';
 import '../app_config_service.dart';
@@ -64,6 +65,9 @@ sealed class DesignerTool {
 
   /// What is placed, for the rule of DS3.8.
   Placing get placing;
+
+  /// Everything placed: one, or each piece of a selection (DS4.13).
+  List<Placing> get placings => [placing];
 }
 
 /// A field of the form's entity becomes an Input (DS4.1); a field behind a
@@ -116,9 +120,15 @@ class AddKind extends DesignerTool {
 /// Pieces of the form dragged to another place (DS4.2); a list from the
 /// start (D3's selection moves several).
 class MovePiece extends DesignerTool {
-  MovePiece(this.box) : ids = [box.id!];
+  /// [box] dragged; with [boxes] (a selection, in tree order) all of them.
+  MovePiece(this.box, {List<DesignerBox>? boxes})
+      : boxes = boxes ?? [box],
+        ids = [for (final b in boxes ?? [box]) b.id!];
 
   final DesignerBox box;
+
+  /// The pieces moved, in tree order.
+  final List<DesignerBox> boxes;
   final List<int> ids;
 
   String get code => box.code;
@@ -132,6 +142,12 @@ class MovePiece extends DesignerTool {
       label: box.isInput && box.label != null && box.label!.isNotEmpty ? box.label! : '${kindLabel(box.kind)} ${box.code}',
       moving: box,
       actionType: box.actionType);
+
+  @override
+  List<Placing> get placings => [
+        for (final b in boxes)
+          Placing(kind: b.kind, label: '${kindLabel(b.kind)} ${b.code}', moving: b, actionType: b.actionType),
+      ];
 }
 
 /// The canvas of [form].
@@ -156,6 +172,8 @@ class DesignerCanvas extends StatefulWidget {
     this.width = DesignerWidth.desktop,
     this.openPages = const {},
     this.onOpenPage,
+    this.selectedIds = const {},
+    this.onSelectMore,
   });
 
   final DesignerForm form;
@@ -208,6 +226,12 @@ class DesignerCanvas extends StatefulWidget {
   /// Opens page [page] of bar [bar]: a header clicked, or held over while
   /// dragging (DS3.10).
   final void Function(String bar, String page)? onOpenPage;
+
+  /// The selected pieces (several while a selection is made, DS4.13).
+  final Set<int> selectedIds;
+
+  /// Ctrl+click ([range] false) or Shift+click on piece [id].
+  final void Function(int id, bool range)? onSelectMore;
 
   @override
   State<DesignerCanvas> createState() => _DesignerCanvasState();
@@ -419,8 +443,19 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
     );
   }
 
+  /// A click on box [id]: Ctrl or Shift extend the selection (DS4.13).
+  void _tap(int id) {
+    final keyboard = HardwareKeyboard.instance;
+    final more = keyboard.isControlPressed || keyboard.isMetaPressed;
+    if (w.onSelectMore != null && (more || keyboard.isShiftPressed)) {
+      w.onSelectMore!(id, !more);
+    } else {
+      w.onSelect(id);
+    }
+  }
+
   Widget _box(DesignerBox b) {
-    final selected = b.id != null && b.id == w.selectedId;
+    final selected = b.id != null && (b.id == w.selectedId || w.selectedIds.length > 1 && w.selectedIds.contains(b.id));
     final isHidden = w.hidden.contains(b.code);
     final border = b.broken
         ? Colors.red.shade400
@@ -488,18 +523,23 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
     Widget shown = Opacity(opacity: isHidden ? 0.45 : 1, child: card);
     shown = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: b.id == null ? null : () => w.onSelect(b.id!),
+      onTap: b.id == null ? null : () => _tap(b.id!),
       onSecondaryTapDown: b.id == null || w.onMenu == null
           ? null
           : (d) {
-              w.onSelect(b.id!);
+              // a right-click on a selected piece keeps the selection (DS4.13)
+              if (!(w.selectedIds.length > 1 && w.selectedIds.contains(b.id))) w.onSelect(b.id!);
               w.onMenu!(b, d.globalPosition);
             },
       child: shown,
     );
-    // every piece with a row moves (D2); a ghost never
+    // every piece with a row moves (D2); a ghost never; a selected piece
+    // drags the whole selection (FD55 A)
     if (b.id != null) {
-      final tool = MovePiece(b);
+      final several = w.selectedIds.length > 1 && w.selectedIds.contains(b.id);
+      final tool = several
+          ? MovePiece(b, boxes: [for (final x in w.form.allBoxes) if (x.id != null && w.selectedIds.contains(x.id)) x])
+          : MovePiece(b);
       shown = Draggable<DesignerTool>(
         data: tool,
         onDragStarted: () => w.onDragStart?.call(tool),
@@ -510,7 +550,7 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
           child: Container(
             padding: const EdgeInsets.all(8),
             color: Colors.blue.shade50,
-            child: Text(b.title, style: const TextStyle(fontSize: 13)),
+            child: Text(several ? '${tool.boxes.length} pieces' : b.title, style: const TextStyle(fontSize: 13)),
           ),
         ),
         childWhenDragging: Opacity(opacity: 0.3, child: card),
