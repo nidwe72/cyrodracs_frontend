@@ -1848,10 +1848,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// Opens page [page] of bar [bar] (DS3.10).
   void _openPage(String bar, String page) {
     if (_openPages[bar] == page) return;
+    final form = _modelOf(_place?.owner?.id);
     setState(() {
       _openPages[bar] = page;
-      // a page change ends a multi-selection (FD80 B)
-      _multi.clear();
+      // a page change ends a multi-selection (FD80 B): when a selected
+      // piece stands on another page of this bar (following the selection
+      // onto its own page keeps it)
+      if (form == null || _multi.any((id) => (pagesShowing(form, id)[bar] ?? page) != page)) _multi.clear();
     });
   }
 

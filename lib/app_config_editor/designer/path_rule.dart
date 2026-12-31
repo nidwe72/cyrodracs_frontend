@@ -58,39 +58,47 @@ class _PathRuleFieldState extends State<PathRuleField> {
         builder: (context, snap) {
           final path = widget.path ?? '';
           final items = {'', ...?snap.data, if (path.isNotEmpty) path}.toList();
-          return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            const Padding(padding: EdgeInsets.only(bottom: 10, right: 6), child: Text('visible when')),
-            Expanded(
-              child: testId(
-                '${widget.id}.path',
-                DropdownButtonFormField<String>(
-                  key: ValueKey('${widget.id}.path.${snap.hasData}.$path'),
-                  initialValue: path,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'field', isDense: true),
-                  items: [for (final c in items) DropdownMenuItem(value: c, child: Text(c.isEmpty ? '(no field)' : c))],
-                  onChanged: widget.readOnly ? null : (c) => widget.onChanged((c ?? '').isEmpty ? null : c, widget.notSet),
+          // "visible when" above the row: the sidebar is narrow
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('or visible when a field', style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+            const SizedBox(height: 6),
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Expanded(
+                child: testId(
+                  '${widget.id}.path',
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('${widget.id}.path.${snap.hasData}.$path'),
+                    initialValue: path,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'field', isDense: true),
+                    items: [
+                      for (final c in items) DropdownMenuItem(value: c, child: Text(c.isEmpty ? '(no field)' : c))
+                    ],
+                    onChanged:
+                        widget.readOnly ? null : (c) => widget.onChanged((c ?? '').isEmpty ? null : c, widget.notSet),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
-            SizedBox(
-              width: 110,
-              child: testId(
-                '${widget.id}.when',
-                DropdownButtonFormField<bool>(
-                  key: ValueKey('${widget.id}.when.${widget.notSet}'),
-                  initialValue: widget.notSet,
-                  isExpanded: true,
-                  decoration: const InputDecoration(isDense: true),
-                  items: const [
-                    DropdownMenuItem(value: false, child: Text('is set')),
-                    DropdownMenuItem(value: true, child: Text('is not set')),
-                  ],
-                  onChanged: widget.readOnly || path.isEmpty ? null : (v) => widget.onChanged(widget.path, v ?? false),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 116,
+                child: testId(
+                  '${widget.id}.when',
+                  DropdownButtonFormField<bool>(
+                    key: ValueKey('${widget.id}.when.${widget.notSet}'),
+                    initialValue: widget.notSet,
+                    isExpanded: true,
+                    decoration: const InputDecoration(isDense: true),
+                    items: const [
+                      DropdownMenuItem(value: false, child: Text('is set')),
+                      DropdownMenuItem(value: true, child: Text('is not set')),
+                    ],
+                    onChanged:
+                        widget.readOnly || path.isEmpty ? null : (v) => widget.onChanged(widget.path, v ?? false),
+                  ),
                 ),
               ),
-            ),
+            ]),
           ]);
         },
       );
