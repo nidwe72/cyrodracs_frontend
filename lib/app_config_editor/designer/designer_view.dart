@@ -36,18 +36,6 @@ typedef DesignerStep = Future<bool> Function(String name, Future<AppConfigNode?>
 typedef AskBeforeStep = Future<bool> Function(
     {List<int>? nodeIds, List<String>? bindings, required int parentId, String? slot, required String action});
 
-/// The widths of the width switch (FD19 A): only the canvas and the
-/// Preview get narrower; the width-class defaults do the rest.
-enum DesignerWidth {
-  desktop(null),
-  tablet(768),
-  phone(390);
-
-  const DesignerWidth(this.px);
-
-  final double? px;
-}
-
 class FormDesignerView extends StatefulWidget {
   const FormDesignerView({
     super.key,
@@ -66,6 +54,8 @@ class FormDesignerView extends StatefulWidget {
     this.askBeforeStep,
     this.onMenu,
     this.onKey,
+    this.openPages,
+    this.onOpenPage,
   });
 
   /// The form shown (a `DataForm` node of the editor's tree).
@@ -106,6 +96,14 @@ class FormDesignerView extends StatefulWidget {
   /// The editor's keys (Alt+arrows, Ctrl+Z, Ctrl+D, Del) for the canvas.
   final KeyEventResult Function(KeyEvent event)? onKey;
 
+  /// The open page of each bar (Tabs or Wizard code → Tab or Step code),
+  /// kept by the editor for the session and shared by the canvas and the
+  /// Preview (formDesigner.md DS3.10, DS3.11); null: the first page.
+  final Map<String, String>? openPages;
+
+  /// Opens page [page] of bar [bar] (a header clicked, a Preview tab).
+  final void Function(String bar, String page)? onOpenPage;
+
   @override
   State<FormDesignerView> createState() => _FormDesignerViewState();
 }
@@ -115,6 +113,9 @@ class _FormDesignerViewState extends State<FormDesignerView> {
   bool _asUser = false;
   DesignerWidth _width = DesignerWidth.desktop;
   DesignerTool? _tool;
+
+  /// The width of the canvas' pane (the toolbar says when it scrolls).
+  double? _narrowPane;
 
   /// The thing dragged right now (a box or a sidebar entry); null: none.
   DesignerTool? _dragging;
@@ -578,6 +579,12 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           ),
         ),
         testId(
+          'designer.width.note',
+          Text(
+              '${_width.name} · ${_width.px.round()} px${_narrowPane != null && _narrowPane! < _width.px ? ', scrolls' : ''}',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+        ),
+        testId(
           'designer.asUser',
           Row(mainAxisSize: MainAxisSize.min, children: [
             Checkbox(
@@ -647,20 +654,21 @@ class _FormDesignerViewState extends State<FormDesignerView> {
   }
 
   Widget _previewForm(DesignerForm form, FormDescription description, Map<String, Object?>? values) {
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: _width.px ?? double.infinity),
-        child: testId(
-          'designer.preview',
-          FormRendererView(
-            key: ValueKey('preview.${form.code}.$_version.$_recordId.$_asUser'),
-            form: description,
-            entityId: _recordId,
-            initialValues: values == null ? null : Map<String, dynamic>.of(values),
-            preview: true,
-            previewAsUser: _asUser,
-          ),
+    return atDesignerWidth(
+      _width,
+      (_) => testId(
+        'designer.preview',
+        FormRendererView(
+          // rebuilt per version, record and mode; the open tab is the
+          // editor's (DS3.11: kept across rebuilds, shared with the canvas)
+          key: ValueKey('preview.${form.code}.$_version.$_recordId.$_asUser.${_width.name}'),
+          form: description,
+          entityId: _recordId,
+          initialValues: values == null ? null : Map<String, dynamic>.of(values),
+          preview: true,
+          previewAsUser: _asUser,
+          openTabs: widget.openPages == null ? null : Map.of(widget.openPages!),
+          onTabChanged: widget.onOpenPage,
         ),
       ),
     );
@@ -697,7 +705,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           dragging: _dragging != null,
           flash: _flash,
           hidden: _asUser ? const {} : _hidden,
-          width: _width.px,
+          width: _width,
           onSelect: (id) {
             _canvasFocus.requestFocus();
             setState(() => _refusal = null);
@@ -733,7 +741,18 @@ class _FormDesignerViewState extends State<FormDesignerView> {
             ),
           if (banner != null) banner,
           const Divider(height: 1),
-          Expanded(child: _preview ? _previewPane(form) : canvas),
+          Expanded(
+            child: LayoutBuilder(builder: (context, c) {
+              // the pane's width, for the toolbar's "scrolls" (FD83 A)
+              final w = c.maxWidth;
+              if (_narrowPane != w) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && _narrowPane != w) setState(() => _narrowPane = w);
+                });
+              }
+              return _preview ? _previewPane(form) : canvas;
+            }),
+          ),
         ]),
       ),
       const VerticalDivider(width: 1, thickness: 1),

@@ -86,6 +86,8 @@ class FormRefDescription implements FormNodeDescription {
   final List<String> reloadOnChangeOf;
   /// The stretch factor of its layout hints.
   final int stretch;
+  /// The column span of its layout hints in a GridLayout (1 by default).
+  final int columnSpan;
   /// The embedded form as drawn in each child; null when the configuration
   /// has no such form (nothing is drawn then).
   final FormDescription? embedded;
@@ -104,6 +106,7 @@ class FormRefDescription implements FormNodeDescription {
     this.editable = true,
     this.reloadOnChangeOf = const [],
     this.stretch = 0,
+    this.columnSpan = 1,
     this.embedded,
     String? childLabel,
   }) : childLabel = childLabel ?? form;
@@ -126,6 +129,7 @@ class FormRefDescription implements FormNodeDescription {
         if (!editable) 'editable': false,
         if (reloadOnChangeOf.isNotEmpty) 'reloadOnChangeOf': reloadOnChangeOf,
         if (stretch != 0) 'stretch': stretch,
+        if (columnSpan != 1) 'columnSpan': columnSpan,
         if (embedded != null) 'embedded': embedded!.toJson(),
         'childLabel': childLabel,
       };
@@ -144,6 +148,7 @@ class FormRefDescription implements FormNodeDescription {
       editable: json['editable'] as bool? ?? true,
       reloadOnChangeOf: [...?(json['reloadOnChangeOf'] as List?)?.cast<String>()],
       stretch: (json['stretch'] as num?)?.toInt() ?? 0,
+      columnSpan: (json['columnSpan'] as num?)?.toInt() ?? 1,
       embedded: embedded is Map ? FormDescription.fromJson(embedded.cast<String, Object?>()) : null,
       childLabel: json['childLabel'] as String?,
     );
@@ -233,9 +238,13 @@ class PieceLayoutDescription {
   /// HBoxLayout only: stays side by side on a compact container (phase 3-9,
   /// P11 A); else it stacks its children there.
   final bool keepInOneLine;
+  /// GridLayout only: one weight per column (`1 : 2`, phase D3b); empty:
+  /// equal widths.
+  final List<int> columnWeights;
 
   /// Creates a layout of [kind].
-  const PieceLayoutDescription(this.kind, {this.columns = 2, this.columnsWhenCompact = 1, this.keepInOneLine = false});
+  const PieceLayoutDescription(this.kind,
+      {this.columns = 2, this.columnsWhenCompact = 1, this.keepInOneLine = false, this.columnWeights = const []});
 
   /// The layout as JSON.
   Map<String, Object?> toJson() => {
@@ -243,6 +252,7 @@ class PieceLayoutDescription {
         if (kind == 'GridLayout') 'columns': columns,
         if (kind == 'GridLayout' && columnsWhenCompact != 1) 'columnsWhenCompact': columnsWhenCompact,
         if (keepInOneLine) 'keepInOneLine': true,
+        if (columnWeights.isNotEmpty) 'columnWeights': columnWeights,
       };
 
   /// Reads a layout; a missing one is [fallback].
@@ -253,7 +263,11 @@ class PieceLayoutDescription {
     return PieceLayoutDescription(json['kind'] as String,
         columns: columns < 1 ? 1 : columns,
         columnsWhenCompact: compact < 1 ? 1 : compact,
-        keepInOneLine: json['keepInOneLine'] == true);
+        keepInOneLine: json['keepInOneLine'] == true,
+        columnWeights: [
+          for (final w in (json['columnWeights'] as List?) ?? const [])
+            if (w is num) w.toInt() else if (w is String && int.tryParse(w.trim()) != null) int.parse(w.trim()),
+        ]);
   }
 }
 
@@ -301,6 +315,8 @@ class PieceDescription implements FormNodeDescription {
   /// The stretch factor of its layout hints (phase 3-9): its share in an
   /// HBoxLayout's width and, in a form that fills the window, of the height.
   final int stretch;
+  /// The column span of its layout hints in a GridLayout (phase D3b; 1 by default).
+  final int columnSpan;
 
   /// Creates a piece description.
   const PieceDescription({
@@ -316,6 +332,7 @@ class PieceDescription implements FormNodeDescription {
     this.holdsFields = false,
     this.label,
     this.stretch = 0,
+    this.columnSpan = 1,
     this.summary = true,
     this.afterFinish,
   });
@@ -343,6 +360,7 @@ class PieceDescription implements FormNodeDescription {
         if (holdsFields) 'holdsFields': true,
         if (label != null) 'label': label,
         if (stretch != 0) 'stretch': stretch,
+        if (columnSpan != 1) 'columnSpan': columnSpan,
         if (!summary) 'summary': false,
         if (afterFinish != null) 'afterFinish': afterFinish,
       };
@@ -364,6 +382,7 @@ class PieceDescription implements FormNodeDescription {
         holdsFields: json['holdsFields'] as bool? ?? false,
         label: json['label'] as String?,
         stretch: (json['stretch'] as num?)?.toInt() ?? 0,
+        columnSpan: (json['columnSpan'] as num?)?.toInt() ?? 1,
         summary: json['summary'] as bool? ?? true,
         afterFinish: json['afterFinish'] as String?,
       );
@@ -464,6 +483,9 @@ class ElementDescription implements FormNodeDescription {
   /// form that fills the window, of the free height; 0: none (an equal share).
   final int stretch;
 
+  /// The column span of its layout hints in a GridLayout (phase D3b; 1 by default).
+  final int columnSpan;
+
   /// The table's stored slots that the evaluation fills (title, empty, footer).
   List<PieceDescription> get tableSlots =>
       [if (tableTitle != null) tableTitle!, if (tableEmpty != null) tableEmpty!, if (tableFooter != null) tableFooter!];
@@ -506,6 +528,7 @@ class ElementDescription implements FormNodeDescription {
     this.tableEmpty,
     this.tableFooter,
     this.stretch = 0,
+    this.columnSpan = 1,
   }) : widget = widget ?? type.name;
 
   /// The attribute path the element reads and writes: its data binding,
@@ -644,6 +667,7 @@ class ElementDescription implements FormNodeDescription {
         if (tableEmpty != null) 'tableEmpty': tableEmpty!.toJson(),
         if (tableFooter != null) 'tableFooter': tableFooter!.toJson(),
         if (stretch != 0) 'stretch': stretch,
+        if (columnSpan != 1) 'columnSpan': columnSpan,
       };
 
   /// Reads a v1 description. Throws a [FormatException] on another
@@ -698,6 +722,7 @@ class ElementDescription implements FormNodeDescription {
       tableEmpty: piece(json['tableEmpty']),
       tableFooter: piece(json['tableFooter']),
       stretch: (json['stretch'] as num?)?.toInt() ?? 0,
+      columnSpan: (json['columnSpan'] as num?)?.toInt() ?? 1,
     );
   }
 

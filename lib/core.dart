@@ -28,6 +28,7 @@ export 'core/display.dart';
 export 'core/events.dart';
 export 'core/form_controller.dart';
 export 'core/form_data_source.dart';
+export 'core/grid_placement.dart';
 export 'core/like_pattern.dart';
 export 'core/list_model.dart';
 export 'core/list_source.dart';

@@ -102,8 +102,32 @@ void main() {
   // "Event" drawn above the content in the text role title, the year, date
   // and times in the Box when_grid with its GridLayout of 2 columns. New
   // picture (forms/eventForm.png); the evaluation fills the title as the
-  // server renders a slot (a Box with its words).
-  testWidgets('the demo form eventForm with its title matches its golden (light)', (tester) async {
+  // server renders a slot (a Box with its words). Phase D3b
+  // (formDesigner.md DS4.6): the same form with `year` across both columns
+  // by its span hint (forms/eventForm_yearSpan2.png): 2026 alone in row 1,
+  // then the date and 10:00, then 16:30.
+  Map<String, dynamic> withYearSpan(int span) {
+    final c = jsonDecode(jsonEncode(config)) as Map<String, dynamic>;
+    final f = (c['dataForms'] as List).firstWhere((f) => f['code'] == 'eventForm');
+    void walk(Object? n) {
+      if (n is Map) {
+        if (n['code'] == 'year' && n['kind'] == 'DataFormElement') {
+          n['hints'] = {'kind': 'LayoutHints', 'code': 'year_hints', 'stretch': 0, 'columnSpan': span};
+        }
+        n.values.forEach(walk);
+      } else if (n is List) {
+        n.forEach(walk);
+      }
+    }
+    walk(f['tree']);
+    return c;
+  }
+
+  for (final (file, eventForms) in [
+    ('eventForm', forms),
+    ('eventForm_yearSpan2', ConfiguredForms(AppConfigNode.fromJson(withYearSpan(2)))),
+  ]) {
+  testWidgets('the demo form eventForm with its title matches its golden $file (light)', (tester) async {
     installFakeGraphQl((op, vars) {
       final answer = backend(op, vars);
       if (answer == null) return null;
@@ -146,15 +170,16 @@ void main() {
               key: key,
               color: Colors.white,
               child: FormRendererView(
-                  form: forms.form('eventForm')!,
+                  form: eventForms.form('eventForm')!,
                   initialValues: const {'series': 2, 'year': 2026, 'date': '2026-03-14', 'start': '10:00', 'end': '16:30'})),
         ),
       ),
     ));
     await tester.pumpAndSettle();
     expect(byTestId('form.eventForm.title'), findsOneWidget);
-    await expectLater(find.byKey(key), matchesGoldenFile('forms/eventForm.png'));
+    await expectLater(find.byKey(key), matchesGoldenFile('forms/$file.png'));
   });
+  }
 
   // contactOverviewForm on two stored contacts (phase 3-6, renderables.md
   // RN15.13): since V0076 its five display elements are pieces (an Alert, a

@@ -21,6 +21,40 @@ import '../app_config_service.dart';
 import '../config_kinds.dart';
 import 'designer_model.dart';
 
+/// The widths of the width switch (FD19 A): only the canvas and the
+/// Preview get narrower; the width-class defaults do the rest. Desktop is at
+/// least 1024 px (FD83 A, DS3.11): on a narrower pane the canvas and the
+/// Preview scroll sideways.
+enum DesignerWidth {
+  desktop(1024),
+  tablet(768),
+  phone(390);
+
+  const DesignerWidth(this.px);
+
+  final double px;
+
+  /// The width drawn on a pane of [available] px: desktop takes the pane
+  /// when it is wider, tablet and phone are exact.
+  double on(double available) => this == desktop && available > px ? available : px;
+}
+
+/// Lays [child] out at [width] of the chosen width class (DS3.11): centred
+/// when the pane is wider, else in a sideways scroll view.
+Widget atDesignerWidth(DesignerWidth width, Widget Function(double px) child) => LayoutBuilder(builder: (context, c) {
+      final available = c.hasBoundedWidth ? c.maxWidth : width.px;
+      final px = width.on(available);
+      if (px <= available) {
+        return Align(alignment: Alignment.topCenter, child: SizedBox(width: px, child: child(px)));
+      }
+      return Scrollbar(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: px, height: c.hasBoundedHeight ? c.maxHeight : null, child: child(px)),
+        ),
+      );
+    });
+
 /// What the admin adds or moves on the canvas.
 sealed class DesignerTool {
   const DesignerTool();
@@ -119,7 +153,7 @@ class DesignerCanvas extends StatefulWidget {
     this.onDragStart,
     this.onDragEnd,
     this.onMenu,
-    this.width,
+    this.width = DesignerWidth.desktop,
   });
 
   final DesignerForm form;
@@ -162,8 +196,8 @@ class DesignerCanvas extends StatefulWidget {
   /// The right-click menu of a box at [position] (global).
   final void Function(DesignerBox box, Offset position)? onMenu;
 
-  /// The width of the chosen width class (desktop: null, as wide as there is).
-  final double? width;
+  /// The chosen width class (DS3.11): the canvas is drawn at its width.
+  final DesignerWidth width;
 
   @override
   State<DesignerCanvas> createState() => _DesignerCanvasState();
@@ -257,12 +291,12 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
           ),
         ),
     ]);
-    final scroll = SingleChildScrollView(
-      controller: _scroll,
-      padding: const EdgeInsets.all(16),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: w.width ?? 960), child: body),
+    final scroll = atDesignerWidth(
+      w.width,
+      (px) => SingleChildScrollView(
+        controller: _scroll,
+        padding: const EdgeInsets.all(16),
+        child: body,
       ),
     );
     return Stack(children: [

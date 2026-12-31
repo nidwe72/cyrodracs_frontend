@@ -13,6 +13,7 @@ import '../core/list_source.dart';
 import '../core/events.dart' show Subscription;
 import '../core/form_controller.dart';
 import '../core/form_data_source.dart';
+import '../core/grid_placement.dart';
 import '../core/list_model.dart';
 import '../core/reactions.dart';
 import '../core/record_model.dart';
@@ -171,6 +172,14 @@ class FormRendererView extends StatefulWidget {
   /// In [preview]: leave hidden pieces out, as the user sees the form.
   final bool previewAsUser;
 
+  /// The open tab of each Tabs by its key, kept by the caller across
+  /// rebuilds (the designer's Preview, formDesigner.md DS3.11; phase D3b);
+  /// null: the view keeps its own.
+  final Map<String, String>? openTabs;
+
+  /// A tab was opened: Tabs [tabsKey], Tab [tabKey] (the designer follows).
+  final void Function(String tabsKey, String tabKey)? onTabChanged;
+
   /// A child of a FormRef (renderables.md RN15.16 "3-10 built"; phase 3-10):
   /// only the content is drawn (no scroll view, actions, message or
   /// checking marker); the outer form validates, checks and saves it
@@ -222,6 +231,8 @@ class FormRendererView extends StatefulWidget {
     this.errorText,
     this.preview = false,
     this.previewAsUser = false,
+    this.openTabs,
+    this.onTabChanged,
     this.embedded = false,
     this.embeddedHooks,
     this.testScope,
@@ -1035,29 +1046,49 @@ class _FormRendererViewState extends State<FormRendererView> {
       if (compact && hbox && !layout.keepInOneLine) {
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes(p.children));
       }
-      final per = hbox ? p.children.length : (compact ? layout.columnsWhenCompact : layout.columns);
-      final step = per < 1 ? 1 : per;
+      if (hbox) {
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var j = 0; j < p.children.length; j++) _cell(p.children[j], flex: _stretchOf(p.children[j]), first: j == 0),
+        ]);
+      }
+      // a grid: the server's placement (row by row, a span that does not fit
+      // starts a new row; phase D3b), the columns by their weights
+      final columns = compact ? layout.columnsWhenCompact : layout.columns;
+      final weights = columnWeightsOf(compact ? const [] : layout.columnWeights, columns);
+      final placed = placeGrid([for (final c in p.children) _spanOf(c)], columns);
       final rows = <Widget>[];
-      for (var i = 0; i < p.children.length; i += step) {
-        final row = p.children.sublist(i, (i + step).clamp(0, p.children.length));
-        rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (var j = 0; j < step; j++)
-            if (j < row.length)
-              Expanded(
-                  flex: hbox ? _stretchOf(row[j]) : 1,
-                  child: Padding(
-                      // a gap between the cells of a row
-                      padding: EdgeInsets.only(left: j == 0 ? 0 : 16),
-                      child: KeyedSubtree(
-                          key: ValueKey('cell.${row[j].key}'),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes([row[j]])))))
-            else
-              const Expanded(child: SizedBox.shrink()),
-        ]));
+      for (final row in gridRows(placed)) {
+        final items = <Widget>[];
+        var at = 0;
+        for (final c in row) {
+          items.add(_cell(p.children[c.index],
+              flex: weights.sublist(c.column, c.column + c.span).fold(0, (a, b) => a + b), first: c.column == 0));
+          at = c.column + c.span;
+        }
+        if (at < columns) items.add(Expanded(flex: weights.sublist(at).fold(0, (a, b) => a + b), child: const SizedBox.shrink()));
+        rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: items));
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
     });
   }
+
+  /// One cell of a row: node [n] with its [flex], a gap before it unless [first].
+  Widget _cell(FormNodeDescription n, {required int flex, required bool first}) => Expanded(
+      flex: flex,
+      child: Padding(
+          // a gap between the cells of a row
+          padding: EdgeInsets.only(left: first ? 0 : 16),
+          child: KeyedSubtree(
+              key: ValueKey('cell.${n.key}'),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildNodes([n])))));
+
+  /// The column span hint of node [n] (1 without one).
+  static int _spanOf(FormNodeDescription n) => switch (n) {
+        ElementDescription e => e.columnSpan,
+        PieceDescription p => p.columnSpan,
+        FormRefDescription r => r.columnSpan,
+        _ => 1,
+      };
 
   /// The stretch hint of node [n] as a flex factor: an equal share (1) without one.
   static int _stretchOf(FormNodeDescription n) {
@@ -1070,8 +1101,8 @@ class _FormRendererViewState extends State<FormRendererView> {
 
   /// The open tab of each Tabs by its key; a Tabs without an entry (or whose
   /// entry is no longer drawn) opens its first visible tab. Not remembered
-  /// beyond this view (P134 A).
-  final Map<String, String> _openTabs = {};
+  /// beyond this view (P134 A), unless the caller keeps it ([FormRendererView.openTabs]).
+  late final Map<String, String> _openTabs = widget.openTabs ?? {};
 
   /// Is Tab [tab] drawn? Its own rule and those of its containers let it
   /// show and at least one piece inside is shown (a Tab whose pieces are all
@@ -1139,7 +1170,10 @@ class _FormRendererViewState extends State<FormRendererView> {
     final code = _scope;
     final shown = _shownTabs(tabs);
     final open = _openTab(tabs, shown);
-    void choose(String key) => setState(() => _openTabs[tabs.key] = key);
+    void choose(String key) {
+      setState(() => _openTabs[tabs.key] = key);
+      widget.onTabChanged?.call(tabs.key, key);
+    }
     Widget mark(PieceDescription t) => _tabHasError(t)
         ? Padding(
             padding: const EdgeInsets.only(left: 6),
@@ -1152,7 +1186,8 @@ class _FormRendererViewState extends State<FormRendererView> {
         return testId('form.$code.tabs.${tabs.key}', DropdownButton<String>(
           value: open,
           isExpanded: true,
-          onChanged: widget.preview ? null : (k) => k == null ? null : choose(k),
+          // the Preview switches tabs in every mode (DS3.11, phase D3b)
+          onChanged: (k) => k == null ? null : choose(k),
           items: [
             for (final t in shown)
               DropdownMenuItem(
@@ -1168,7 +1203,7 @@ class _FormRendererViewState extends State<FormRendererView> {
         child: Wrap(children: [
           for (final t in shown)
             testId('form.$code.tab.${t.key}', InkWell(
-              onTap: widget.preview && widget.previewAsUser ? null : () => choose(t.key),
+              onTap: () => choose(t.key),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
@@ -2315,7 +2350,9 @@ class _FormRendererViewState extends State<FormRendererView> {
       });
     }
     final w = _wizard;
-    if (w != null && !widget.preview) {
+    // the designer's Preview too (formDesigner.md DS3.11, phase D3b): its
+    // pane has a fixed height, so the phone layout fits
+    if (w != null) {
       // a wizard (phase 3-11; it never fills the window): on a compact
       // window the buttons stay at the bottom and the fields scroll above
       // them (P136 A); on a wide one the row stays under the fields
@@ -2371,8 +2408,10 @@ class _FormRendererViewState extends State<FormRendererView> {
       if (fill && !content.any((w) => w is FillSlot)) const FillSlot(flex: 1, child: SizedBox.shrink()),
                 if (widget.preview && wizard != null) ...[
                   // the Preview moves through the steps, without Finish (phase 3-11)
-                  const SizedBox(height: 8),
-                  _buildWizardButtons(wizard),
+                  if (buttons) ...[
+                    const SizedBox(height: 8),
+                    _buildWizardButtons(wizard),
+                  ],
                 ] else if (widget.preview) ...[
                   // the Preview has no Save (DS3.5)
                 ] else if (panel) ...[

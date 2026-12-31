@@ -179,6 +179,12 @@ class ConfiguredForms {
   /// The kind of a FormRef in the server's tree (phase 3-10).
   static const _formRefKind = 'FormRef';
 
+  /// The column span of a piece's layout hints (phase D3b): 1 without one.
+  static int _spanOf(Object? hints) {
+    final s = hints is Map ? (hints['columnSpan'] as num?)?.toInt() ?? 1 : 1;
+    return s < 1 ? 1 : s;
+  }
+
   /// A FormRef of the tree (phase 3-10): its properties and the embedded
   /// form as each child draws it ([_embedded]).
   static FormRefDescription _formRef(AppConfigNode forms, Map<String, dynamic> n) {
@@ -198,6 +204,7 @@ class ConfiguredForms {
       editable: n['editable'] as bool? ?? true,
       reloadOnChangeOf: {...strings(n['reloadOnChangeOf']), ...strings(n['autoReloadOnChangeOf'])}.toList(),
       stretch: hints is Map ? (hints['stretch'] as num?)?.toInt() ?? 0 : 0,
+      columnSpan: _spanOf(hints),
       embedded: formNode == null ? null : _embedded(forms, formNode, link),
       childLabel: formNode == null ? form : (formNode.formLabel ?? form),
     );
@@ -256,6 +263,7 @@ class ConfiguredForms {
       holdsFields: holds,
       label: kind == 'Tab' || kind == 'Step' ? n['label'] as String? : null,
       stretch: stretch,
+      columnSpan: _spanOf(hints),
       summary: kind == 'Wizard' ? n['summary'] as bool? ?? true : true,
       afterFinish: kind == 'Wizard' ? n['afterFinish'] as String? : null,
     );
@@ -308,6 +316,7 @@ class ConfiguredForms {
       tableEmpty: table ? _slotPiece(n['empty']) : null,
       tableFooter: table ? _slotPiece(n['footer']) : null,
       stretch: hints is Map ? (hints['stretch'] as num?)?.toInt() ?? 0 : 0,
+      columnSpan: _spanOf(hints),
       rowFormLabel: dataFormRef == null
           ? null
           : (forms.children.where((f) => f.label == dataFormRef).map((f) => f.formLabel).firstOrNull ?? dataFormRef),
