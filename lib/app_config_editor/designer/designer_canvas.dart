@@ -154,6 +154,8 @@ class DesignerCanvas extends StatefulWidget {
     this.onDragEnd,
     this.onMenu,
     this.width = DesignerWidth.desktop,
+    this.openPages = const {},
+    this.onOpenPage,
   });
 
   final DesignerForm form;
@@ -199,6 +201,14 @@ class DesignerCanvas extends StatefulWidget {
   /// The chosen width class (DS3.11): the canvas is drawn at its width.
   final DesignerWidth width;
 
+  /// The open page of each bar (Tabs or Wizard code → page code, DS3.10);
+  /// the page holding the selection is open in any case.
+  final Map<String, String> openPages;
+
+  /// Opens page [page] of bar [bar]: a header clicked, or held over while
+  /// dragging (DS3.10).
+  final void Function(String bar, String page)? onOpenPage;
+
   @override
   State<DesignerCanvas> createState() => _DesignerCanvasState();
 }
@@ -207,17 +217,35 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
   final ScrollController _scroll = ScrollController();
   Timer? _edge;
 
+  /// Holding a dragged thing over a page header opens that page after
+  /// [hoverDelay] (DS3.10; builder choice of phase D3b).
+  Timer? _hover;
+  String? _hoverPage;
+
+  /// How long a dragged thing is held over a header before its page opens.
+  static const hoverDelay = Duration(milliseconds: 600);
+
   @override
   void didUpdateWidget(DesignerCanvas old) {
     super.didUpdateWidget(old);
-    if (!widget.dragging) _stopEdge();
+    if (!widget.dragging) {
+      _stopEdge();
+      _stopHover();
+    }
   }
 
   @override
   void dispose() {
     _stopEdge();
+    _hover?.cancel();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _stopHover() {
+    _hover?.cancel();
+    _hover = null;
+    _hoverPage = null;
   }
 
   void _stopEdge() {
@@ -372,7 +400,7 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
     );
   }
 
-  Widget _place(DesignerSlot s, int index, {bool empty = false}) {
+  Widget _place(DesignerSlot s, int index, {bool empty = false, bool vertical = false}) {
     final id = '${s.gapId}.$index';
     final tool = w.tool;
     return _Gap(
@@ -381,6 +409,7 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
       slot: s,
       index: index,
       empty: empty,
+      vertical: vertical,
       tool: tool,
       verdict: tool == null ? null : w.verdicts[s],
       flash: w.flash == id,
@@ -411,16 +440,22 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
         child: Text(b.title + (b.mandatory ? ' *' : ''),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500), overflow: TextOverflow.ellipsis),
       ),
-      for (final badge in b.badges)
-        Padding(
-          padding: const EdgeInsets.only(left: 6),
-          child: testId(
-            'designer.box.${b.code}.badge',
-            Tooltip(
-              message: badge.startsWith('⚠') ? b.warnings.join('\n') : badge,
-              child: Text(badge, style: TextStyle(fontSize: 11, color: Colors.grey.shade800)),
-            ),
-          ),
+      if (b.badges.isNotEmpty)
+        // the badges wrap on a narrow canvas (phone width, cells of a row)
+        Flexible(
+          child: Wrap(alignment: WrapAlignment.end, children: [
+            for (final badge in b.badges)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: testId(
+                  'designer.box.${b.code}.badge',
+                  Tooltip(
+                    message: badge.startsWith('⚠') ? b.warnings.join('\n') : badge,
+                    child: Text(badge, style: TextStyle(fontSize: 11, color: Colors.grey.shade800)),
+                  ),
+                ),
+              ),
+          ]),
         ),
     ]);
     final card = Container(
@@ -444,7 +479,10 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
         for (final p in b.problems)
           testId('designer.box.${b.code}.problem', Text(p, style: TextStyle(fontSize: 11, color: Colors.red.shade700))),
         if (b.isTable) _columns(b),
-        for (final s in b.slots) Padding(padding: const EdgeInsets.only(top: 4), child: _slot(s)),
+        if (isPageBar(b))
+          Padding(padding: const EdgeInsets.only(top: 4), child: _pages(b))
+        else
+          for (final s in b.slots) Padding(padding: const EdgeInsets.only(top: 4), child: _slot(s)),
       ]),
     );
     Widget shown = Opacity(opacity: isHidden ? 0.45 : 1, child: card);
@@ -480,6 +518,180 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
       );
     }
     return testId('designer.box.${b.code}', _Shown(selected: selected, child: shown));
+  }
+
+  /// The pages of a Tabs or a Wizard (DS3.10, phase D3b): a bar of headers
+  /// with places between them and a ＋ after the last, then the open page
+  /// only. At phone width the bar wraps and says what users see.
+  Widget _pages(DesignerBox bar) {
+    final slot = bar.slots.firstWhere((s) => s.holds == PlaceHolds.tabs || s.holds == PlaceHolds.steps,
+        orElse: () => bar.slots.first);
+    final pages = pagesOf(bar);
+    final open = openPageOf(bar, w.selectedId, w.openPages);
+    final steps = bar.kind == 'Wizard';
+    final headers = <Widget>[
+      for (var i = 0; i < pages.length; i++) ...[
+        _place(slot, i, vertical: true),
+        _pageHeader(bar, pages[i], i, identical(pages[i], open), steps),
+      ],
+      _place(slot, pages.length, vertical: true),
+      testId(
+        'designer.pagebar.${bar.code}.add',
+        Tooltip(
+          message: steps ? 'add a step' : 'add a tab',
+          child: InkWell(
+            onTap: () => w.onPlace(AddKind(steps ? 'Step' : 'Tab'), slot, pages.length),
+            child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.add, size: 16)),
+          ),
+        ),
+      ),
+    ];
+    final phone = w.width == DesignerWidth.phone;
+    final index = open == null ? -1 : pages.indexOf(open);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      testId(
+        'designer.pagebar.${bar.code}',
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // the empty part of the bar selects the Tabs (or the Wizard)
+          onTap: bar.id == null ? null : () => w.onSelect(bar.id!),
+          child: Container(
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.blueGrey.shade200))),
+            child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 2, children: headers),
+          ),
+        ),
+      ),
+      if (phone)
+        testId(
+          'designer.pagebar.${bar.code}.phone',
+          Text(steps ? 'users see: Step ${index + 1} of ${pages.length}' : 'users see a dropdown here',
+              style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade600, fontStyle: FontStyle.italic)),
+        ),
+      if (open != null)
+        for (final s in open.slots) Padding(padding: const EdgeInsets.only(top: 4), child: _slot(s)),
+    ]);
+  }
+
+  /// The header of [page] on its bar: label (its code in italics with ⚠
+  /// without one), numbered for steps, the marks (dimmed 👁 when all its
+  /// pieces are hidden for the record, "empty: not shown to users", a red dot
+  /// for a problem inside). A click opens the page and selects it; it can be
+  /// dragged along the bar; a dragged piece held over it opens the page, a
+  /// drop on it puts the piece at the end of the page.
+  Widget _pageHeader(DesignerBox bar, DesignerBox page, int index, bool open, bool step) {
+    final marks = pageMarks(page, w.hidden);
+    final selected = page.id != null && page.id == w.selectedId;
+    final text = marks.noLabel ? page.code : page.label!;
+    final content = page.slots.where((s) => s.holds == PlaceHolds.fields).firstOrNull;
+    Widget header = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: selected ? Colors.blue.shade50 : null,
+        border: Border(bottom: BorderSide(color: open ? Colors.blue.shade600 : Colors.transparent, width: 2)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (marks.hidden)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Tooltip(message: 'every piece hidden for this record', child: const Icon(Icons.visibility_off, size: 13)),
+          ),
+        Text('${step ? '${index + 1} ' : ''}$text',
+            style: TextStyle(
+                fontSize: 13,
+                fontStyle: marks.noLabel ? FontStyle.italic : FontStyle.normal,
+                fontWeight: open ? FontWeight.w600 : FontWeight.normal)),
+        if (marks.noLabel)
+          testId(
+            'designer.page.${page.code}.noLabel',
+            Tooltip(
+              message: 'no label: users see the code',
+              child: Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Icon(Icons.warning_amber_rounded, size: 14, color: Colors.amber.shade800)),
+            ),
+          ),
+        if (marks.problem)
+          testId(
+            'designer.page.${page.code}.problem',
+            Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.circle, size: 8, color: Colors.red.shade600)),
+          ),
+        if (marks.empty)
+          testId(
+            'designer.page.${page.code}.empty',
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Text('empty: not shown to users', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+            ),
+          ),
+      ]),
+    );
+    header = Opacity(opacity: marks.hidden ? 0.45 : 1, child: header);
+    header = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: page.id == null
+          ? null
+          : () {
+              w.onOpenPage?.call(bar.code, page.code);
+              w.onSelect(page.id!);
+            },
+      onSecondaryTapDown: page.id == null || w.onMenu == null
+          ? null
+          : (d) {
+              w.onSelect(page.id!);
+              w.onMenu!(page, d.globalPosition);
+            },
+      child: header,
+    );
+    if (page.id != null) {
+      final tool = MovePiece(page);
+      header = Draggable<DesignerTool>(
+        data: tool,
+        onDragStarted: () => w.onDragStart?.call(tool),
+        onDragEnd: (_) => w.onDragEnd?.call(),
+        onDraggableCanceled: (_, __) => w.onDragEnd?.call(),
+        feedback: Material(
+          elevation: 4,
+          child: Container(padding: const EdgeInsets.all(8), color: Colors.blue.shade50, child: Text(text)),
+        ),
+        child: header,
+      );
+    }
+    // a piece held over the header opens the page; dropped, it goes to its end
+    final drawn = header;
+    header = DragTarget<DesignerTool>(
+      onWillAcceptWithDetails: (d) {
+        final t = d.data;
+        if (t is MovePiece && t.box.isPage) return false;
+        if (!open && _hoverPage != page.code) {
+          _hover?.cancel();
+          _hoverPage = page.code;
+          _hover = Timer(hoverDelay, () {
+            if (mounted && _hoverPage == page.code) w.onOpenPage?.call(bar.code, page.code);
+          });
+        }
+        return content != null;
+      },
+      onLeave: (_) {
+        if (_hoverPage == page.code) _stopHover();
+      },
+      onAcceptWithDetails: (d) {
+        _stopHover();
+        if (content == null) return;
+        final v = placeVerdict(content, d.data.placing);
+        if (v.ok) {
+          w.onPlace(d.data, content, content.pieces.length);
+        } else {
+          w.onRefuse(v.reason ?? 'not here', 'designer.page.${page.code}');
+        }
+      },
+      builder: (context, candidates, _) => Container(
+        decoration: candidates.isEmpty
+            ? null
+            : BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(3)),
+        child: drawn,
+      ),
+    );
+    return testId('designer.page.${page.code}', header);
   }
 
   /// A Table's columns as header boxes, reordered by dragging (DS4.16).
@@ -606,6 +818,7 @@ class _Gap extends StatefulWidget {
     required this.onRefuse,
     required this.onPlus,
     this.empty = false,
+    this.vertical = false,
   });
 
   final String id;
@@ -618,6 +831,10 @@ class _Gap extends StatefulWidget {
   final void Function(String reason, String placeId) onRefuse;
   final void Function(DesignerSlot slot, int index) onPlus;
   final bool empty;
+
+  /// A thin vertical bar between the cells of a row or the headers of a bar
+  /// (phase D3b); at least 8 px wide.
+  final bool vertical;
 
   @override
   State<_Gap> createState() => _GapState();
@@ -658,6 +875,33 @@ class _GapState extends State<_Gap> {
           color = Colors.transparent;
           height = widget.empty ? 22 : 8;
         }
+        if (widget.vertical) {
+          final wide = fits ? (over ? 14.0 : 10.0) : 8.0;
+          return MouseRegion(
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: Tooltip(
+              message: active && !v.ok ? (v.reason ?? '') : widget.slot.place,
+              waitDuration: const Duration(milliseconds: 600),
+              child: testId(
+                widget.id,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: tool != null ? () => _take(tool) : null,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    width: wide,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: color == Colors.transparent && _hover ? Colors.grey.shade300 : color,
+                        borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
         Widget? inner;
         if (fits && v.rule != null) {
           inner = Text('👁 ${v.rule}', style: TextStyle(fontSize: 10, color: over ? Colors.white : Colors.blue.shade900));
@@ -670,10 +914,13 @@ class _GapState extends State<_Gap> {
                   InkWell(onTap: () => widget.onPlus(widget.slot, widget.index), child: const Icon(Icons.add_circle_outline, size: 10))),
             ),
             if (widget.empty)
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(widget.slot.formContent ? '+ add to content' : widget.slot.tag,
-                    style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+              Flexible(
+                flex: 4,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(widget.slot.formContent ? '+ add to content' : widget.slot.tag,
+                      overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+                ),
               ),
             Expanded(child: Container(height: 1, color: _hover ? Colors.grey.shade500 : Colors.grey.shade200)),
           ]);

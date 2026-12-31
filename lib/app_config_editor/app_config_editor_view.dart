@@ -82,6 +82,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// The checker's warnings, for the canvas's ⚠ (designer mode).
   List<ConfigIssueInfo> _issues = const [];
 
+  /// The open page of each bar (Tabs or Wizard code → Tab or Step code) for
+  /// the editor session (formDesigner.md DS3.10; phase D3b): kept across
+  /// saves, undo and redo, shared by the canvas and the Preview.
+  final Map<String, String> _openPages = {};
+
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -411,7 +416,15 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     if (n.typeCode == 'FormContent') return null;
     // a piece of a form (a container too: the uses of every piece inside, DS4.4, a4)
     if (place.owner!.form && place.isPiece) {
-      return () => _deleteWithUses(n, place.owner!.id, place.container?.id);
+      // a page: its neighbour opens afterwards (DS3.10)
+      var after = place.container?.id;
+      if (n.typeCode == 'Tab' || n.typeCode == 'Step') {
+        final pages = [for (final c in place.container?.children ?? const <AppConfigNode>[]) if (c.typeCode == n.typeCode) c];
+        final i = pages.indexWhere((c) => c.id == n.id);
+        final neighbour = i + 1 < pages.length ? pages[i + 1] : (i > 0 ? pages[i - 1] : null);
+        after = neighbour?.id ?? after;
+      }
+      return () => _deleteWithUses(n, place.owner!.id, after);
     }
     return () async {
       final ok = await showDialog<bool>(
@@ -1171,6 +1184,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                     _askBeforeStep(nodeIds: nodeIds, bindings: bindings, parentId: parentId, slot: slot, action: action),
                 onMenu: _pieceMenu,
                 onKey: _commandKey,
+                openPages: _openPages,
+                onOpenPage: _openPage,
                 ),
               ),
             ),
@@ -1300,6 +1315,12 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           ? (n) => _deleteWithUses(n, owner.id, _placeAt(key)?.container?.id)
           : null,
     );
+  }
+
+  /// Opens page [page] of bar [bar] (DS3.10).
+  void _openPage(String bar, String page) {
+    if (_openPages[bar] == page) return;
+    setState(() => _openPages[bar] = page);
   }
 
   /// Selects the menu (`viewTree`) in tree mode (the banner's "add to menu …").

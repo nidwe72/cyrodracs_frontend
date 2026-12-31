@@ -743,4 +743,138 @@ void main() {
     expect(box('configEditor.formDelete').onChanged, isNull);
     expect(byTestId('configEditor.formHeight'), findsOneWidget);
   });
+
+  // ---------------------------------------------------------------------------
+  // D3b (formDesigner.md DS3.10, DS3.11, DS4.3, DS4.6, DS4.13)
+  // ---------------------------------------------------------------------------
+
+  Future<void> openContactForm(WidgetTester tester) async {
+    await expand(tester, 'default');
+    await expand(tester, 'dataForms');
+    await expand(tester, 'contactForm');
+    await expand(tester, 'contactForm_content');
+    await tapRow(tester, 'contactForm_tabs');
+    await designer(tester);
+  }
+
+  testWidgets('pages: contactForm shows Details only; a header opens its page; the tree selection opens it (DS3.10)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    expect(byTestId('designer.pagebar.contactForm_tabs'), findsOneWidget);
+    for (final p in ['tabDetails', 'tabAddresses', 'tabJobs', 'tabTagsEvents']) {
+      expect(byTestId('designer.page.$p'), findsOneWidget);
+    }
+    expect(byTestId('designer.box.firstName'), findsOneWidget);
+    expect(byTestId('designer.box.addresses'), findsNothing);
+    // places between the headers keep D2's ids
+    expect(byTestId('designer.gap.contactForm_tabs.0'), findsOneWidget);
+    expect(byTestId('designer.gap.contactForm_tabs.4'), findsOneWidget);
+
+    // the tree: phones on Addresses opens Addresses
+    await expand(tester, 'contactForm_tabs');
+    await expand(tester, 'tabAddresses');
+    await expand(tester, 'tabAddresses_content');
+    await tapRow(tester, 'phones');
+    expect(byTestId('designer.box.phones'), findsOneWidget);
+    expect(byTestId('designer.box.firstName'), findsNothing);
+
+    // a header opens its page and selects the Tab
+    await tester.tap(byTestId('designer.page.tabDetails'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.box.firstName'), findsOneWidget);
+    expect(byTestId('designer.box.addresses'), findsNothing);
+    await tester.tap(byTestId('designer.page.tabAddresses'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.box.addresses'), findsOneWidget);
+    expect(byTestId('designer.box.firstName'), findsNothing);
+
+    // a step keeps the open page: Addresses, then a duplicate saved
+    await tester.tap(byTestId('designer.page.tabAddresses'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.box.addresses'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'CopyNode'), hasLength(1));
+    expect(byTestId('designer.box.addresses'), findsOneWidget);
+  });
+
+  testWidgets('pages: the bar at phone width says what users see; ＋ adds a Tab tab1 without a label (DS3.10)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    await tester.tap(byTestId('designer.width'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('phone').last);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: byTestId('designer.pagebar.contactForm_tabs.phone'), matching: find.text('users see a dropdown here')),
+        findsOneWidget);
+    expect(find.descendant(of: byTestId('designer.width.note'), matching: find.textContaining('phone · 390 px')), findsOneWidget);
+
+    await tester.tap(byTestId('designer.pagebar.contactForm_tabs.add'));
+    await tester.pumpAndSettle();
+    // the label is asked when added, with "Skip for now"
+    await tester.tap(byTestId('requiredValues.skip.label'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('requiredValues.ok'));
+    await tester.pumpAndSettle();
+    final insert = link.calls.where((c) => c.operationName == 'InsertNode').single;
+    final input = insert.variables['input'] as Map;
+    expect(input['typeCode'], 'Tab');
+    expect(input['code'], 'tab1');
+    expect(input['position'], 4);
+  });
+
+  test('pages: the marks of a page and its open page (DS3.10)', () {
+    final json = config();
+    final f = (json['dataForms'] as List).firstWhere((f) => f['code'] == 'contactForm');
+    final tabs = (f['tree']['content']['children'] as List).first as Map;
+    final pages = tabs['children'] as List;
+    (pages[3] as Map).remove('label');
+    ((pages[3] as Map)['content'] as Map)['children'] = [];
+    final form = model('contactForm', json: json);
+    final bar = form.boxByCode('contactForm_tabs')!;
+    final tags = pagesOf(bar)[3];
+    final marks = pageMarks(tags, const {});
+    expect(marks.noLabel, isTrue);
+    expect(marks.empty, isTrue);
+    final details = pageMarks(pagesOf(bar)[0], {for (final b in pagesOf(bar)[0].slots.single.pieces) b.code});
+    expect(details.hidden, isTrue, reason: 'every piece hidden for the record: dimmed');
+    expect(openPageOf(bar, null, const {})!.code, 'tabDetails');
+    expect(openPageOf(bar, null, const {'contactForm_tabs': 'tabJobs'})!.code, 'tabJobs');
+    expect(openPageOf(bar, 552, const {'contactForm_tabs': 'tabJobs'})!.code, 'tabAddresses', reason: 'the selection wins');
+    expect(pagesShowing(form, 552), {'contactForm_tabs': 'tabAddresses'});
+    expect(newPageCode('tab', {'tab1'}), 'tab2');
+  });
+
+  testWidgets('the Preview at phone width switches tabs by its dropdown; the canvas follows (DS3.11)', (tester) async {
+    await pump(tester);
+    await openContactForm(tester);
+    await tester.tap(byTestId('designer.mode.preview'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.width'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('phone').last);
+    await tester.pumpAndSettle();
+    final dropdown = find.descendant(of: byTestId('form.contactForm.tabs.contactForm_tabs'), matching: find.byType(DropdownButton<String>));
+    expect(tester.widget<DropdownButton<String>>(dropdown).onChanged, isNotNull, reason: 'the Preview switches tabs');
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Addresses').last);
+    await tester.pumpAndSettle();
+    expect(byTestId('form.contactForm.tab.tabAddresses.content'), findsOneWidget);
+    await tester.tap(byTestId('designer.mode.canvas'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.box.addresses'), findsOneWidget, reason: 'the open page is shared');
+  });
+
+  testWidgets('desktop is at least 1024 px: on a narrow pane the canvas scrolls sideways (FD83 A)', (tester) async {
+    await pump(tester);
+    tester.view.physicalSize = const Size(1400, 1100);
+    await tester.pumpAndSettle();
+    await openContactForm(tester);
+    expect(find.descendant(of: byTestId('designer.width.note'), matching: find.text('desktop · 1024 px, scrolls')), findsOneWidget);
+    expect(tester.getSize(byTestId('designer.pagebar.contactForm_tabs')).width, greaterThan(900), reason: 'drawn at 1024 px, wider than the pane of about 760 px');
+  });
 }

@@ -796,6 +796,78 @@ List<(String kind, String? greyed)> pieceKindsFor(DesignerSlot slot) {
   return out;
 }
 
+// -----------------------------------------------------------------------------
+// Pages (DS3.10, phase D3b)
+// -----------------------------------------------------------------------------
+
+/// A bar of pages: a Tabs or a Wizard (its children are pages).
+bool isPageBar(DesignerBox b) => b.kind == 'Tabs' || b.kind == 'Wizard';
+
+/// The pages of bar [bar], in order.
+List<DesignerBox> pagesOf(DesignerBox bar) => [for (final s in bar.slots) ...s.pieces.where((p) => p.isPage)];
+
+/// Whether node [id] is [b], a piece inside it, one of its slots or a column
+/// of a Table inside it.
+bool holdsNode(DesignerBox b, int? id) {
+  if (id == null) return false;
+  if (b.id == id) return true;
+  bool slotHolds(DesignerSlot s) => s.id == id && !s.children;
+  if (b.slots.any(slotHolds) || b.columns.any((c) => c.id == id)) return true;
+  for (final p in b.inside) {
+    if (p.id == id || p.slots.any(slotHolds) || p.columns.any((c) => c.id == id)) return true;
+  }
+  return false;
+}
+
+/// The open page of [bar] (DS3.10): the page holding the selected node
+/// [selectedId], else the one kept in [openPages] (bar code → page code),
+/// else the first; null: no pages.
+DesignerBox? openPageOf(DesignerBox bar, int? selectedId, Map<String, String> openPages) {
+  final pages = pagesOf(bar);
+  if (pages.isEmpty) return null;
+  for (final p in pages) {
+    if (holdsNode(p, selectedId)) return p;
+  }
+  final kept = openPages[bar.code];
+  return pages.where((p) => p.code == kept).firstOrNull ?? pages.first;
+}
+
+/// The pages that must be open to show node [id] (bar code → page code),
+/// outermost first; empty when it stands on no page.
+Map<String, String> pagesShowing(DesignerForm form, int? id) {
+  final out = <String, String>{};
+  if (id == null) return out;
+  for (final bar in form.allBoxes.where(isPageBar)) {
+    for (final p in pagesOf(bar)) {
+      if (holdsNode(p, id)) out[bar.code] = p.code;
+    }
+  }
+  return out;
+}
+
+/// The marks of page [page] on its bar (DS3.10): [hidden] are the codes of
+/// the pieces hidden for the chosen record.
+({bool empty, bool hidden, bool problem, bool noLabel}) pageMarks(DesignerBox page, Set<String> hidden) {
+  final pieces = [for (final s in page.slots) ...s.pieces];
+  final all = page.inside.toList();
+  return (
+    empty: pieces.isEmpty,
+    hidden: pieces.isNotEmpty && pieces.every((p) => hidden.contains(p.code)),
+    problem: page.broken || page.warnings.isNotEmpty || all.any((b) => b.broken || b.warnings.isNotEmpty),
+    noLabel: page.label == null || page.label!.trim().isEmpty,
+  );
+}
+
+/// A new code for a page from [base] (`tab`, `step`) with the smallest free
+/// number from 1, as the server names the first Tab of a wrap (`tab1`).
+String newPageCode(String base, Set<String> taken) {
+  var n = 1;
+  while (taken.contains('$base$n')) {
+    n++;
+  }
+  return '$base$n';
+}
+
 /// A new code for a piece from [base] that form [taken] does not have
 /// yet: [base] itself, else with the smallest number (P92).
 String newCode(String base, Set<String> taken) {

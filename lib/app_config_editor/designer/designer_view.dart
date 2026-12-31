@@ -184,7 +184,10 @@ class _FormDesignerViewState extends State<FormDesignerView> {
   @override
   void didUpdateWidget(FormDesignerView old) {
     super.didUpdateWidget(old);
-    if (old.selectedId != widget.selectedId) _refusal = null;
+    if (old.selectedId != widget.selectedId) {
+      _refusal = null;
+      _followSelection();
+    }
     if (old.formNode.label != widget.formNode.label) {
       _tool = null;
       _recordId = null;
@@ -202,6 +205,25 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     _flashTimer?.cancel();
     _canvasFocus.dispose();
     super.dispose();
+  }
+
+  /// The open pages follow the selection (DS3.10): a piece selected in the
+  /// tree, by ↑ ↓, by undo or redo opens the pages it stands on; the editor
+  /// keeps them for the session.
+  void _followSelection() {
+    final form = _form;
+    final open = widget.onOpenPage;
+    if (form == null || open == null) return;
+    final kept = widget.openPages ?? const {};
+    final show = pagesShowing(form, widget.selectedId);
+    final changed = {for (final e in show.entries) if (kept[e.key] != e.value) e.key: e.value};
+    if (changed.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final e in changed.entries) {
+        open(e.key, e.value);
+      }
+    });
   }
 
   void _loadForm() {
@@ -392,7 +414,10 @@ class _FormDesignerViewState extends State<FormDesignerView> {
             properties: askedProperties(widget.kinds, kind),
             choices: (refersTo) => widget.service.fetchChoices(refersTo, ownerId: form.id));
         if (values == null || !mounted) return; // cancelled
-        final code = newCode(kind == tableKind ? 'table' : kind[0].toLowerCase() + kind.substring(1), form.codes);
+        // a Tab or Step from the bar's ＋: tab1, tab2 … (DS3.10, as the server's wrap)
+        final code = kind == 'Tab' || kind == 'Step'
+            ? newPageCode(kind.toLowerCase(), form.codes)
+            : newCode(kind == tableKind ? 'table' : kind[0].toLowerCase() + kind.substring(1), form.codes);
         await widget.step(
           'insert ${kindLabel(kind)} $code',
           () => widget.service.insertNode(
@@ -481,8 +506,8 @@ class _FormDesignerViewState extends State<FormDesignerView> {
   /// The first slot of [box] that takes pieces, for Enter and Alt+→
   /// (DS4.14): content before title; a Tabs or a Wizard: its first page's.
   DesignerSlot? _into(DesignerBox box) {
-    if (box.kind == 'Tabs' || box.kind == 'Wizard') {
-      final page = box.slots.firstOrNull?.pieces.firstOrNull;
+    if (isPageBar(box)) {
+      final page = openPageOf(box, widget.selectedId, widget.openPages ?? const {});
       return page == null ? null : _into(page);
     }
     final slots = [...box.slots]..sort((a, b) => _order(a).compareTo(_order(b)));
@@ -706,6 +731,8 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           flash: _flash,
           hidden: _asUser ? const {} : _hidden,
           width: _width,
+          openPages: widget.openPages ?? const {},
+          onOpenPage: widget.onOpenPage,
           onSelect: (id) {
             _canvasFocus.requestFocus();
             setState(() => _refusal = null);
