@@ -140,6 +140,15 @@ class AppConfigDetailPanel extends StatefulWidget {
   /// confirmation.
   final Future<void> Function(AppConfigNode node)? onDelete;
 
+  /// The choices of a select's `entityProviderRef` / `entityRendererRef`
+  /// with their grey hints (`configChoiceList`, formDesigner.md DS4.9,
+  /// FD87 D; phase D4b); null: the plain lists of codes.
+  final Future<List<ConfigChoice>> Function(String property)? choiceList;
+
+  /// "Create list …" of a select that lacks its list or renderer (DS4.9);
+  /// null: not offered.
+  final Future<void> Function()? onCreateList;
+
   const AppConfigDetailPanel({
     super.key,
     this.node,
@@ -151,6 +160,8 @@ class AppConfigDetailPanel extends StatefulWidget {
     this.pending,
     this.onDelete,
     this.extra,
+    this.choiceList,
+    this.onCreateList,
   });
 
   @override
@@ -1403,7 +1414,10 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
             const SizedBox(height: 12),
             _dataBindingField(),
           ],
-          if (showEntitySelectRefs) ...[
+          if (showEntitySelectRefs && widget.choiceList != null) ...[
+            // a select's list with hints (DS4.9, FD87 D): all of the entity's, nothing pre-selected
+            ..._selectListSection(n),
+          ] else if (showEntitySelectRefs) ...[
             const SizedBox(height: 12),
             _entityProviderRefDropdown(),
             const SizedBox(height: 12),
@@ -2248,6 +2262,92 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
         onChanged?.call();
       },
     );
+  }
+
+  /// The choices of a select's list and renderer, asked once per panel.
+  final Map<String, Future<List<ConfigChoice>>> _choiceLists = {};
+
+  Future<List<ConfigChoice>> _choicesOf(String property) =>
+      _choiceLists[property] ??= widget.choiceList!(property).catchError((Object _) => const <ConfigChoice>[]);
+
+  /// What the stored select lacks ("no list", "list x does not exist",
+  /// "no renderer"); null: nothing.
+  String? _selectLacks(AppConfigNode n) {
+    String? code(String collection, String? ref, String none, String word) {
+      if (ref == null || ref.isEmpty) return none;
+      final c = widget.root?.children.where((c) => c.isCollection && c.label == collection).firstOrNull;
+      if (c != null && !c.children.any((x) => x.label == ref)) return '$word $ref does not exist';
+      return null;
+    }
+    final parts = [
+      code('entityProviders', n.entityProviderRef, 'no list', 'list'),
+      code('entityRenderers', n.entityRendererRef, 'no renderer', 'renderer'),
+    ].whereType<String>();
+    return parts.isEmpty ? null : parts.join(', ');
+  }
+
+  /// The select's list section in the designer (DS4.9, FD87 D; D4b): ⚠
+  /// what is lacking, the provider and renderer choices with their grey
+  /// hints, and "Create list …" naming only what is missing.
+  List<Widget> _selectListSection(AppConfigNode n) {
+    final lacks = _selectLacks(n);
+    final noList = lacks != null && (lacks.contains('list'));
+    final noRenderer = lacks != null && (lacks.contains('renderer'));
+    Widget choice(String property, String label, String id, String? value, void Function(String?) set) =>
+        FutureBuilder<List<ConfigChoice>>(
+          future: _choicesOf(property),
+          builder: (context, snap) {
+            final choices = snap.data ?? const <ConfigChoice>[];
+            final codes = {for (final c in choices) c.code};
+            return testId(
+              id,
+              DropdownButtonFormField<String>(
+                key: ValueKey('$id.${snap.hasData}'),
+                isExpanded: true,
+                initialValue: value != null && codes.contains(value) ? value : null,
+                decoration: InputDecoration(labelText: label, isDense: true),
+                hint: const Text('(none)'),
+                selectedItemBuilder: (_) => [for (final c in choices) Text(c.code, overflow: TextOverflow.ellipsis)],
+                items: [
+                  for (final c in choices)
+                    DropdownMenuItem(
+                      value: c.code,
+                      child: testId(
+                        '$id.${c.code}',
+                        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          Text(c.code),
+                          if (c.grey != null)
+                            Text(c.grey!, style: TextStyle(fontSize: 11, color: Colors.grey.shade600), overflow: TextOverflow.ellipsis),
+                        ]),
+                      ),
+                    ),
+                ],
+                onChanged: (v) => setState(() => set(v)),
+              ),
+            );
+          },
+        );
+    return [
+      if (lacks != null) ...[
+        const SizedBox(height: 12),
+        testId('designer.list.lacks',
+            Text('⚠ $lacks', style: TextStyle(fontSize: 12, color: Colors.orange.shade900))),
+        if (widget.onCreateList != null)
+          testId(
+            'designer.list.create',
+            TextButton(
+              onPressed: _loading ? null : () => widget.onCreateList!(),
+              child: Text(noList && noRenderer ? 'Create list and renderer' : (noList ? 'Create list' : 'Create renderer')),
+            ),
+          ),
+      ],
+      const SizedBox(height: 12),
+      choice('entityProviderRef', 'List (provider)', 'designer.list.provider', _selectedEntityProviderRef,
+          (v) => _selectedEntityProviderRef = v),
+      const SizedBox(height: 12),
+      choice('entityRendererRef', 'Renderer', 'designer.list.renderer', _selectedEntityRendererRef,
+          (v) => _selectedEntityRendererRef = v),
+    ];
   }
 
   Widget _entityRendererRefDropdown() {

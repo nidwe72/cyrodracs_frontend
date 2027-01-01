@@ -237,7 +237,8 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final keepId = _place?.node.id;
     if (!await _pending.mayLeave(context)) return false;
     if (!mounted) return false;
-    _service.nextStep = name;
+    // an empty name: the server names the step ("create list allAddresses2")
+    _service.nextStep = name.isEmpty ? null : name;
     try {
       final tree = await run();
       if (tree == null || !mounted) return false;
@@ -1938,6 +1939,15 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           ? (n) => _deleteWithUses(n, owner.id, _placeAt(key)?.container?.id)
           : null,
       extra: owner != null && owner.form && node?.typeCode == 'DataFormElement' ? _layoutSection(owner.id, node?.id) : null,
+      // a select's list with hints and "Create list …" (DS4.9, FD87 D; D4b)
+      choiceList: owner != null && owner.form && node?.typeCode == 'DataFormElement' && node?.id != null
+          ? (property) => _service.fetchChoiceList('DataFormElement', property, formId: owner.id, pieceId: node!.id)
+          : null,
+      onCreateList: owner != null && owner.form && node?.typeCode == 'DataFormElement' && node?.id != null && _editable
+          ? () async {
+              await _step('', () => _service.createListFor(node!.id!));
+            }
+          : null,
     );
   }
 

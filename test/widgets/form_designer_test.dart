@@ -73,10 +73,10 @@ void main() {
         'referencedEntityType': null, 'bound': bound, 'suggestedLabel': label,
       };
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {List<Map<String, dynamic>> start = const []}) async {
     undoSteps = [];
     undoTargets = [];
-    added = [];
+    added = [...start];
     tidyUp = {'rule': null, 'note': null, 'outRows': [], 'inRows': [], 'kept': []};
     pasteAdds = [];
     pastePlan = {'allowed': true, 'reason': null, 'pieces': [], 'removedReloads': []};
@@ -94,7 +94,7 @@ void main() {
       if (extra != null) return extra;
       switch (name) {
         case 'AppConfigFields':
-          return {'appConfig': config()};
+          return {'appConfig': config(extraOverview: added)};
         case 'ConfigKinds':
           return {'configKinds': kindsJson};
         case 'EditSession':
@@ -1470,5 +1470,82 @@ void main() {
     expect(link.calls.where((c) => c.operationName == 'UndoEdit'), hasLength(1));
     expect(find.textContaining('Form contactOverviewForm2'), findsNothing);
     expect(find.textContaining('Form contactOverviewForm · '), findsOneWidget);
+  });
+
+  testWidgets('a select without a list: ⚠ on the canvas and in the panel, the choices with hints, Create list (DS4.9, FD87 D, b4)', (tester) async {
+    await pump(tester, start: [
+      {'kind': 'DataFormElement', 'id': 1710, 'code': 'partOf', 'editor': 'ENTITY_SELECT', 'binding': 'partOf', 'editable': true},
+    ]);
+    choiceLists['DataFormElement.entityProviderRef'] = [
+      {'code': 'allContacts', 'offered': true, 'note': null, 'hint': 'no filter'},
+      {'code': 'organisations', 'offered': true, 'note': null, 'hint': 'filter isOrganisation · used by partOf in contactForm'},
+    ];
+    choiceLists['DataFormElement.entityRendererRef'] = [
+      {'code': 'contactName', 'offered': true, 'note': null, 'hint': 'used by partOf in contactForm'},
+    ];
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    expect(byTestId('designer.box.partOf.noList'), findsOneWidget);
+    expect(byTestId('designer.box.website.noList'), findsNothing, reason: 'no select');
+    await tapBox(tester, 'partOf');
+    expect(find.descendant(of: byTestId('designer.list.lacks'), matching: find.text('⚠ no list, no renderer')), findsOneWidget);
+    final asked = link.calls.where((c) => c.operationName == 'ChoiceList').map((c) => c.variables).toList();
+    expect(asked.map((v) => v['property']), containsAll(['entityProviderRef', 'entityRendererRef']));
+    expect(asked.first['formId'], 1641);
+    expect(asked.first['pieceId'], 1710);
+
+    // all lists with their grey hints, nothing pre-selected (FD87 D)
+    await tester.ensureVisible(byTestId('designer.list.provider'));
+    await tester.tap(byTestId('designer.list.provider'));
+    await tester.pumpAndSettle();
+    expect(find.text('filter isOrganisation · used by partOf in contactForm'), findsWidgets);
+    expect(find.text('no filter'), findsWidgets);
+    await tester.tap(find.text('organisations').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(byTestId('designer.list.renderer'));
+    await tester.tap(byTestId('designer.list.renderer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('contactName').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save').first);
+    await tester.tap(find.text('Save').first);
+    await tester.pumpAndSettle();
+    final save = link.calls.lastWhere((c) => c.operationName == 'SetChildValues');
+    expect((save.variables['input'] as Map)['values'], containsAll([
+      {'typeCode': 'EntityProviderRef', 'code': 'organisations', 'enumValue': null},
+      {'typeCode': 'EntityRendererRef', 'code': 'contactName', 'enumValue': null},
+    ]));
+
+    // Create list: one step named by the server
+    await tapBox(tester, 'partOf');
+    await tester.ensureVisible(byTestId('designer.list.create'));
+    expect(find.descendant(of: byTestId('designer.list.create'), matching: find.text('Create list and renderer')), findsOneWidget);
+    await tester.tap(byTestId('designer.list.create'));
+    await tester.pumpAndSettle();
+    final create = link.calls.singleWhere((c) => c.operationName == 'CreateListFor').variables;
+    expect(create['inputId'], 1710);
+    expect((create['edit'] as Map).containsKey('step'), isFalse);
+  });
+
+  testWidgets('a dropped reference field sends no list: the select asks for it (FD87 D, b4)', (tester) async {
+    await pump(tester);
+    extraAnswer = (name, vars) => name == 'FormBindingProposals'
+        ? {'bindingProposals': {'entityLabel': 'Contact', 'completions': [
+            {...completion('partOf', editor: 'ENTITY_SELECT', label: 'Part of'), 'leaf': false, 'referencedEntityType': 'CONTACT'},
+          ], 'reverseLinks': []}}
+        : null;
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.field.partOf'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.gap.6'));
+    await tester.pumpAndSettle();
+    final insert = link.calls.singleWhere((c) => c.operationName == 'InsertNode').variables['input'] as Map;
+    final types = [for (final v in insert['values'] as List) (v as Map)['typeCode']];
+    expect(types, isNot(contains('EntityProviderRef')));
+    expect(types, isNot(contains('EntityRendererRef')));
+    expect(types, isNot(contains('ReloadOnChangeOf')));
   });
 }

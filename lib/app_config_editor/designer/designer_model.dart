@@ -228,8 +228,14 @@ class DesignerBox {
     this.allowAdd = true,
     this.allowEdit = true,
     this.allowDelete = true,
+    this.noList,
     this.json = const {},
   });
+
+  /// A select without a usable list (formDesigner.md DS4.9, FD87 D; phase
+  /// D4b): "no list", "no renderer", "list venuesOfOrganiser does not
+  /// exist"; null: it has both (or it is no select).
+  final String? noList;
 
   /// The kind (`DataFormElement`, `Table`, `Group` …).
   final String kind;
@@ -540,12 +546,21 @@ DesignerForm? designerForm(AppConfigNode formNode,
     final problem = n['bindingProblem'] as String?;
     if (problem != null) problems.add('binding ${binding ?? ''}: $problem');
     final provider = n['entityProviderRef'] as String?;
-    if (providers != null && provider != null && !providers.contains(provider)) {
-      problems.add('list $provider does not exist');
-    }
     final renderer = n['entityRendererRef'] as String?;
-    if (renderers != null && renderer != null && !renderers.contains(renderer)) {
-      problems.add('renderer $renderer does not exist');
+    final select = kind == inputKind && n['editor'] == 'ENTITY_SELECT';
+    final listMissing = providers != null && provider != null && !providers.contains(provider);
+    final rendererMissing = renderers != null && renderer != null && !renderers.contains(renderer);
+    // a select says what it lacks with ⚠ (DS4.9, D4b); other pieces stay red
+    String? noList;
+    if (select) {
+      noList = [
+        if (provider == null) 'no list' else if (listMissing) 'list $provider does not exist',
+        if (renderer == null) 'no renderer' else if (rendererMissing) 'renderer $renderer does not exist',
+      ].join(', ');
+      if (noList.isEmpty) noList = null;
+    } else {
+      if (listMissing) problems.add('list $provider does not exist');
+      if (rendererMissing) problems.add('renderer $renderer does not exist');
     }
     for (final r in const ['visibilityRule', 'validityRule', 'editabilityRule']) {
       final code = map(n[r])['expressionRef'] as String?;
@@ -596,6 +611,7 @@ DesignerForm? designerForm(AppConfigNode formNode,
       allowAdd: n['allowAdd'] as bool? ?? true,
       allowEdit: n['allowEdit'] as bool? ?? true,
       allowDelete: n['allowDelete'] as bool? ?? true,
+      noList: noList,
       json: n,
     );
     for (final s in box.slots) {

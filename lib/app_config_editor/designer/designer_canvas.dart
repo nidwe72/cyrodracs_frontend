@@ -571,6 +571,10 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
           Text(b.subtitle, style: TextStyle(fontSize: 11, color: Colors.grey.shade700), overflow: TextOverflow.ellipsis),
         for (final p in b.problems)
           testId('designer.box.${b.code}.problem', Text(p, style: TextStyle(fontSize: 11, color: Colors.red.shade700))),
+        // a select without its list (DS4.9, D4b): picked in the panel or made by "Create list"
+        if (b.noList != null)
+          testId('designer.box.${b.code}.noList',
+              Text('⚠ ${b.noList}: pick a list in the panel or create one', style: TextStyle(fontSize: 11, color: Colors.orange.shade900))),
         if (b.isTable) _columns(b),
         if (isPageBar(b))
           Padding(padding: const EdgeInsets.only(top: 4), child: _pages(b))
