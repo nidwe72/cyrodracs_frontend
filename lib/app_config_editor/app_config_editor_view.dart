@@ -454,7 +454,22 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     return hit;
   }
 
+  /// Why the selection cannot be deleted; null: it can. The only Step of a
+  /// Wizard stays (formDesigner.md DS4.10 G14; phase D4b).
+  String? get _deleteGreyed {
+    final boxes = _selectedBoxes;
+    for (final b in boxes) {
+      if (b.kind != 'Step') continue;
+      final wizard = b.slot?.owner;
+      if (wizard != null && pagesOf(wizard).every((p) => boxes.contains(p))) {
+        return 'a wizard needs a step: delete the wizard form instead';
+      }
+    }
+    return null;
+  }
+
   VoidCallback? get _deleteAction {
+    if (_deleteGreyed != null) return null;
     if (_several) return _editable ? _deleteSelection : null;
     final place = _place;
     if (!_editable || place == null || place.readOnly || place.owner == null) return null;
@@ -644,6 +659,15 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     return form?.children.where((c) => c.typeCode == 'FormContent' && c.id != null).firstOrNull?.id ?? id;
   }
 
+  /// "use for ＋ Add of a list" (formDesigner.md DS4.10; phase D4b): the
+  /// wizard form [formCode] becomes the add form of menu entry [list]; one step.
+  Future<void> _useForAdd(String formCode, AppConfigNode list) async {
+    final id = list.id;
+    if (id == null) return;
+    await _step('use $formCode for ＋ Add of ${list.label}',
+        () => _service.setChildValues(id, values: [ChildValueInput.text('ViewNodeAddFormRef', formCode)]));
+  }
+
   /// Opens form [code] in the designer (its content selected), after the
   /// leave question (a double-click on inline forms, DS4.21; D4b).
   Future<void> _openForm(String code) async {
@@ -785,7 +809,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     }
     if (!mounted) return;
     await showPieceMenu(context, at, [
-      PieceMenuEntry(id: 'delete', label: 'Delete', shortcut: 'Del', action: _deleteAction),
+      PieceMenuEntry(id: 'delete', label: 'Delete', shortcut: 'Del', action: _deleteAction, greyed: _deleteGreyed),
       PieceMenuEntry(
           id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', action: _duplicateAction, greyed: _duplicateGreyed),
       PieceMenuEntry(id: 'rename', label: 'Rename', shortcut: 'F2', action: _renameAction),
@@ -1036,7 +1060,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           Text('${boxes.length} selected', style: const TextStyle(fontWeight: FontWeight.w600)),
           button('wrap', 'Wrap in ▸', _editable ? (at) => _wrapMenu(at) : null),
           if (move != null) button('moveToPage', move.label, _editable ? (at) => _moveToPageEntry(at).first.action?.call() : null),
-          button('delete', 'Delete', _editable ? (_) => _deleteSelection() : null),
+          button('delete', 'Delete', _editable && _deleteGreyed == null ? (_) => _deleteSelection() : null),
         ]),
       ),
     );
@@ -1811,6 +1835,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                 onOpenMenu: _openMenu,
                 onDuplicateForPlace: _editable ? (use) => _duplicateForPlace(designerForm.label, use) : null,
                 onOpenForm: _openForm,
+                onUseForAdd: _editable ? (list) => _useForAdd(designerForm.label, list) : null,
                 askBeforeStep: ({nodeIds, bindings, required parentId, slot, required action}) =>
                     _askBeforeStep(nodeIds: nodeIds, bindings: bindings, parentId: parentId, slot: slot, action: action),
                 onMenu: _pieceMenu,

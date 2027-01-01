@@ -73,7 +73,8 @@ void main() {
         'referencedEntityType': null, 'bound': bound, 'suggestedLabel': label,
       };
 
-  Future<void> pump(WidgetTester tester, {List<Map<String, dynamic>> start = const []}) async {
+  Future<void> pump(WidgetTester tester,
+      {List<Map<String, dynamic>> start = const [], Map<String, dynamic> Function(Map<String, dynamic> c)? change}) async {
     undoSteps = [];
     undoTargets = [];
     added = [...start];
@@ -83,7 +84,7 @@ void main() {
     choiceLists = {};
     wizardProposal = {'code': 'xWizard', 'label': 'New x', 'steps': [], 'leftOut': []};
     extraAnswer = null;
-    configChange = null;
+    configChange = change;
     stepHurt = {'rules': [], 'fields': [], 'count': 0, 'capped': false, 'exampleId': null, 'exampleLabel': null};
     formUses = [
       {'code': 'contactOverviewForm', 'kind': 'FORM', 'holderId': 3001, 'holderCode': 'overview', 'holderType': 'ViewNode',
@@ -94,7 +95,8 @@ void main() {
       if (extra != null) return extra;
       switch (name) {
         case 'AppConfigFields':
-          return {'appConfig': config(extraOverview: added)};
+          final c = config(extraOverview: added);
+          return {'appConfig': configChange?.call(c) ?? c};
         case 'ConfigKinds':
           return {'configKinds': kindsJson};
         case 'EditSession':
@@ -1689,5 +1691,117 @@ void main() {
         'Tables, inline forms and buttons are left out'), findsOneWidget);
     expect(byTestId('designer.box.contact.notDrawn'), findsOneWidget);
     expect(byTestId('designer.box.number.notDrawn'), findsNothing);
+  });
+
+  test("a Step's code from its label (DS4.10 G14, b7)", () {
+    expect(stepCodeFrom('Notes', {'seriesAndYear'}), 'notes');
+    expect(stepCodeFrom('Series and year', {}), 'seriesAndYear');
+    expect(stepCodeFrom('Notes', {'notes'}), 'notes2');
+    expect(stepCodeFrom(null, {'step1'}), 'step2');
+    expect(stepCodeFrom('  ', {}), 'step1');
+  });
+
+  /// The demo's list Events for newEventWizard's banner (DS4.10).
+  Map<String, dynamic> withEventLists(Map<String, dynamic> c, {String? addForm}) {
+    c['entityProviders'] = [...(c['entityProviders'] as List), {'id': 95000, 'code': 'allEvents', 'entityType': 'EVENT'}];
+    c['viewNodes'] = [
+      {'id': 96000, 'code': 'events', 'type': 'ENTITY_LIST', 'label': 'Events', 'entityProviderRef': 'allEvents',
+       'dataFormRef': 'eventForm', 'addFormRef': addForm},
+    ];
+    return c;
+  }
+
+  Future<void> openWizard(WidgetTester tester) async {
+    await expand(tester, 'default');
+    await expand(tester, 'dataForms');
+    await expand(tester, 'newEventWizard');
+    await expand(tester, 'newEventWizard_content');
+    await tapRow(tester, 'eventSteps');
+    await designer(tester);
+  }
+
+  testWidgets("the Wizard's panel: after Finish with 'none'; the banner 'used by ＋ Add of the list Events' (DS4.10, b7)", (tester) async {
+    await pump(tester, change: (c) => withEventLists(c, addForm: 'newEventWizard'));
+    choiceLists['Wizard.afterFinish'] = [{'code': 'eventForm', 'offered': true, 'note': null, 'hint': null}];
+    extraAnswer = (name, vars) => name == 'ConfigUses' && vars['code'] == 'newEventWizard' && vars['formId'] == null
+        ? {'configUses': [
+            {'code': 'newEventWizard', 'kind': 'FORM', 'typeCode': 'ViewNodeAddFormRef', 'nodeId': 96001, 'holderId': 96000,
+             'holderCode': 'events', 'holderType': 'ViewNode', 'ownerId': 96000, 'ownerCode': 'events', 'ownerType': 'ViewNode',
+             'cleanedUp': false},
+          ]}
+        : null;
+    await openWizard(tester);
+    expect(find.descendant(of: byTestId('designer.banner.wizardUses'), matching: find.text('used by ＋ Add of the list Events')),
+        findsOneWidget);
+    expect(byTestId('designer.banner.unopened'), findsNothing);
+    expect(byTestId('pieceEditor.prop.summary'), findsOneWidget);
+    await tester.ensureVisible(byTestId('pieceEditor.prop.afterFinish'));
+    await tester.tap(byTestId('pieceEditor.prop.afterFinish'));
+    await tester.pumpAndSettle();
+    expect(byTestId('pieceEditor.prop.afterFinish.none'), findsWidgets);
+    expect(find.text('none: back to the list'), findsWidgets);
+    expect(byTestId('pieceEditor.prop.afterFinish.newEventWizard'), findsNothing);
+    await tester.tap(byTestId('pieceEditor.prop.afterFinish.none').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(byTestId('pieceEditor.save'));
+    await tester.tap(byTestId('pieceEditor.save'));
+    await tester.pumpAndSettle();
+    final save = link.calls.singleWhere((c) => c.operationName == 'SetChildValues');
+    expect((save.variables['input'] as Map)['values'], [
+      {'typeCode': 'WizardAfterFinish', 'code': null, 'enumValue': null},
+    ]);
+  });
+
+  testWidgets("an unused wizard form: 'use for ＋ Add of a list' names the lists of its entity (DS4.10, b7)", (tester) async {
+    await pump(tester, change: (c) => withEventLists(c, addForm: 'eventForm'));
+    await openWizard(tester);
+    expect(byTestId('designer.banner.unopened'), findsNothing);
+    expect(find.descendant(of: byTestId('designer.banner.useForAdd.events'), matching: find.text('Events (replaces eventForm)')),
+        findsOneWidget);
+    await tester.tap(byTestId('designer.banner.useForAdd.events'));
+    await tester.pumpAndSettle();
+    final set = link.calls.singleWhere((c) => c.operationName == 'SetChildValues').variables;
+    expect((set['input'] as Map)['id'], 96000);
+    expect((set['input'] as Map)['values'], [
+      {'typeCode': 'ViewNodeAddFormRef', 'code': 'newEventWizard', 'enumValue': null},
+    ]);
+    expect((set['edit'] as Map)['step'], 'use newEventWizard for ＋ Add of events');
+  });
+
+  testWidgets('a new Step from the bar ＋ takes its code from the label "Notes" (DS4.10 G14, b7)', (tester) async {
+    await pump(tester);
+    await openWizard(tester);
+    await tester.tap(byTestId('designer.pagebar.eventSteps.add'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: byTestId('requiredValues.value.label'), matching: find.byType(TextField)), 'Notes');
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('requiredValues.ok'));
+    await tester.pumpAndSettle();
+    final input = link.calls.singleWhere((c) => c.operationName == 'InsertNode').variables['input'] as Map;
+    expect(input['typeCode'], 'Step');
+    expect(input['code'], 'notes');
+    expect(input['values'], [{'typeCode': 'StepLabel', 'code': 'Notes', 'enumValue': null}]);
+  });
+
+  testWidgets("the only Step: Delete greyed 'a wizard needs a step' in the menu and by Del (DS4.10 G14, b7)", (tester) async {
+    await pump(tester, change: (c) {
+      final f = (c['dataForms'] as List).firstWhere((f) => f['code'] == 'newEventWizard');
+      final wizard = (f['tree']['content']['children'] as List).first as Map;
+      (wizard['children'] as List).removeRange(1, 3);
+      return c;
+    });
+    await openWizard(tester);
+    await tester.tap(byTestId('designer.page.seriesAndYear'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.page.seriesAndYear'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: byTestId('designer.menu.delete'), matching: find.text('a wizard needs a step: delete the wizard form instead')),
+        findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.delete.inside'), findsNothing);
+    expect(link.calls.where((c) => c.operationName == 'DeleteNode'), isEmpty);
   });
 }

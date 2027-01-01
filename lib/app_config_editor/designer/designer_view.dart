@@ -65,7 +65,12 @@ class FormDesignerView extends StatefulWidget {
     this.selectionBar,
     this.onDuplicateForPlace,
     this.onOpenForm,
+    this.onUseForAdd,
   });
+
+  /// "use for ＋ Add of a list": the wizard form becomes the add form of
+  /// the menu entry [viewNodeId] (DS4.10, D4b); null: not offered.
+  final void Function(AppConfigNode list)? onUseForAdd;
 
   /// Opens form [code] in the designer (a double-click on inline forms, DS4.21).
   final void Function(String code)? onOpenForm;
@@ -479,8 +484,11 @@ class _FormDesignerViewState extends State<FormDesignerView> {
             properties: askedProperties(widget.kinds, kind),
             choices: (refersTo) => widget.service.fetchChoices(refersTo, ownerId: form.id));
         if (values == null || !mounted) return; // cancelled
-        // a Tab or Step from the bar's ＋: tab1, tab2 … (DS3.10, as the server's wrap)
-        final code = kind == 'Tab' || kind == 'Step'
+        // a Tab from the bar's ＋: tab1, tab2 … (DS3.10, as the server's wrap); a Step's
+        // code from its label ("Notes" → notes), without one step1 … (DS4.10 G14, D4b)
+        final code = kind == 'Step'
+            ? stepCodeFrom(values.where((v) => v.typeCode == 'StepLabel').firstOrNull?.code, form.codes)
+            : kind == 'Tab'
             ? newPageCode(kind.toLowerCase(), form.codes)
             : newCode(kind == tableKind ? 'table' : kind[0].toLowerCase() + kind.substring(1), form.codes);
         await widget.step(
@@ -708,9 +716,82 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     );
   }
 
+  /// The menu entries (lists) whose provider's entity is [entity].
+  List<AppConfigNode> _listsOf(String? entity) {
+    if (entity == null) return const [];
+    final providers = {
+      for (final c in widget.root.children)
+        if (c.isCollection && c.label == 'entityProviders')
+          for (final p in c.children)
+            if (p.entityValue == entity) p.label,
+    };
+    final out = <AppConfigNode>[];
+    void walk(List<AppConfigNode> nodes) {
+      for (final n in nodes) {
+        if (n.isViewNode && n.entityProviderRef != null && providers.contains(n.entityProviderRef)) out.add(n);
+        walk(n.children);
+      }
+    }
+    for (final c in widget.root.children) {
+      if (c.isCollection && c.label == 'viewTree') walk(c.children);
+    }
+    return out;
+  }
+
+  String _listName(AppConfigNode list) =>
+      list.viewNodeLabel == null || list.viewNodeLabel!.isEmpty ? list.label : list.viewNodeLabel!;
+
+  /// A wizard form's banner (DS4.10, D4b): the lists whose ＋ Add opens it,
+  /// or, when none does, "use for ＋ Add of a list …" with the lists of the
+  /// same entity (one with an add form says what it replaces).
+  Widget? _wizardBanner(List<ConfigUseInfo> uses) {
+    final form = _form;
+    if (form == null || !form.isWizard) return null;
+    final adds = [for (final u in uses) if (u.typeCode == 'ViewNodeAddFormRef') u];
+    if (adds.isNotEmpty) {
+      final lists = {for (final l in _listsOf(form.entity)) l.label: l};
+      return testId(
+        'designer.banner.wizardUses',
+        Container(
+          color: Colors.blue.shade50,
+          padding: const EdgeInsets.all(8),
+          child: Text(
+            'used by ${adds.map((u) => '＋ Add of the list ${lists[u.holderCode] == null ? u.holderCode : _listName(lists[u.holderCode]!)}').join(', ')}',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      );
+    }
+    final lists = _listsOf(form.entity);
+    return testId(
+      'designer.banner.useForAdd',
+      Container(
+        color: Colors.amber.shade100,
+        padding: const EdgeInsets.all(8),
+        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+          Text(lists.isEmpty ? 'No user can reach it: no list shows ${form.entity ?? 'its entity'}.' : 'Not opened anywhere yet: use for ＋ Add of a list',
+              style: const TextStyle(fontSize: 12)),
+          for (final l in lists)
+            testId(
+              'designer.banner.useForAdd.${l.label}',
+              TextButton(
+                onPressed: widget.onUseForAdd == null ? null : () => widget.onUseForAdd!(l),
+                child: Text('${_listName(l)}${l.addFormRef == null || l.addFormRef!.isEmpty ? '' : ' (replaces ${l.addFormRef})'}'),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
   Widget? _banner() {
     final uses = _uses;
     if (uses == null) return null;
+    final wizard = _wizardBanner(uses);
+    if (wizard != null) {
+      final rest = uses.length < 2 ? null : _sharedBanner(uses);
+      return rest == null ? wizard : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [wizard, rest]);
+    }
     if (uses.isEmpty) {
       return testId(
         'designer.banner.unopened',
@@ -727,7 +808,13 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     }
     final inline = _inlineFormsBanner(uses);
     if (uses.length < 2) return inline;
-    final shared = testId(
+    final shared = _sharedBanner(uses);
+    return inline == null ? shared : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [shared, inline]);
+  }
+
+  /// "Used in n places", each a link with "Duplicate for this place" (DS4.11).
+  Widget _sharedBanner(List<ConfigUseInfo> uses) {
+    return testId(
       'designer.banner.shared',
       Container(
         color: Colors.blue.shade50,
@@ -753,7 +840,6 @@ class _FormDesignerViewState extends State<FormDesignerView> {
         ]),
       ),
     );
-    return inline == null ? shared : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [shared, inline]);
   }
 
   /// The link of the inline forms [holder] in form [owner] (from its tree).

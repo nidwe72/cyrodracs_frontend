@@ -1135,6 +1135,19 @@ UnwrapInfo unwrapInfo(DesignerBox box) {
   return UnwrapInfo(code: box.code, pieces: pieces, goes: goes, rule: rule, ruleTargets: targets, ownRules: own);
 }
 
+/// A Step's code from its label (formDesigner.md DS4.10 G14; phase D4b):
+/// "Notes" → `notes`, "Series and year" → `seriesAndYear`, a taken code
+/// gets the smallest free number; without a label `step1`, `step2` … (D3).
+String stepCodeFrom(String? label, Set<String> taken) {
+  final words = [for (final w in (label ?? '').split(RegExp(r'[^A-Za-z0-9]+'))) if (w.isNotEmpty) w];
+  if (words.isEmpty || !RegExp('^[A-Za-z]').hasMatch(words.first)) return newPageCode('step', taken);
+  final base = [
+    words.first.toLowerCase(),
+    for (final w in words.skip(1)) w[0].toUpperCase() + w.substring(1).toLowerCase(),
+  ].join();
+  return newCode(base, taken);
+}
+
 /// A new code for a piece from [base] that form [taken] does not have
 /// yet: [base] itself, else with the smallest number (P92).
 String newCode(String base, Set<String> taken) {
