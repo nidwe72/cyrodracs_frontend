@@ -878,12 +878,15 @@ class _FormDesignerViewState extends State<FormDesignerView> {
             ),
             // a copy of the form for this place only (DS4.11, D4b)
             if (u.nodeId != null && widget.onDuplicateForPlace != null)
+              // a small icon: the banner stays as high as before D4b
               testId(
                 'designer.banner.duplicateFor.${u.nodeId}',
-                TextButton(
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact, textStyle: const TextStyle(fontSize: 11)),
-                  onPressed: () => widget.onDuplicateForPlace!(u),
-                  child: const Text('Duplicate for this place'),
+                Tooltip(
+                  message: 'Duplicate for this place',
+                  child: InkWell(
+                    onTap: () => widget.onDuplicateForPlace!(u),
+                    child: Icon(Icons.call_split, size: 14, color: Colors.blue.shade700),
+                  ),
                 ),
               ),
           ],
