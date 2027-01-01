@@ -1298,14 +1298,34 @@ void main() {
     expect(undoSteps.first, 'tidy rules under Group name');
   });
 
-  testWidgets('a Tabs has no rule yet: its Rules section says it comes later (FD86 open)', (tester) async {
+  testWidgets('a Tabs has the normal Rules section: its rule is saved on the tab bar (FD86 A)', (tester) async {
     await pump(tester);
     await openContactForm(tester);
     // the bar's header (the middle of its box is a page's content)
     await tester.tapAt(tester.getTopLeft(byTestId('designer.box.contactForm_tabs')) + const Offset(30, 10));
     await tester.pumpAndSettle();
-    expect(byTestId('pieceEditor.rules.later'), findsOneWidget);
-    expect(byTestId('pieceEditor.rule.expression'), findsNothing);
+    expect(find.text('A rule on a whole tab bar comes later: give each tab its rule.'), findsNothing);
+    final expression = byTestId('pieceEditor.rule.expression');
+    await tester.ensureVisible(expression);
+    await tester.pumpAndSettle();
+    await tester.tap(expression);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('showJobs').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(byTestId('pieceEditor.save'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('pieceEditor.save'));
+    await tester.pumpAndSettle();
+    if (byTestId('designer.ask.ok').evaluate().isNotEmpty) {
+      await tester.tap(byTestId('designer.ask.ok'));
+      await tester.pumpAndSettle();
+    }
+    final save = link.calls.lastWhere((c) => c.operationName == 'SetChildValues');
+    expect((save.variables['input'] as Map)['values'], [
+      {'typeCode': 'VisibilityRule/VisibilityExpressionRef', 'code': 'showJobs', 'enumValue': null},
+      {'typeCode': 'VisibilityRule/VisibilityRulePath', 'code': null, 'enumValue': null},
+      {'typeCode': 'VisibilityRule/VisibilityRuleNegate', 'code': null, 'enumValue': null},
+    ]);
   });
 
   testWidgets("a Group's panel: its properties, Rules, Title and Layout, and Save (D3b)", (tester) async {

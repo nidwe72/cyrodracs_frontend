@@ -990,20 +990,8 @@ class _PiecePanelState extends State<PiecePanel> {
   /// The Rules section of a container (formDesigner.md DS4.19; D2b): its
   /// visibility rule hides every field inside; an expression or a path,
   /// "not" turns it round.
-  List<Widget> _rules(bool readOnly) => const {'Tabs', 'Wizard'}.contains(widget.node.typeCode)
-      ? [
-          // a rule on a whole tab bar or wizard is refused by the server for
-          // now (FD86, open): the section says so instead of failing on Save
-          const SizedBox(height: 8),
-          testId('pieceEditor.rules', Text('Rules', style: Theme.of(context).textTheme.titleSmall)),
-          testId(
-              'pieceEditor.rules.later',
-              Text('A rule on a whole ${widget.node.typeCode == 'Tabs' ? 'tab bar' : 'wizard'} comes later: '
-                  'give each ${widget.node.typeCode == 'Tabs' ? 'tab' : 'step'} its rule.',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600))),
-          const SizedBox(height: 8),
-        ]
-      : [
+  /// A Tabs' or Wizard's rule hides the whole bar or wizard (FD86 A).
+  List<Widget> _rules(bool readOnly) => [
         const SizedBox(height: 8),
         testId('pieceEditor.rules', Text('Rules', style: Theme.of(context).textTheme.titleSmall)),
         Text('Visible only when the rule holds; the fields inside are hidden with it.',
@@ -1075,8 +1063,7 @@ class _PiecePanelState extends State<PiecePanel> {
       const SizedBox(height: 8),
       if (!node.isEmptySlot && props.isEmpty) const Text('No properties.'),
       for (final p in props) Padding(padding: const EdgeInsets.only(bottom: 8), child: _field(p, readOnly)),
-      if (_hasRules || (widget.node.owner.form && const {'Tabs', 'Wizard'}.contains(widget.node.typeCode)))
-        ..._rules(readOnly),
+      if (_hasRules) ..._rules(readOnly),
       if (_error != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
