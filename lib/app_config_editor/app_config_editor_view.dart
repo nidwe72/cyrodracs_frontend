@@ -540,7 +540,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
 
   /// Why the selected piece cannot be duplicated; null: it can (D2-24).
   String? get _duplicateGreyed {
-    if (_several) return 'several pieces: Duplicate of a selection comes with D4';
+    if (_several) {
+      // a selection: copies after the last one (DS4.12, phase D4b)
+      final wizard = _selectedBoxes.where((b) => b.kind == 'Wizard').firstOrNull;
+      return wizard == null ? null : 'a wizard is its own form: make a new form';
+    }
     final n = _place?.node;
     if (n?.typeCode == 'Wizard') return 'a wizard is its own form: make a new form';
     return null;
@@ -552,6 +556,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   VoidCallback? get _duplicateAction {
     final place = _place;
     if (!_editable || place == null || !place.isPiece || place.readOnly || _duplicateGreyed != null) return null;
+    if (_several) return _duplicateSelection;
     final n = place.node;
     return () async {
       final before = _taken(place);
@@ -567,6 +572,36 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         return tree;
       }, selectId: () => newId);
     };
+  }
+
+  /// Ctrl+D on several selected pieces (formDesigner.md DS4.12; phase D4b):
+  /// one paste of copies right after the last one, in tree order; the
+  /// copies are selected afterwards.
+  Future<void> _duplicateSelection() async {
+    final boxes = _selectedBoxes;
+    final owner = _place?.owner;
+    if (boxes.length < 2 || owner == null) return;
+    final last = boxes.last;
+    final slot = last.slot;
+    final parent = slot?.parentId;
+    if (slot == null || parent == null) return;
+    final before = _modelOf(owner.id)?.codes ?? const <String>{};
+    var newIds = <int>[];
+    await _step('duplicate ${boxes.length} pieces', () async {
+      final tree = await _service.pasteNodes([for (final b in boxes) b.id!],
+          parentId: parent, slot: slot.slotName, position: slot.pieces.indexOf(last) + 1);
+      if (tree != null) newIds = _newPieces(tree, owner.id, before);
+      return tree;
+    }, selectIds: () => newIds);
+  }
+
+  /// The ids of the pieces of form [formId] in [tree] whose codes are not
+  /// in [before], in tree order (the copies of a paste).
+  List<int> _newPieces(AppConfigNode tree, int formId, Set<String> before) {
+    final kinds = _kinds;
+    if (kinds == null) return const [];
+    final form = _readModel(kinds, editorTree(tree, kinds), formId);
+    return [for (final b in form?.allBoxes ?? const <DesignerBox>[]) if (b.id != null && !before.contains(b.code)) b.id!];
   }
 
   /// The renderer or form node [ownerId] in the editor tree [shown].

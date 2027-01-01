@@ -60,6 +60,13 @@ void main() {
   late Map<String, dynamic> stepHurt;
   late List<Map<String, dynamic>> added;
   late Map<String, dynamic> tidyUp;
+  // D4b: what a paste adds to contactOverviewForm, the answers of the D4 queries
+  late List<Map<String, dynamic>> pasteAdds;
+  late Map<String, dynamic> pastePlan;
+  late Map<String, List<Map<String, dynamic>>> choiceLists;
+  late Map<String, dynamic> wizardProposal;
+  late Map<String, dynamic>? Function(String name, Map<String, dynamic> vars)? extraAnswer;
+  late Map<String, dynamic> Function(Map<String, dynamic> c)? configChange;
 
   Map<String, dynamic> completion(String segment, {bool bound = false, String? editor, String? label}) => {
         'segment': segment, 'javaType': 'java.lang.String', 'leaf': true, 'suggestedElementType': editor,
@@ -71,12 +78,20 @@ void main() {
     undoTargets = [];
     added = [];
     tidyUp = {'rule': null, 'note': null, 'outRows': [], 'inRows': [], 'kept': []};
+    pasteAdds = [];
+    pastePlan = {'allowed': true, 'reason': null, 'pieces': [], 'removedReloads': []};
+    choiceLists = {};
+    wizardProposal = {'code': 'xWizard', 'label': 'New x', 'steps': [], 'leftOut': []};
+    extraAnswer = null;
+    configChange = null;
     stepHurt = {'rules': [], 'fields': [], 'count': 0, 'capped': false, 'exampleId': null, 'exampleLabel': null};
     formUses = [
       {'code': 'contactOverviewForm', 'kind': 'FORM', 'holderId': 3001, 'holderCode': 'overview', 'holderType': 'ViewNode',
        'ownerId': 3001, 'ownerCode': 'overview', 'ownerType': 'ViewNode', 'cleanedUp': false},
     ];
     link = installFakeGraphQl((name, vars) {
+      final extra = extraAnswer?.call(name, vars);
+      if (extra != null) return extra;
       switch (name) {
         case 'AppConfigFields':
           return {'appConfig': config()};
@@ -149,7 +164,15 @@ void main() {
         case 'SetLayout':
         case 'SetNodeHints':
         case 'ApplyRuleTidyUp':
+        case 'Paste':
+        case 'DuplicateFormForPlace':
+        case 'CreateListFor':
+        case 'NewWizardFromForm':
           final field = switch (name) {
+            'Paste' => 'pasteConfigNodes',
+            'DuplicateFormForPlace' => 'duplicateFormForPlace',
+            'CreateListFor' => 'createListFor',
+            'NewWizardFromForm' => 'newWizardFromForm',
             'DeleteNodes' => 'deleteConfigNodes',
             'SetNodesValues' => 'setConfigNodesValues',
             'WrapNodes' => 'wrapConfigNodes',
@@ -175,15 +198,23 @@ void main() {
             added.add({'kind': 'DataFormElement', 'id': 1700, 'code': 'email', 'editor': 'INPUT_EMAIL', 'binding': 'email',
                 'label': 'Email', 'editable': true});
           }
+          if (name == 'Paste') added.addAll(pasteAdds);
           if (name == 'CopyNode') {
             added.add({'kind': 'DataFormElement', 'id': 1701, 'code': 'website2', 'editor': 'INPUT_STRING', 'binding': 'website',
                 'editable': true});
           }
-          return {field: config(version: 'v:${undoSteps.length + 1}', extraOverview: added)};
+          final changed = config(version: 'v:${undoSteps.length + 1}', extraOverview: added);
+          return {field: configChange?.call(changed) ?? changed};
         case 'EntityTypeNames':
           return {'entityTypeNames': ['CONTACT', 'TAG']};
         case 'RuleTidyUp':
           return {'configRuleTidyUp': tidyUp};
+        case 'ChoiceList':
+          return {'configChoiceList': choiceLists['${vars['kind']}.${vars['property']}'] ?? <Map<String, dynamic>>[]};
+        case 'PastePlan':
+          return {'configPastePlan': pastePlan};
+        case 'WizardProposal':
+          return {'configWizardProposal': wizardProposal};
         default:
           return null;
       }
@@ -971,10 +1002,10 @@ void main() {
     });
     expect(find.descendant(of: byTestId('designer.selectionBar'), matching: find.text('3 selected')), findsOneWidget);
     expect(byTestId('designer.batchPanel'), findsOneWidget);
-    // Ctrl+D greyed in the menu
+    // Duplicate is offered for the selection since D4 (DS4.12); its test is 'Ctrl+D on a selection'
     await tester.tap(byTestId('designer.box.active'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    expect(find.descendant(of: byTestId('designer.menu.duplicate'), matching: find.textContaining('comes with D4')), findsOneWidget);
+    expect(find.descendant(of: byTestId('designer.menu.duplicate'), matching: find.textContaining('comes with D4')), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
@@ -1339,5 +1370,44 @@ void main() {
     expect(byTestId('designer.group.title'), findsOneWidget);
     expect(byTestId('designer.layout.kind'), findsOneWidget);
     expect(byTestId('pieceEditor.save'), findsOneWidget);
+  });
+
+  // ---------------------------------------------------------------------------
+  // D4b (formDesigner.md DS4.9–DS4.12, DS4.21, DS4.22; phase D4b)
+  // ---------------------------------------------------------------------------
+
+  Future<void> ctrl(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Ctrl+D on a selection: one paste after the last one, one step, the copies selected (DS4.12, b2)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tapBox(tester, 'kind');
+    await withKey(tester, LogicalKeyboardKey.controlLeft, () async {
+      await tester.tap(byTestId('designer.box.active'));
+      await tester.pump();
+      await tester.tap(byTestId('designer.box.website'));
+      await tester.pump();
+    });
+    pasteAdds = [
+      for (final (i, c) in [(1801, 'kind2'), (1802, 'active2'), (1803, 'website2')])
+        {'kind': 'DataFormElement', 'id': i, 'code': c, 'editor': 'INPUT_STRING', 'binding': 'website', 'editable': true},
+    ];
+    await ctrl(tester, LogicalKeyboardKey.keyD);
+    final paste = link.calls.singleWhere((c) => c.operationName == 'Paste').variables;
+    expect((paste['ids'] as List).length, 3);
+    expect(paste['position'], 6, reason: 'right after website, the last of the six');
+    expect((paste['edit'] as Map)['step'], 'duplicate 3 pieces');
+    expect(link.calls.where((c) => c.operationName == 'CopyNode'), isEmpty);
+    expect(find.descendant(of: byTestId('designer.selectionBar'), matching: find.text('3 selected')), findsOneWidget);
+    for (final c in ['kind2', 'active2', 'website2']) {
+      expect(byTestId('designer.box.$c'), findsOneWidget);
+    }
   });
 }

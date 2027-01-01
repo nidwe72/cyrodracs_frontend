@@ -444,7 +444,8 @@ class ConfigEditStepInfo {
 /// FD49 A, FD60 A, FD66 A): the new visibility rules a step puts on fields,
 /// those fields, and the stored records that would lose a value.
 class StepHurtInfo {
-  const StepHurtInfo({this.rules = const [], this.fields = const [], this.count = 0, this.capped = false, this.exampleId, this.exampleLabel});
+  const StepHurtInfo(
+      {this.rules = const [], this.fields = const [], this.count = 0, this.capped = false, this.exampleId, this.exampleLabel, this.exampleCount});
 
   factory StepHurtInfo.fromJson(Map<String, dynamic> j) => StepHurtInfo(
         rules: [for (final r in (j['rules'] as List?) ?? const []) '$r'],
@@ -453,6 +454,7 @@ class StepHurtInfo {
         capped: j['capped'] as bool? ?? false,
         exampleId: (j['exampleId'] as num?)?.toInt(),
         exampleLabel: j['exampleLabel'] as String?,
+        exampleCount: (j['exampleCount'] as num?)?.toInt(),
       );
 
   final List<String> rules;
@@ -461,6 +463,10 @@ class StepHurtInfo {
   final bool capped;
   final int? exampleId;
   final String? exampleLabel;
+
+  /// The limit mode (formDesigner.md DS4.21, D4): the example's number of
+  /// children; null in the visibility mode.
+  final int? exampleCount;
 
   /// The step gives no field a new rule: nothing to ask.
   bool get none => rules.isEmpty;
@@ -482,6 +488,132 @@ class KindChangeInfo {
   final String? reason;
   final List<String> removes;
   final List<String> warnings;
+}
+
+/// One choice of a property (`configChoiceList`, formDesigner.md DS4.9,
+/// DS4.10, DS4.21; phase D4a): its [code], whether it is [offered] (a
+/// greyed one is shown with its reason), the grey line of a form ([note])
+/// or of a list or renderer ([hint]).
+class ConfigChoice {
+  const ConfigChoice({required this.code, this.offered = true, this.note, this.hint});
+
+  factory ConfigChoice.fromJson(Map<String, dynamic> j) => ConfigChoice(
+        code: j['code'] as String? ?? '',
+        offered: j['offered'] as bool? ?? true,
+        note: j['note'] as String?,
+        hint: j['hint'] as String?,
+      );
+
+  final String code;
+  final bool offered;
+  final String? note;
+  final String? hint;
+
+  /// The grey line shown under the entry: the note or the hint.
+  String? get grey => note ?? hint;
+
+  /// The links a form choice names in its note ("link contact" → contact,
+  /// "link employee or employer · …" → employee, employer).
+  List<String> get links {
+    final n = note;
+    if (n == null || !n.startsWith('link ')) return const [];
+    final first = n.substring(5).split(' · ').first;
+    return [for (final l in first.split(' or ')) if (l.trim().isNotEmpty) l.trim()];
+  }
+}
+
+/// One line of a paste plan per pasted piece (formDesigner.md DS4.12):
+/// `FITS`, `MATCHED`, `RULE` (yellow), `MISSING`, `LINK`, `TWIN` (red).
+class PasteLineInfo {
+  const PasteLineInfo({required this.sourceCode, required this.code, required this.line, this.words});
+
+  factory PasteLineInfo.fromJson(Map<String, dynamic> j) => PasteLineInfo(
+        sourceCode: j['sourceCode'] as String? ?? '',
+        code: j['code'] as String? ?? '',
+        line: j['line'] as String? ?? 'FITS',
+        words: j['words'] as String?,
+      );
+
+  final String sourceCode;
+
+  /// The piece's code in the target form.
+  final String code;
+  final String line;
+  final String? words;
+
+  bool get red => const {'MISSING', 'LINK', 'TWIN'}.contains(line);
+  bool get yellow => const {'MATCHED', 'RULE'}.contains(line);
+}
+
+/// What a paste would do (`configPastePlan`): refused with a [reason], or
+/// the lines per piece and the reload entries it removes.
+class PastePlanInfo {
+  const PastePlanInfo({required this.allowed, this.reason, this.pieces = const [], this.removedReloads = const []});
+
+  factory PastePlanInfo.fromJson(Map<String, dynamic> j) => PastePlanInfo(
+        allowed: j['allowed'] as bool? ?? false,
+        reason: j['reason'] as String?,
+        pieces: [for (final p in (j['pieces'] as List?) ?? const []) if (p is Map) PasteLineInfo.fromJson(p.cast<String, dynamic>())],
+        removedReloads: [for (final r in (j['removedReloads'] as List?) ?? const []) '$r'],
+      );
+
+  final bool allowed;
+  final String? reason;
+  final List<PasteLineInfo> pieces;
+  final List<String> removedReloads;
+}
+
+/// One piece of a proposed wizard step (formDesigner.md DS4.22).
+class WizardPieceInfo {
+  const WizardPieceInfo({required this.id, required this.code, this.ticked = true, this.reason});
+
+  factory WizardPieceInfo.fromJson(Map<String, dynamic> j) => WizardPieceInfo(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        code: j['code'] as String? ?? '',
+        ticked: j['ticked'] as bool? ?? true,
+        reason: j['reason'] as String?,
+      );
+
+  final int id;
+  final String code;
+  final bool ticked;
+  final String? reason;
+}
+
+/// One proposed step of a new wizard.
+class WizardStepInfo {
+  const WizardStepInfo({this.label, this.code, this.ticked = true, this.reason, this.pieces = const []});
+
+  factory WizardStepInfo.fromJson(Map<String, dynamic> j) => WizardStepInfo(
+        label: j['label'] as String?,
+        code: j['code'] as String?,
+        ticked: j['ticked'] as bool? ?? true,
+        reason: j['reason'] as String?,
+        pieces: [for (final p in (j['pieces'] as List?) ?? const []) if (p is Map) WizardPieceInfo.fromJson(p.cast<String, dynamic>())],
+      );
+
+  final String? label;
+  final String? code;
+  final bool ticked;
+  final String? reason;
+  final List<WizardPieceInfo> pieces;
+}
+
+/// The proposal of "New wizard from this form" (`configWizardProposal`).
+class WizardProposalInfo {
+  const WizardProposalInfo({required this.code, this.label, this.steps = const [], this.leftOut = const []});
+
+  factory WizardProposalInfo.fromJson(Map<String, dynamic> j) => WizardProposalInfo(
+        code: j['code'] as String? ?? '',
+        label: j['label'] as String?,
+        steps: [for (final s in (j['steps'] as List?) ?? const []) if (s is Map) WizardStepInfo.fromJson(s.cast<String, dynamic>())],
+        leftOut: [for (final r in (j['leftOut'] as List?) ?? const []) if (r is Map) TidyRowInfo.fromJson(r.cast<String, dynamic>())],
+      );
+
+  final String code;
+  final String? label;
+  final List<WizardStepInfo> steps;
+  final List<TidyRowInfo> leftOut;
 }
 
 class BindingProposalResponse {
@@ -857,11 +989,14 @@ class AppConfigService {
     String? expressionRef,
     String? path,
     bool? not,
+    int? formRefId,
+    int? min,
+    int? max,
   }) async {
     final result = await _client.query(QueryOptions(
       document: gql(r'''
         query StepHurt($input: StepHurtInput!) {
-          recordsAStepWouldHurt(input: $input) { rules fields count capped exampleId exampleLabel }
+          recordsAStepWouldHurt(input: $input) { rules fields count capped exampleId exampleLabel exampleCount }
         }
       '''),
       variables: {
@@ -875,6 +1010,9 @@ class AppConfigService {
           if (expressionRef != null) 'expressionRef': expressionRef,
           if (path != null) 'path': path,
           if (not != null) 'not': not,
+          if (formRefId != null) 'formRefId': formRefId,
+          if (min != null) 'min': min,
+          if (max != null) 'max': max,
         },
       },
       fetchPolicy: FetchPolicy.noCache,
@@ -897,6 +1035,139 @@ class AppConfigService {
     ));
     if (result.hasException) throw Exception(_errorText(result.exception!));
     return [for (final c in (result.data?['configChoices'] as List?) ?? const []) '$c'];
+  }
+
+  // ---------------------------------------------------------------------------
+  // D4 (formDesigner.md DS4.9–DS4.12, DS4.21, DS4.22; phase D4b, the calls
+  // of RD4A)
+  // ---------------------------------------------------------------------------
+
+  /// The choices of property [property] of a piece of [kind] standing in
+  /// form [formId] (`FormRef.form`, `Table.dataFormRef`, `Wizard.afterFinish`,
+  /// `DataFormElement.entityProviderRef` / `entityRendererRef`); [pieceId]
+  /// the piece (null while adding), [binding] the field of an Input being added.
+  Future<List<ConfigChoice>> fetchChoiceList(String kind, String property,
+      {required int formId, int? pieceId, String? binding}) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query ChoiceList($kind: String!, $property: String!, $formId: Int!, $pieceId: Int, $binding: String) {
+          configChoiceList(kind: $kind, property: $property, formId: $formId, pieceId: $pieceId, binding: $binding) {
+            code offered note hint
+          }
+        }
+      '''),
+      variables: {
+        'kind': kind,
+        'property': property,
+        'formId': formId,
+        if (pieceId != null) 'pieceId': pieceId,
+        if (binding != null) 'binding': binding,
+      },
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    return [
+      for (final c in (result.data?['configChoiceList'] as List?) ?? const [])
+        if (c is Map) ConfigChoice.fromJson(c.cast<String, dynamic>()),
+    ];
+  }
+
+  /// What pasting the pieces [ids] into ([parentId], [slot]) at [position]
+  /// would do, without a write (DS4.12).
+  Future<PastePlanInfo> fetchPastePlan(List<int> ids, {required int parentId, String? slot, int? position}) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query PastePlan($ids: [Int!]!, $parentId: Int!, $slot: String, $position: Int) {
+          configPastePlan(ids: $ids, parentId: $parentId, slot: $slot, position: $position) {
+            allowed reason removedReloads
+            pieces { sourceCode code line words }
+          }
+        }
+      '''),
+      variables: {'ids': ids, 'parentId': parentId, if (slot != null) 'slot': slot, if (position != null) 'position': position},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    return PastePlanInfo.fromJson((result.data?['configPastePlan'] as Map? ?? const {}).cast<String, dynamic>());
+  }
+
+  /// Pastes copies of the pieces [ids] into ([parentId], [slot]) at
+  /// [position] (null: the end); one step, all or nothing.
+  Future<AppConfigNode?> pasteNodes(List<int> ids, {required int parentId, String? slot, int? position}) {
+    return _mutateWithVars(
+      r'''
+        mutation Paste($ids: [Int!]!, $parentId: Int!, $slot: String, $position: Int, $edit: ConfigEditInput) {
+          pasteConfigNodes(ids: $ids, parentId: $parentId, slot: $slot, position: $position, edit: $edit) { ...AppConfigFields }
+        }
+      ''',
+      {'ids': ids, 'parentId': parentId, if (slot != null) 'slot': slot, if (position != null) 'position': position},
+    );
+  }
+
+  /// Copies the form a use row [useRowId] opens as [newCode] (null: the
+  /// smallest free number) and points only that row at the copy (DS4.11).
+  Future<AppConfigNode?> duplicateFormForPlace(int useRowId, {String? newCode}) {
+    return _mutateWithVars(
+      r'''
+        mutation DuplicateFormForPlace($useRowId: Int!, $newCode: String, $edit: ConfigEditInput) {
+          duplicateFormForPlace(useRowId: $useRowId, newCode: $newCode, edit: $edit) { ...AppConfigFields }
+        }
+      ''',
+      {'useRowId': useRowId, if (newCode != null) 'newCode': newCode},
+    );
+  }
+
+  /// Creates the list and / or renderer Input [inputId] lacks and sets
+  /// them (DS4.9, "Create list …"); one step.
+  Future<AppConfigNode?> createListFor(int inputId) {
+    return _mutateWithVars(
+      r'''
+        mutation CreateListFor($inputId: Int!, $edit: ConfigEditInput) {
+          createListFor(inputId: $inputId, edit: $edit) { ...AppConfigFields }
+        }
+      ''',
+      {'inputId': inputId},
+    );
+  }
+
+  /// The steps "New wizard from this form" proposes for form [formId] (DS4.22).
+  Future<WizardProposalInfo> fetchWizardProposal(int formId) async {
+    final result = await _client.query(QueryOptions(
+      document: gql(r'''
+        query WizardProposal($formId: Int!) {
+          configWizardProposal(formId: $formId) {
+            code label
+            steps { label code ticked reason pieces { id code ticked reason } }
+            leftOut { piece what reason }
+          }
+        }
+      '''),
+      variables: {'formId': formId},
+      fetchPolicy: FetchPolicy.noCache,
+    ));
+    if (result.hasException) throw Exception(_errorText(result.exception!));
+    return WizardProposalInfo.fromJson((result.data?['configWizardProposal'] as Map? ?? const {}).cast<String, dynamic>());
+  }
+
+  /// A new wizard form [code] from form [formId] with [steps] (label, the
+  /// proposal's piece ids); one step.
+  Future<AppConfigNode?> newWizardFromForm(int formId,
+      {required String code, String? label, required List<({String? label, List<int> ids})> steps}) {
+    return _mutateWithVars(
+      r'''
+        mutation NewWizardFromForm($formId: Int!, $code: String!, $label: String, $steps: [WizardStepInput!]!, $edit: ConfigEditInput) {
+          newWizardFromForm(formId: $formId, code: $code, label: $label, steps: $steps, edit: $edit) { ...AppConfigFields }
+        }
+      ''',
+      {
+        'formId': formId,
+        'code': code,
+        if (label != null) 'label': label,
+        'steps': [
+          for (final s in steps) {if (s.label != null) 'label': s.label, 'ids': s.ids},
+        ],
+      },
+    );
   }
 
   Future<AppConfigNode?> undo() => _mutateWithVars(
