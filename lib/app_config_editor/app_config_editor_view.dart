@@ -76,7 +76,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   AppConfigNode? _detailNode;
   String? _detailKey;
 
-  final FocusNode _focusNode = FocusNode();
+  final FocusNode _focusNode = FocusNode(debugLabel: 'config tree');
   final ScrollController _scrollController = ScrollController();
 
   /// Designer mode for forms (FD33 A, formDesigner.md DS3.7); a renderer
@@ -1649,7 +1649,15 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
         _detailNode = place?.node;
       }
     });
-    if (designer) _refreshIssues();
+    if (designer) {
+      _refreshIssues();
+    } else {
+      // back in the tree mode the tree takes the keyboard (FD91 A); the
+      // designer's canvas takes it itself when it appears
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) takeKeyboardUnlessTyping(_focusNode);
+      });
+    }
   }
 
   /// Moves the dragged piece [id] onto the row at [key] (drag and drop in

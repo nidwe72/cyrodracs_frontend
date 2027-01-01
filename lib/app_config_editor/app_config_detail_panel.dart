@@ -1280,13 +1280,18 @@ class _AppConfigDetailPanelState extends State<AppConfigDetailPanel> {
               onChanged: n.formIsWizard ? null : (v) => setState(() => _formDelete = v ?? false),
             )),
             // the form's height (3-9's `height`; formDesigner.md DS3.9, D2-4)
+            // isExpanded: as wide as the panel (the designer's narrow sidebar), long
+            // entries end with "…" (FD90)
             testId('configEditor.formHeight', DropdownButtonFormField<String>(
               initialValue: _formHeight,
               isDense: true,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Height', isDense: true),
               items: const [
-                DropdownMenuItem(value: 'scroll', child: Text('scroll (as high as its content)')),
-                DropdownMenuItem(value: 'fillWindow', child: Text('fill the window')),
+                DropdownMenuItem(value: 'scroll', child: Text('scroll (as high as its content)',
+                    overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 'fillWindow', child: Text('fill the window',
+                    overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => setState(() => _formHeight = v ?? 'scroll'),
             )),

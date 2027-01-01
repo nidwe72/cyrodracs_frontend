@@ -67,7 +67,7 @@ void main() {
         return null;
       });
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {bool preview = false, int? entityId = 1}) async {
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -75,7 +75,10 @@ void main() {
       home: Scaffold(
         body: SingleChildScrollView(
           child: FormRendererView(
-              form: forms.form('tFormRefs')!, entityId: 1, initialValues: const {'newsletter': true, 'note': 'n'}),
+              form: forms.form('tFormRefs')!,
+              entityId: entityId,
+              preview: preview,
+              initialValues: const {'newsletter': true, 'note': 'n'}),
         ),
       ),
     ));
@@ -154,5 +157,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(byTestId('form.tFormRefs.formRef.tRefMin.message'), findsOneWidget);
     expect(link.calls.where((c) => c.operationName == 'SaveFormData'), isEmpty);
+  });
+
+  testWidgets("the designer's Preview of a saved record shows its stored children read-only; a new record loads none (FD88 A)",
+      (tester) async {
+    var link = install(hidden: {'tRefMin'});
+    await pump(tester, preview: true);
+    const ref = 'form.tFormRefs.formRef.tRefPhones';
+    expect(byTestId('$ref.child.0'), findsOneWidget, reason: 'the stored phone 7');
+    expect(find.descendant(of: byTestId('$ref.child.0'), matching: find.textContaining('0664 1')), findsWidgets);
+    expect(find.descendant(of: byTestId('$ref.child.0'), matching: find.byType(TextField)), findsNothing,
+        reason: 'read-only in the Preview');
+    expect(byTestId('$ref.add'), findsNothing, reason: 'the Preview never saves');
+    expect(byTestId('$ref.child.0.remove'), findsNothing);
+    expect(link.calls.where((c) => c.operationName == 'GridData'), isNotEmpty);
+
+    // a new record: nothing to fetch, the title only
+    link = install(hidden: {'tRefMin'});
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, preview: true, entityId: null);
+    expect(byTestId(ref), findsOneWidget);
+    expect(byTestId('$ref.child.0'), findsNothing);
+    expect(link.calls.where((c) => c.operationName == 'GridData'), isEmpty);
   });
 }

@@ -169,6 +169,15 @@ class FormDesignerView extends StatefulWidget {
   State<FormDesignerView> createState() => _FormDesignerViewState();
 }
 
+/// Hands the keyboard to [node] unless a text field has it: the designer's
+/// canvas when it appears, the tree when the editor switches back (FD91 A).
+/// Only called on those switches, never on a rebuild, so typing is never cut.
+void takeKeyboardUnlessTyping(FocusNode node) {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context != null && context.mounted && context.findAncestorStateOfType<EditableTextState>() != null) return;
+  node.requestFocus();
+}
+
 class _FormDesignerViewState extends State<FormDesignerView> {
   bool _preview = false;
   bool _asUser = false;
@@ -250,6 +259,12 @@ class _FormDesignerViewState extends State<FormDesignerView> {
   void initState() {
     super.initState();
     _loadForm();
+    // the canvas takes the keyboard when the designer appears (the switch
+    // from the tree, or another form opens in it): Ctrl+C, Ctrl+V, Ctrl+Z,
+    // Del and the arrows work without a click first (FD91 A)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) takeKeyboardUnlessTyping(_canvasFocus);
+    });
   }
 
   @override

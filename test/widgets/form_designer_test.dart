@@ -9,6 +9,7 @@ import 'package:cyrodracs_frontend/basic/form_renderer_view.dart';
 import 'package:cyrodracs_frontend/models/app_config_node.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -793,6 +794,19 @@ void main() {
     expect(box('configEditor.formSave').onChanged, isNull);
     expect(box('configEditor.formDelete').onChanged, isNull);
     expect(byTestId('configEditor.formHeight'), findsOneWidget);
+  });
+
+  testWidgets("the Form's panel fits the designer's sidebar: Height as wide as the panel, no overflow (FD90 A)", (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.form'));
+    await tester.pumpAndSettle();
+    expect(byTestId('configEditor.formHeight'), findsOneWidget);
+    final dropdown = find.descendant(of: byTestId('configEditor.formHeight'), matching: find.byType(DropdownButton<String>));
+    expect(tester.widget<DropdownButton<String>>(dropdown).isExpanded, isTrue);
+    expect(tester.takeException(), isNull, reason: 'no overflow stripes at the sidebar width');
   });
 
   // ---------------------------------------------------------------------------
@@ -1691,6 +1705,63 @@ void main() {
         'Tables, inline forms and buttons are left out'), findsOneWidget);
     expect(byTestId('designer.box.contact.notDrawn'), findsOneWidget);
     expect(byTestId('designer.box.number.notDrawn'), findsNothing);
+  });
+
+  /// Performs [action] on the node of test id [id] (or its first descendant
+  /// offering it), as the web engine does with the accessibility layer on: a
+  /// click arrives as a semantic tap (FD89), a focus action can precede it (FD91).
+  void semanticAction(WidgetTester tester, String id, SemanticsAction action) {
+    final node = find.semantics.byPredicate((n) => n.identifier == id).evaluate().single;
+    SemanticsNode? offering(SemanticsNode n) {
+      if (n.getSemanticsData().hasAction(action)) return n;
+      SemanticsNode? found;
+      n.visitChildren((c) {
+        found ??= offering(c);
+        return found == null;
+      });
+      return found;
+    }
+    final target = offering(node)!;
+    tester.semantics.performAction(find.semantics.byPredicate((n) => identical(n, target)), action);
+  }
+
+  void semanticTap(WidgetTester tester, String id) => semanticAction(tester, id, SemanticsAction.tap);
+
+  testWidgets('with the accessibility layer on, two semantic taps on inline forms open the embedded form; one only selects (FD89 A)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester);
+    await openPhones(tester);
+    expect(find.textContaining('Form phoneNumberForm'), findsNothing);
+    semanticTap(tester, 'designer.box.phones');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Form phoneNumberForm'), findsNothing, reason: 'one tap selects');
+    await tester.pump(const Duration(milliseconds: 50));
+    semanticTap(tester, 'designer.box.phones');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Form phoneNumberForm'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('the canvas takes the keyboard after the switch to Designer: Ctrl+C at once; back in Tree the tree has it (FD91 A)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    // with the accessibility layer on the click gives the mode button the focus, then taps it
+    void onButton(SemanticsAction action) => semanticAction(tester, 'editor.mode.designer', action);
+    onButton(SemanticsAction.focus);
+    await tester.pump();
+    onButton(SemanticsAction.tap);
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.form'), findsOneWidget);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'designer canvas');
+    await ctrl(tester, LogicalKeyboardKey.keyC);
+    expect(find.text('1 piece copied'), findsOneWidget, reason: 'no click on the canvas first');
+
+    await tester.tap(byTestId('editor.mode.tree'));
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'config tree');
+    semantics.dispose();
   });
 
   test("a Step's code from its label (DS4.10 G14, b7)", () {

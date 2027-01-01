@@ -145,24 +145,34 @@ class FormRefModel extends ChangeNotifier implements EmbeddedChildren {
 
   /// Loads the stored children of record [outerId] through the outer
   /// form's data source [outer] (its rows, then each child's values); a new
-  /// record has none. With one child and min 1 an empty child is added.
-  Future<void> load(FormDataSource outer, int? outerId) async {
+  /// record has none. With one child and min 1 an empty child is added,
+  /// except in the designer's [preview] (it shows what is stored).
+  Future<void> load(FormDataSource outer, int? outerId, {bool preview = false}) async {
     if (loaded && loadedFor == outerId) return;
     loaded = true;
     loadedFor = outerId;
     final embedded = ref.embedded;
     if (embedded == null) return;
     if (outerId != null) {
-      final page = await outer.rows(ref.key, entityId: outerId);
-      for (final row in page.items) {
-        final id = (row['id'] as num?)?.toInt();
-        if (id == null) continue;
-        final values = await _source(outerId).load(id) ?? const {};
-        if (_disposed) return;
-        children.add(_child(id, Map<String, Object?>.of(values), outerId));
+      try {
+        final page = await outer.rows(ref.key, entityId: outerId);
+        for (final row in page.items) {
+          final id = (row['id'] as num?)?.toInt();
+          if (id == null) continue;
+          final values = await _source(outerId).load(id) ?? const {};
+          if (_disposed) return;
+          children.add(_child(id, Map<String, Object?>.of(values), outerId));
+        }
+      } catch (_) {
+        if (!preview) rethrow;
+        // the Preview draws the title only when the children cannot be
+        // fetched (not "No entries.": it does not know)
+        loaded = false;
+        if (!_disposed) notifyListeners();
+        return;
       }
     }
-    if (!ref.many && ref.min >= 1 && children.isEmpty) await add(outerId);
+    if (!preview && !ref.many && ref.min >= 1 && children.isEmpty) await add(outerId);
     if (!_disposed) notifyListeners();
   }
 
@@ -299,7 +309,9 @@ class FormRefSection extends StatefulWidget {
   /// The outer form's test scope (its code).
   final String scope;
 
-  /// In the designer's preview: inert, nothing loaded.
+  /// In the designer's preview: read-only cards without ＋ and ✕; the
+  /// children of a saved record are loaded, a new record loads nothing
+  /// (FD88 A).
   final bool preview;
 
   @override
@@ -315,7 +327,8 @@ class _FormRefSectionState extends State<FormRefSection> {
   void initState() {
     super.initState();
     _model.addListener(_changed);
-    if (!widget.preview) _model.load(widget.outer, widget.outerId);
+    // the Preview of a saved record shows its stored children too (FD88 A)
+    if (!widget.preview || widget.outerId != null) _model.load(widget.outer, widget.outerId, preview: widget.preview);
   }
 
   @override

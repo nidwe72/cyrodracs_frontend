@@ -262,9 +262,9 @@ class DesignerCanvas extends StatefulWidget {
   State<DesignerCanvas> createState() => _DesignerCanvasState();
 }
 
-/// When the pointer last went up on an inline forms' box (code → time);
-/// outside the state, which a selection may rebuild between the clicks.
-final Map<String, DateTime> _lastUp = {};
+/// When an inline forms' box was last tapped (code → time); outside the
+/// state, which a selection may rebuild between the clicks.
+final Map<String, DateTime> _lastTap = {};
 
 class _DesignerCanvasState extends State<DesignerCanvas> {
   final ScrollController _scroll = ScrollController();
@@ -524,14 +524,28 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
     );
   }
 
-  /// A click on box [id]: Ctrl or Shift extend the selection (DS4.13).
-  void _tap(int id) {
+  /// A click on box [b]: Ctrl or Shift extend the selection (DS4.13).
+  /// Inline forms: a second tap on the same box within 400 ms is a
+  /// double-click and opens the embedded form (DS4.21, FD89 A). Counted
+  /// from taps, not from raw pointer events: with the accessibility layer on
+  /// the web engine turns clicks into semantic taps and drops the raw events.
+  void _tap(DesignerBox b) {
+    final id = b.id!;
     final keyboard = HardwareKeyboard.instance;
     final more = keyboard.isControlPressed || keyboard.isMetaPressed;
     if (w.onSelectMore != null && (more || keyboard.isShiftPressed)) {
       w.onSelectMore!(id, !more);
-    } else {
-      w.onSelect(id);
+      return;
+    }
+    w.onSelect(id);
+    if (b.isFormRef && b.rowForm != null && w.onOpenForm != null) {
+      final now = DateTime.now();
+      final last = _lastTap[b.code];
+      _lastTap[b.code] = now;
+      if (last != null && now.difference(last) < const Duration(milliseconds: 400)) {
+        _lastTap.remove(b.code);
+        w.onOpenForm!(b.rowForm!);
+      }
     }
   }
 
@@ -622,8 +636,8 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
     Widget shown = Opacity(opacity: isHidden ? 0.45 : 1, child: card);
     shown = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: b.id == null ? null : () => _tap(b.id!),
-      // inline forms: a double-click opens the embedded form (DS4.21, D4b)
+      // inline forms: a double-click opens the embedded form (counted in _tap)
+      onTap: b.id == null ? null : () => _tap(b),
       onSecondaryTapDown: b.id == null || w.onMenu == null
           ? null
           : (d) {
@@ -654,23 +668,6 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
           ),
         ),
         childWhenDragging: Opacity(opacity: 0.3, child: card),
-        child: shown,
-      );
-    }
-    // inline forms: a double-click opens the embedded form (DS4.21, D4b).
-    // A Listener besides onDoubleTap: in the browser the box's Draggable
-    // keeps the double-tap recognizer from winning (found by the browser test)
-    if (b.isFormRef && b.rowForm != null && w.onOpenForm != null) {
-      shown = Listener(
-        onPointerUp: (_) {
-          final now = DateTime.now();
-          final last = _lastUp[b.code];
-          _lastUp[b.code] = now;
-          if (last != null && now.difference(last) < const Duration(milliseconds: 400)) {
-            _lastUp.remove(b.code);
-            w.onOpenForm!(b.rowForm!);
-          }
-        },
         child: shown,
       );
     }
