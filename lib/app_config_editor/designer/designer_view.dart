@@ -62,7 +62,11 @@ class FormDesignerView extends StatefulWidget {
     this.onSelectMore,
     this.onClearSelection,
     this.selectionBar,
+    this.onDuplicateForPlace,
   });
+
+  /// "Duplicate for this place" of a use in the banner (DS4.11, D4b); null: not offered.
+  final void Function(ConfigUseInfo use)? onDuplicateForPlace;
 
   /// The form shown (a `DataForm` node of the editor's tree).
   final AppConfigNode formNode;
@@ -710,11 +714,22 @@ class _FormDesignerViewState extends State<FormDesignerView> {
         padding: const EdgeInsets.all(8),
         child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
           Text('Used in ${uses.length} places; every change applies to all of them:', style: const TextStyle(fontSize: 12)),
-          for (final u in uses)
+          for (final u in uses) ...[
             InkWell(
               onTap: (u.holderId ?? u.ownerId) == null ? null : () => widget.onOpenNode((u.holderId ?? u.ownerId)!),
               child: Text(u.where, style: const TextStyle(fontSize: 12, decoration: TextDecoration.underline)),
             ),
+            // a copy of the form for this place only (DS4.11, D4b)
+            if (u.nodeId != null && widget.onDuplicateForPlace != null)
+              testId(
+                'designer.banner.duplicateFor.${u.nodeId}',
+                TextButton(
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact, textStyle: const TextStyle(fontSize: 11)),
+                  onPressed: () => widget.onDuplicateForPlace!(u),
+                  child: const Text('Duplicate for this place'),
+                ),
+              ),
+          ],
         ]),
       ),
     );

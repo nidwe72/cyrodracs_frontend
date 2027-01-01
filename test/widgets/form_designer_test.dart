@@ -1410,4 +1410,65 @@ void main() {
       expect(byTestId('designer.box.$c'), findsOneWidget);
     }
   });
+
+  Map<String, dynamic> withFormCopy(Map<String, dynamic> c, String from, String code, int id) {
+    final forms = c['dataForms'] as List;
+    final copy = jsonDecode(jsonEncode(forms.firstWhere((f) => f['code'] == from))) as Map<String, dynamic>;
+    // new row ids (a copy is new rows)
+    void renumber(Object? n) {
+      if (n is Map) {
+        if (n['id'] is int) n['id'] = (n['id'] as int) + 200000;
+        if (n['ids'] is Map) (n['ids'] as Map).updateAll((_, v) => v is int ? v + 200000 : v);
+        n.values.forEach(renumber);
+      } else if (n is List) {
+        n.forEach(renumber);
+      }
+    }
+    renumber(copy);
+    copy['id'] = id;
+    copy['code'] = code;
+    forms.add(copy);
+    return c;
+  }
+
+  testWidgets('Duplicate for this place: per place in the banner, asks the code, the copy opens; undo opens the source (DS4.11, b3)', (tester) async {
+    await pump(tester);
+    formUses = [
+      for (final (row, holder, owner) in [(3101, 'overview', 'menu'), (3102, 'staff', 'contactForm'), (3103, 'jobs', 'contactForm')])
+        {'code': 'contactOverviewForm', 'kind': 'FORM', 'nodeId': row, 'holderId': 3001, 'holderCode': holder,
+         'holderType': 'Table', 'ownerId': 420, 'ownerCode': owner, 'ownerType': 'DataForm', 'cleanedUp': false},
+    ];
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    expect(byTestId('designer.banner.shared'), findsOneWidget);
+    for (final row in [3101, 3102, 3103]) {
+      expect(byTestId('designer.banner.duplicateFor.$row'), findsOneWidget);
+    }
+    configChange = (c) => withFormCopy(c, 'contactOverviewForm', 'contactOverviewForm2', 5000);
+    // the session after the step: its undo names the new form
+    undoTargets = [
+      {'name': 'duplicate contactOverviewForm for staff', 'targetKind': 'FORM', 'targetId': 5000,
+       'targetCode': 'contactOverviewForm2', 'nodeIds': [5000]},
+    ];
+    await tester.tap(byTestId('designer.banner.duplicateFor.3102'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.descendant(of: byTestId('treeEditor.code'), matching: find.byType(TextField)));
+    expect(field.controller!.text, 'contactOverviewForm2', reason: 'the smallest free number among the forms');
+    await tester.tap(byTestId('treeEditor.code.ok'));
+    await tester.pumpAndSettle();
+    final dup = link.calls.singleWhere((c) => c.operationName == 'DuplicateFormForPlace').variables;
+    expect(dup['useRowId'], 3102);
+    expect(dup['newCode'], 'contactOverviewForm2');
+    expect((dup['edit'] as Map)['step'], 'duplicate contactOverviewForm for staff');
+    expect(find.textContaining('Form contactOverviewForm2'), findsOneWidget, reason: 'the copy opens');
+
+    // undo while the copy is open: the source form opens again
+    configChange = null;
+    await tester.tap(byTestId('treeEditor.undo'));
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'UndoEdit'), hasLength(1));
+    expect(find.textContaining('Form contactOverviewForm2'), findsNothing);
+    expect(find.textContaining('Form contactOverviewForm · '), findsOneWidget);
+  });
 }

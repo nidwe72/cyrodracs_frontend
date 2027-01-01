@@ -100,6 +100,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   final Set<int> _multi = {};
   int? _anchor;
 
+  /// The forms made by the designer's own steps "Duplicate for this place"
+  /// and "New wizard from this form" (new form code → the form it started
+  /// from; formDesigner.md DS4.11 G9, DS4.22; phase D4b), for the editor
+  /// session: undo of such a step opens the source form, as the server's
+  /// step names the new form only. Empty after a reload.
+  final Map<String, String> _copiedFrom = {};
+
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -604,6 +611,46 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     return [for (final b in form?.allBoxes ?? const <DesignerBox>[]) if (b.id != null && !before.contains(b.code)) b.id!];
   }
 
+  /// The id of form [code] in [tree]; null: no such form.
+  int? _formIdIn(AppConfigNode? tree, String code) {
+    final forms = tree?.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+    return forms?.children.where((f) => f.label == code).firstOrNull?.id;
+  }
+
+  /// The id of the content slot of form [code] in [tree] (what opening a
+  /// form selects), else the form's id; null: no such form.
+  int? _openFormId(AppConfigNode? tree, String code) {
+    final id = _formIdIn(tree, code);
+    if (id == null || tree == null || _kinds == null) return id;
+    final forms = editorTree(tree, _kinds).children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+    final form = forms?.children.where((f) => f.id == id).firstOrNull;
+    return form?.children.where((c) => c.typeCode == 'FormContent' && c.id != null).firstOrNull?.id ?? id;
+  }
+
+  /// "Duplicate for this place" (formDesigner.md DS4.11; FD15 A, FD44 A;
+  /// phase D4b): asks the new code (the smallest free number among the
+  /// forms, `employmentForm2`), copies form [formCode] and points only
+  /// the use row of [use] at the copy, one step; the copy opens.
+  Future<void> _duplicateForPlace(String formCode, ConfigUseInfo use) async {
+    final row = use.nodeId;
+    if (row == null || !_editable) return;
+    if (!await _pending.mayLeave(context)) return;
+    final forms = _root?.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+    final taken = {for (final f in forms?.children ?? const <AppConfigNode>[]) f.label};
+    final place = use.holderCode ?? use.ownerCode ?? 'this place';
+    if (!mounted) return;
+    final code = await showCodeDialog(context,
+        title: 'Duplicate $formCode for $place', initial: suggestCopy(formCode, taken), taken: taken);
+    if (code == null || !mounted) return;
+    int? newId;
+    final ok = await _step('duplicate $formCode for $place', () async {
+      final tree = await _service.duplicateFormForPlace(row, newCode: code);
+      newId = _openFormId(tree, code);
+      return tree;
+    }, selectId: () => newId);
+    if (ok) _copiedFrom[code] = formCode;
+  }
+
   /// The renderer or form node [ownerId] in the editor tree [shown].
   AppConfigNode _ownerNode(AppConfigNode shown, int ownerId) {
     AppConfigNode? hit;
@@ -660,6 +707,19 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     if (_conflict || steps.isEmpty) return null;
     return () async {
       final t = _nextTarget(undo);
+      // a form the designer made (Duplicate for this place, New wizard from
+      // this form): undo opens the form it started from, redo the copy
+      // again, also when the copy is gone (DS4.11 G9; phase D4b)
+      final copied = t?.targetCode == null ? null : _copiedFrom[t!.targetCode];
+      if (copied != null && (undo ? _formIdIn(_root, t!.targetCode!) != null : _formIdIn(_root, t!.targetCode!) == null)) {
+        final ok = await _step(undo ? 'undo' : 'redo', undo ? _service.undo : _service.redo,
+            selectId: () => undo ? _openFormId(_root, copied) : _openFormId(_root, t.targetCode!));
+        if (ok && mounted && undo) {
+          final id = _openFormId(_root, copied);
+          if (id != null) _select(id);
+        }
+        return;
+      }
       if (_elsewhere(t)) {
         if (!await _pending.mayLeave(context)) return;
         if (!mounted) return;
@@ -1724,6 +1784,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                 mayLeave: () => _pending.mayLeave(context),
                 onOpenNode: (id) => _selectGuarded(id),
                 onOpenMenu: _openMenu,
+                onDuplicateForPlace: _editable ? (use) => _duplicateForPlace(designerForm.label, use) : null,
                 askBeforeStep: ({nodeIds, bindings, required parentId, slot, required action}) =>
                     _askBeforeStep(nodeIds: nodeIds, bindings: bindings, parentId: parentId, slot: slot, action: action),
                 onMenu: _pieceMenu,
