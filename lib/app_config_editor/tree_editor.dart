@@ -742,9 +742,20 @@ class PiecePanel extends StatefulWidget {
     this.askRule,
     this.afterRuleSaved,
     this.extra,
+    this.choiceList,
+    this.askLimit,
   });
 
   final EditorNode node;
+
+  /// The choices of a property with their grey lines (`configChoiceList`:
+  /// a FormRef's `form`, a Wizard's `afterFinish`; formDesigner.md DS4.10,
+  /// DS4.21; phase D4b); null: the plain codes of [choices].
+  final Future<List<ConfigChoice>> Function(String kind, String property)? choiceList;
+
+  /// Asked before inline forms' new limits are saved when they lower
+  /// `max` or raise `min` (DS4.21, FD60 A); false: not saved. Null: no question.
+  final Future<bool> Function({required int formRefId, int? min, int? max})? askLimit;
 
   /// Called after a container's rule was saved (the tidy-up, DS4.19; D3b).
   final void Function(int containerId)? afterRuleSaved;
@@ -772,6 +783,10 @@ class PiecePanel extends StatefulWidget {
   State<PiecePanel> createState() => _PiecePanelState();
 }
 
+/// The properties whose choices come with grey lines from
+/// `configChoiceList` in the piece panel (D4b).
+const choiceListProperties = {'FormRef.form', 'Wizard.afterFinish'};
+
 /// The kinds of a form whose visibility rule hides the fields inside them
 /// (formDesigner.md DS4.19): their panel has a Rules section (D2b).
 const ruleContainerKinds = {'Box', 'Group', 'Alert', 'Tabs', 'Tab', 'Wizard', 'Step'};
@@ -780,6 +795,9 @@ class _PiecePanelState extends State<PiecePanel> {
   final _text = <String, TextEditingController>{};
   final _values = <String, String?>{};
   final _choices = <String, Future<List<String>>>{};
+
+  /// The properties with choices and grey lines (D4b), by property name.
+  final _choiceLists = <String, Future<List<ConfigChoice>>>{};
   String? _error;
   bool _saving = false;
 
@@ -821,8 +839,14 @@ class _PiecePanelState extends State<PiecePanel> {
       } else {
         _text[p.name] = TextEditingController(text: v ?? '');
       }
-      if (p.refersTo != null && widget.choices != null) _choices[p.name] = widget.choices!(p.refersTo!);
+      if (choiceListProperties.contains('${widget.node.typeCode}.${p.name}') && widget.choiceList != null) {
+        _choiceLists[p.name] = widget.choiceList!(widget.node.typeCode!, p.name).catchError((Object _) => const <ConfigChoice>[]);
+      } else if (p.refersTo != null && widget.choices != null) {
+        _choices[p.name] = widget.choices!(p.refersTo!);
+      }
     }
+    // inline forms' link: the links the chosen form's choice names (DS4.21)
+    if (widget.node.typeCode == 'FormRef' && _choiceLists.containsKey('form')) _choiceLists['link'] = _choiceLists['form']!;
     if (_hasRules) {
       _ruleExpression = _rule?['expressionRef'] as String?;
       _rulePath.text = _rule?['path'] as String? ?? '';
@@ -899,6 +923,24 @@ class _PiecePanelState extends State<PiecePanel> {
             containerId: id, expressionRef: _ruleExpression, path: path.isEmpty ? null : path, not: _ruleNot)) {
       return false;
     }
+    // inline forms' new limits that stored records may break (DS4.21, FD60 A)
+    if (widget.node.typeCode == 'FormRef' && widget.askLimit != null) {
+      int? number(String name) => int.tryParse((_text[name]?.text ?? '').trim());
+      String? stored(String name) {
+        final p = _prop(name);
+        return p == null ? null : _loaded(p);
+      }
+      final oldMin = int.tryParse(stored('min') ?? '') ?? 0;
+      final oldMax = int.tryParse(stored('max') ?? '');
+      final min = number('min') ?? 0;
+      final max = number('max');
+      final lowersMax = max != null && (oldMax == null || max < oldMax);
+      final raisesMin = min > oldMin;
+      if ((lowersMax || raisesMin) &&
+          !await widget.askLimit!(formRefId: id, min: raisesMin ? min : null, max: lowersMax ? max : null)) {
+        return false;
+      }
+    }
     if (!mounted) return false;
     setState(() {
       _saving = true;
@@ -919,9 +961,75 @@ class _PiecePanelState extends State<PiecePanel> {
     }
   }
 
+  PropertyInfo? _prop(String name) => _kind?.properties.where((p) => p.name == name).firstOrNull;
+
+  /// A property with choices and their grey lines (D4b): a FormRef's form
+  /// (not offered ones greyed with the reason), its link (the links of the
+  /// chosen form), a Wizard's after Finish (with "none: back to the list").
+  Widget _choiceField(PropertyInfo p, bool readOnly, String label, String id) => FutureBuilder<List<ConfigChoice>>(
+        future: _choiceLists[p.name],
+        builder: (context, snap) {
+          final all = snap.data ?? const <ConfigChoice>[];
+          final now = _text[p.name]!.text;
+          final link = widget.node.typeCode == 'FormRef' && p.name == 'link';
+          final List<(String code, String? grey, bool offered)> entries;
+          if (link) {
+            final form = _text['form']?.text ?? '';
+            final links = all.where((c) => c.code == form).firstOrNull?.links ?? const <String>[];
+            entries = [for (final l in {...links, if (now.isNotEmpty) now}) (l, null, true)];
+          } else {
+            entries = [
+              if (p.name == 'afterFinish') ('', 'none: back to the list', true),
+              for (final c in all) (c.code, c.grey, c.offered),
+              if (now.isNotEmpty && !all.any((c) => c.code == now)) (now, null, true),
+            ];
+          }
+          final codes = {for (final e in entries) e.$1};
+          return testId(
+              id,
+              DropdownButtonFormField<String>(
+                key: ValueKey('$id.${snap.hasData}.${link ? _text['form']?.text : ''}'),
+                initialValue: codes.contains(now) ? now : null,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: label, isDense: true),
+                selectedItemBuilder: (_) => [
+                  for (final e in entries) Text(e.$1.isEmpty ? (e.$2 ?? '(none)') : e.$1, overflow: TextOverflow.ellipsis),
+                ],
+                items: [
+                  for (final e in entries)
+                    DropdownMenuItem(
+                      value: e.$1,
+                      enabled: e.$3,
+                      child: testId(
+                        '$id.${e.$1.isEmpty ? 'none' : e.$1}',
+                        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          Text(e.$1.isEmpty ? (e.$2 ?? '(none)') : e.$1,
+                              style: e.$3 ? null : TextStyle(color: Colors.grey.shade500)),
+                          if (e.$1.isNotEmpty && e.$2 != null)
+                            Text(e.$2!, style: TextStyle(fontSize: 11, color: Colors.grey.shade600), overflow: TextOverflow.ellipsis),
+                        ]),
+                      ),
+                    ),
+                ],
+                onChanged: readOnly
+                    ? null
+                    : (c) => setState(() {
+                          _text[p.name]!.text = c ?? '';
+                          // a new form: its only link at once, else the admin picks
+                          if (widget.node.typeCode == 'FormRef' && p.name == 'form') {
+                            final links = all.where((x) => x.code == c).firstOrNull?.links ?? const <String>[];
+                            final l = _text['link'];
+                            if (l != null && !links.contains(l.text)) l.text = links.length == 1 ? links.single : '';
+                          }
+                        }),
+              ));
+        },
+      );
+
   Widget _field(PropertyInfo p, bool readOnly) {
     final label = p.name + (p.required ? ' *' : '');
     final id = 'pieceEditor.prop.${p.name}';
+    if (_choiceLists.containsKey(p.name) && _text.containsKey(p.name)) return _choiceField(p, readOnly, label, id);
     if (p.isBoolean) {
       final v = (_values[p.name] ?? p.defaultValue ?? 'false').toLowerCase() == 'true';
       return testId(

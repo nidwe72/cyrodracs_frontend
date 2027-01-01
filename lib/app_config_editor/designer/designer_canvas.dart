@@ -178,7 +178,16 @@ class DesignerCanvas extends StatefulWidget {
     this.selectedIds = const {},
     this.onSelectMore,
     this.onHints,
+    this.onOpenForm,
+    this.notDrawn = const {},
   });
+
+  /// A double-click on inline forms opens the embedded form [code] (DS4.21, D4b).
+  final void Function(String code)? onOpenForm;
+
+  /// The pieces of this form not drawn where it is shown as inline forms
+  /// (code → "contact: not drawn in phones (contactForm)"; DS4.11, D4b).
+  final Map<String, String> notDrawn;
 
   final DesignerForm form;
 
@@ -571,6 +580,12 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
           Text(b.subtitle, style: TextStyle(fontSize: 11, color: Colors.grey.shade700), overflow: TextOverflow.ellipsis),
         for (final p in b.problems)
           testId('designer.box.${b.code}.problem', Text(p, style: TextStyle(fontSize: 11, color: Colors.red.shade700))),
+        // not drawn where this form is shown as inline forms (DS4.11, D4b)
+        if (w.notDrawn[b.code] != null)
+          testId('designer.box.${b.code}.notDrawn',
+              Text(w.notDrawn[b.code]!, style: TextStyle(fontSize: 11, color: Colors.blueGrey.shade700, fontStyle: FontStyle.italic))),
+        // the embedded form drawn faintly inside inline forms (DS4.21, D4b)
+        if (b.isFormRef && b.embedded.isNotEmpty) _embedded(b),
         // a select without its list (DS4.9, D4b): picked in the panel or made by "Create list"
         if (b.noList != null)
           testId('designer.box.${b.code}.noList',
@@ -586,6 +601,8 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
     shown = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: b.id == null ? null : () => _tap(b.id!),
+      // inline forms: a double-click opens the embedded form (DS4.21, D4b)
+      onDoubleTap: b.isFormRef && b.rowForm != null && w.onOpenForm != null ? () => w.onOpenForm!(b.rowForm!) : null,
       onSecondaryTapDown: b.id == null || w.onMenu == null
           ? null
           : (d) {
@@ -621,6 +638,39 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
     }
     return testId('designer.box.${b.code}', _Shown(selected: selected, child: shown));
   }
+
+  /// The embedded form's pieces inside an inline forms' box, faint; the
+  /// link's Input named "set by the server" (DS4.21, D4b).
+  Widget _embedded(DesignerBox b) => testId(
+        'designer.box.${b.code}.embedded',
+        Opacity(
+          opacity: 0.55,
+          child: Container(
+            margin: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.grey.shade300),
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: Wrap(spacing: 6, runSpacing: 4, children: [
+              for (final p in b.embedded)
+                testId(
+                  'designer.box.${b.code}.embedded.${p.code}',
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    color: Colors.grey.shade100,
+                    child: Text(
+                      p.setByServer ? '${p.code}: set by the server' : '${p.title}${p.locked ? ' 🔒' : ''}',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontStyle: p.setByServer ? FontStyle.italic : null),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      );
 
   /// The pages of a Tabs or a Wizard (DS3.10, phase D3b): a bar of headers
   /// with places between them and a ＋ after the last, then the open page

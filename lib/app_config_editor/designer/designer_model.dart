@@ -229,8 +229,15 @@ class DesignerBox {
     this.allowEdit = true,
     this.allowDelete = true,
     this.noList,
+    this.embedded = const [],
     this.json = const {},
   });
+
+  /// Inline forms (formDesigner.md DS4.21; phase D4b): the embedded form's
+  /// pieces as they are drawn faintly inside the box, in tree order; the
+  /// link's Input is marked ([EmbeddedPiece.setByServer]) and left out of
+  /// the inline forms; Tables, inline forms and buttons are left out.
+  final List<EmbeddedPiece> embedded;
 
   /// A select without a usable list (formDesigner.md DS4.9, FD87 D; phase
   /// D4b): "no list", "no renderer", "list venuesOfOrganiser does not
@@ -325,12 +332,31 @@ class DesignerBox {
   /// A form piece inside it (moving it then follows BUG-place's chain).
   bool get holdsFormPieces => inside.any((b) => b.isFormPiece);
 
+  /// Inline forms' limits (`min`, `max`; D4b).
+  int get minCount => (json['min'] as num?)?.toInt() ?? 0;
+  int? get maxCount => (json['max'] as num?)?.toInt();
+
+  /// "at least 1 · at most 3", "at most 3", "" (no limits).
+  String get limits => [
+        if (minCount > 0) 'at least $minCount',
+        if (maxCount != null) 'at most $maxCount',
+      ].join(' · ');
+
   /// The box's title: `Input founded · YEAR_PICKER`, `Table addresses`,
-  /// `Tab tabDetails · "Details"`.
+  /// `Tab tabDetails · "Details"`, `Inline forms · phones · phoneNumberForm
+  /// · link contact · at most 3` (DS4.21).
   String get title {
     if (isInput) return 'Input $code${editor == null ? '' : ' · $editor'}';
     if (isAction) return 'Action $code${actionType == null ? '' : ' · $actionType'}';
-    if (isFormRef) return 'Inline forms $code';
+    if (isFormRef) {
+      return [
+        'Inline forms',
+        code,
+        if (rowForm != null) rowForm!,
+        if (parentReference != null) 'link $parentReference',
+        if (limits.isNotEmpty) limits,
+      ].join(' · ');
+    }
     if (isPage) return '$kind $code · ${label == null || label!.isEmpty ? 'no label' : '"$label"'}';
     return '$kind $code';
   }
@@ -341,8 +367,8 @@ class DesignerBox {
       if (label != null && label!.isNotEmpty && !isPage) '"$label"',
       if (isInput && binding != null) 'binding $binding',
       if (!isInput && !isTable && !isFormRef && binding != null) 'path $binding',
-      if ((isTable || isFormRef) && rowForm != null) 'rows $rowForm',
-      if ((isTable || isFormRef) && parentReference != null) 'link $parentReference',
+      if (isTable && rowForm != null) 'rows $rowForm',
+      if (isTable && parentReference != null) 'link $parentReference',
       if (isTable && provider != null) 'list $provider',
     ];
     return parts.join(' · ');
@@ -359,6 +385,57 @@ class DesignerBox {
           '🔒${editabilityRule == null ? '' : ' $editabilityRule'}',
         if (warnings.isNotEmpty) '⚠ ${warnings.length}',
       ];
+}
+
+/// One piece of an embedded form drawn faintly inside an inline forms'
+/// box (DS4.21): its code and box title; [setByServer] for the link's
+/// Input ("contact: set by the server").
+class EmbeddedPiece {
+  const EmbeddedPiece({required this.code, required this.title, this.setByServer = false, this.locked = false});
+
+  final String code;
+  final String title;
+  final bool setByServer;
+  final bool locked;
+}
+
+/// The kinds an embedded form never draws in inline forms (DS4.21): its
+/// own Tables, inline forms and buttons.
+const embeddedLeftOut = {'Table', 'FormRef', 'Action'};
+
+/// The pieces of form [tree] (a form's tree JSON) as inline forms draw
+/// them with the link [link] (DS4.21): containers are walked, the link's
+/// Input marked, Tables, inline forms and buttons left out.
+List<EmbeddedPiece> embeddedPieces(Map<String, dynamic>? tree, String? link) {
+  final out = <EmbeddedPiece>[];
+  void walk(Object? n) {
+    if (n is List) {
+      for (final c in n) {
+        walk(c);
+      }
+      return;
+    }
+    if (n is! Map) return;
+    final kind = n['kind'] as String?;
+    if (kind != null && embeddedLeftOut.contains(kind)) return;
+    final code = n['code'] as String?;
+    if (kind == inputKind && code != null) {
+      final binding = n['binding'] as String?;
+      out.add(EmbeddedPiece(
+        code: code,
+        title: '$code${n['editor'] == null ? '' : ' · ${n['editor']}'}',
+        setByServer: link != null && binding == link,
+        locked: n['editable'] == false,
+      ));
+    } else if (kind == 'Field' && code != null) {
+      out.add(EmbeddedPiece(code: code, title: '$code · ${n['path'] ?? ''}', locked: true));
+    }
+    for (final e in n.entries) {
+      if (e.key == 'children' || e.value is Map) walk(e.value);
+    }
+  }
+  walk(tree?['content']);
+  return out;
 }
 
 /// A form as the canvas draws it: an owner node with its slots (title,
@@ -475,6 +552,12 @@ DesignerForm? designerForm(AppConfigNode formNode,
     final c = root?.children.where((c) => c.isCollection && c.label == label).firstOrNull;
     return c == null ? null : {for (final n in c.children) n.label};
   }
+  // the forms' trees by code, for the inline forms' embedded pieces (D4b)
+  final formTrees = <String, Map<String, dynamic>?>{
+    for (final f in root?.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull?.children ??
+        const <AppConfigNode>[])
+      f.label: f.formTree,
+  };
   final providers = names('entityProviders');
   final renderers = names('entityRenderers');
   final expressions = names('expressions');
@@ -612,6 +695,7 @@ DesignerForm? designerForm(AppConfigNode formNode,
       allowEdit: n['allowEdit'] as bool? ?? true,
       allowDelete: n['allowDelete'] as bool? ?? true,
       noList: noList,
+      embedded: isRef ? embeddedPieces(formTrees[n['form']], n['link'] as String?) : const [],
       json: n,
     );
     for (final s in box.slots) {

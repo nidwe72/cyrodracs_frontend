@@ -20,6 +20,7 @@ import '../../widgets/test_id.dart';
 import '../app_config_service.dart';
 import '../config_kinds.dart';
 import '../tree_editor.dart' show askedProperties, showRequiredValuesDialog;
+import 'add_inline_forms_dialog.dart';
 import 'designer_canvas.dart';
 import 'designer_model.dart';
 import 'designer_sidebar.dart';
@@ -63,7 +64,11 @@ class FormDesignerView extends StatefulWidget {
     this.onClearSelection,
     this.selectionBar,
     this.onDuplicateForPlace,
+    this.onOpenForm,
   });
+
+  /// Opens form [code] in the designer (a double-click on inline forms, DS4.21).
+  final void Function(String code)? onOpenForm;
 
   /// "Duplicate for this place" of a use in the banner (DS4.11, D4b); null: not offered.
   final void Function(ConfigUseInfo use)? onDuplicateForPlace;
@@ -452,6 +457,20 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           ),
           selectCode: code,
         );
+      case AddKind(:final kind) when kind == formRefKind:
+        // inline forms ask form, then link (DS4.21, D4b): their own dialog
+        final picked = await showAddInlineFormsDialog(context,
+            choices: widget.service.fetchChoiceList(formRefKind, 'form', formId: form.id));
+        if (picked == null || !mounted) return;
+        final code = newCode(picked.form.endsWith('Form') ? picked.form.substring(0, picked.form.length - 4) : 'formRef', form.codes);
+        await widget.step(
+          'insert ${kindLabel(kind)} $code',
+          () => widget.service.insertNode(parentId: parent, slot: slot.slotName, typeCode: kind, code: code, position: index, values: [
+            ChildValueInput.text('FormRefForm', picked.form),
+            ChildValueInput.text('FormRefLink', picked.link),
+          ]),
+          selectCode: code,
+        );
       case AddKind(:final kind):
         // the values asked when added (BUG-insert, phase 3-7; a Table's row
         // form, a Tab's label with "Skip for now", D2-confirm 4)
@@ -706,8 +725,9 @@ class _FormDesignerViewState extends State<FormDesignerView> {
         ),
       );
     }
-    if (uses.length < 2) return null;
-    return testId(
+    final inline = _inlineFormsBanner(uses);
+    if (uses.length < 2) return inline;
+    final shared = testId(
       'designer.banner.shared',
       Container(
         color: Colors.blue.shade50,
@@ -730,6 +750,79 @@ class _FormDesignerViewState extends State<FormDesignerView> {
                 ),
               ),
           ],
+        ]),
+      ),
+    );
+    return inline == null ? shared : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [shared, inline]);
+  }
+
+  /// The link of the inline forms [holder] in form [owner] (from its tree).
+  String? _linkOf(String? owner, String? holder) {
+    if (owner == null || holder == null) return null;
+    final forms = widget.root.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+    final tree = forms?.children.where((f) => f.label == owner).firstOrNull?.formTree;
+    String? found;
+    void walk(Object? n) {
+      if (found != null) return;
+      if (n is List) {
+        for (final c in n) {
+          walk(c);
+        }
+      } else if (n is Map) {
+        if (n['kind'] == formRefKind && n['code'] == holder) {
+          found = n['link'] as String?;
+          return;
+        }
+        for (final v in n.values) {
+          if (v is Map || v is List) walk(v);
+        }
+      }
+    }
+    walk(tree);
+    return found;
+  }
+
+  /// The uses of this form as inline forms (a FormRef's `form`, DS4.11, DS4.21).
+  List<ConfigUseInfo> get _inlineUses => [for (final u in _uses ?? const <ConfigUseInfo>[]) if (u.typeCode == 'FormRefForm') u];
+
+  /// The pieces not drawn where the form is shown as inline forms: each
+  /// use's link Input (code → the words on its box; DS4.11, D4b).
+  Map<String, String> _notDrawn() {
+    final out = <String, List<String>>{};
+    for (final u in _inlineUses) {
+      final link = _linkOf(u.ownerCode, u.holderCode);
+      if (link == null) continue;
+      final code = _form?.allBoxes.where((b) => b.isInput && b.binding == link).firstOrNull?.code;
+      if (code != null) out.putIfAbsent(code, () => []).add('${u.holderCode} (${u.ownerCode})');
+    }
+    return {for (final e in out.entries) e.key: 'not drawn there: set by the server in inline forms ${e.value.join(', ')}'};
+  }
+
+  /// A line per use as inline forms (DS4.11, DS4.21; D4b), also for one use:
+  /// "shown as inline forms in phones (contactForm): contact is not drawn
+  /// there; Tables, inline forms and buttons are left out".
+  Widget? _inlineFormsBanner(List<ConfigUseInfo> uses) {
+    final inline = [for (final u in uses) if (u.typeCode == 'FormRefForm') u];
+    if (inline.isEmpty) return null;
+    return testId(
+      'designer.banner.inlineForms',
+      Container(
+        color: Colors.blueGrey.shade50,
+        padding: const EdgeInsets.all(8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final u in inline)
+            testId(
+              'designer.banner.inlineForms.${u.holderCode}',
+              InkWell(
+                onTap: u.holderId == null ? null : () => widget.onOpenNode(u.holderId!),
+                child: Text(
+                  'shown as inline forms in ${u.holderCode} (${u.ownerCode})'
+                  '${_linkOf(u.ownerCode, u.holderCode) == null ? '' : ': ${_linkOf(u.ownerCode, u.holderCode)} is not drawn there'}'
+                  '; Tables, inline forms and buttons are left out',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
         ]),
       ),
     );
@@ -830,6 +923,8 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           onDragStart: _dragStart,
           onDragEnd: _dragEnd,
           onMenu: widget.onMenu == null ? null : (b, at) => widget.onMenu!(b.id!, at),
+          onOpenForm: widget.onOpenForm,
+          notDrawn: _notDrawn(),
         ),
       ),
     );

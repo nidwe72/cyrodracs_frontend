@@ -1548,4 +1548,146 @@ void main() {
     expect(types, isNot(contains('EntityRendererRef')));
     expect(types, isNot(contains('ReloadOnChangeOf')));
   });
+
+  test('inline forms: the box line, the embedded form faint inside, the link "set by the server" (DS4.21, b5)', () {
+    final phones = model('contactForm').boxByCode('phones')!;
+    expect(phones.title, 'Inline forms · phones · phoneNumberForm · link contact · at most 3');
+    expect(phones.embedded.map((p) => p.code), containsAll(['contact', 'type', 'country', 'number']));
+    expect(phones.embedded.firstWhere((p) => p.code == 'contact').setByServer, isTrue);
+    expect(phones.embedded.where((p) => p.setByServer).length, 1);
+    expect(model('tContactWizard').boxByCode('tCwPhonesRef')!.title,
+        'Inline forms · tCwPhonesRef · phoneNumberForm · link contact · at least 1');
+  });
+
+  Future<void> openPhones(WidgetTester tester) async {
+    await openContactForm(tester);
+    await expand(tester, 'contactForm_tabs');
+    await expand(tester, 'tabAddresses');
+    await expand(tester, 'tabAddresses_content');
+    await tapRow(tester, 'phones');
+  }
+
+  testWidgets('inline forms: the box and the panel with form and link as choices; the limit question, Cancel sends nothing (DS4.21, b5)', (tester) async {
+    await pump(tester);
+    choiceLists['FormRef.form'] = [
+      {'code': 'phoneNumberForm', 'offered': true, 'note': 'link contact', 'hint': null},
+      {'code': 'employmentForm', 'offered': true, 'note': 'link employee or employer', 'hint': null},
+      {'code': 'contactForm', 'offered': false, 'note': 'contactForm would show itself: contactForm → contactForm', 'hint': null},
+    ];
+    await openPhones(tester);
+    expect(find.text('Inline forms · phones · phoneNumberForm · link contact · at most 3'), findsOneWidget);
+    expect(find.text('contact: set by the server'), findsOneWidget);
+    expect(byTestId('designer.box.phones.embedded.number'), findsOneWidget);
+    final asked = link.calls.where((c) => c.operationName == 'ChoiceList').map((c) => c.variables).toList();
+    expect(asked.map((v) => '${v['kind']}.${v['property']}').toSet(), {'FormRef.form'});
+    expect(asked.first['pieceId'], 552);
+    expect(asked.first['formId'], 420);
+
+    // the form choices with their grey lines; a form that would show itself greyed
+    await tester.ensureVisible(byTestId('pieceEditor.prop.form'));
+    await tester.tap(byTestId('pieceEditor.prop.form'));
+    await tester.pumpAndSettle();
+    expect(find.text('link employee or employer'), findsWidgets);
+    expect(find.text('contactForm would show itself: contactForm → contactForm'), findsWidgets);
+    await tester.tap(find.text('employmentForm').last);
+    await tester.pumpAndSettle();
+    // the link: the links of the chosen form, none picked among two
+    await tester.tap(byTestId('pieceEditor.prop.link'));
+    await tester.pumpAndSettle();
+    expect(byTestId('pieceEditor.prop.link.employee'), findsWidgets);
+    expect(byTestId('pieceEditor.prop.link.employer'), findsWidgets);
+    await tester.tap(find.text('employer').last);
+    await tester.pumpAndSettle();
+
+    // at most 1: the question first; Cancel saves nothing
+    stepHurt = {'rules': [], 'fields': ['phones'], 'count': 4, 'capped': false, 'exampleId': 9,
+      'exampleLabel': 'Austrian Chess Federation', 'exampleCount': 2};
+    await tester.enterText(find.descendant(of: byTestId('pieceEditor.prop.max'), matching: find.byType(TextField)), '1');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(byTestId('pieceEditor.save'));
+    await tester.tap(byTestId('pieceEditor.save'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.ask.limit'), findsOneWidget);
+    expect(find.text('phones: at most 1.'), findsOneWidget);
+    expect(find.text('In this database 4 contacts have more phones, for example Austrian Chess Federation (2 phones). '
+        'They cannot be saved until a phone is removed.'), findsOneWidget);
+    final hurt = link.calls.singleWhere((c) => c.operationName == 'StepHurt').variables['input'] as Map;
+    expect(hurt['formRefId'], 552);
+    expect(hurt['max'], 1);
+    expect(hurt.containsKey('min'), isFalse);
+    await tester.tap(byTestId('designer.ask.cancel'));
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'SetChildValues'), isEmpty);
+
+    await tester.tap(byTestId('pieceEditor.save'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.ask.ok'));
+    await tester.pumpAndSettle();
+    final save = link.calls.singleWhere((c) => c.operationName == 'SetChildValues');
+    expect((save.variables['input'] as Map)['values'], containsAll([
+      {'typeCode': 'FormRefForm', 'code': 'employmentForm', 'enumValue': null},
+      {'typeCode': 'FormRefLink', 'code': 'employer', 'enumValue': null},
+      {'typeCode': 'FormRefMax', 'code': '1', 'enumValue': null},
+    ]));
+  });
+
+  testWidgets('adding inline forms asks form, then link; a form that would show itself is greyed, nothing sent (DS4.21, b5)', (tester) async {
+    await pump(tester);
+    choiceLists['FormRef.form'] = [
+      {'code': 'phoneNumberForm', 'offered': true, 'note': 'link contact', 'hint': null},
+      {'code': 'contactForm', 'offered': false, 'note': 'contactForm would show itself: contactForm → contactForm', 'hint': null},
+      {'code': 'tContactWizard', 'offered': false, 'note': 'a wizard form opens only from ＋ Add of a list', 'hint': null},
+    ];
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.gap.6.plus'));
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.plus.kind.FormRef'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.addInlineForms'), findsOneWidget);
+    expect(find.text('contactForm would show itself: contactForm → contactForm'), findsOneWidget);
+    expect(find.text('a wizard form opens only from ＋ Add of a list'), findsOneWidget);
+    await tester.tap(byTestId('designer.addInlineForms.form.contactForm'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.descendant(of: byTestId('designer.addInlineForms.ok'), matching: find.byType(FilledButton))).onPressed,
+        isNull, reason: 'a greyed form cannot be picked');
+    await tester.tap(byTestId('designer.addInlineForms.form.phoneNumberForm'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.addInlineForms.link.contact'), findsOneWidget);
+    await tester.tap(byTestId('designer.addInlineForms.ok'));
+    await tester.pumpAndSettle();
+    final insert = link.calls.singleWhere((c) => c.operationName == 'InsertNode').variables['input'] as Map;
+    expect(insert['typeCode'], 'FormRef');
+    expect(insert['code'], 'phoneNumber');
+    expect(insert['values'], [
+      {'typeCode': 'FormRefForm', 'code': 'phoneNumberForm', 'enumValue': null},
+      {'typeCode': 'FormRefLink', 'code': 'contact', 'enumValue': null},
+    ]);
+  });
+
+  testWidgets("the embedded form's banner: a line per use as inline forms; the link Input marked (DS4.11, b6)", (tester) async {
+    await pump(tester);
+    extraAnswer = (name, vars) => name == 'ConfigUses' && vars['code'] == 'phoneNumberForm' && vars['formId'] == null
+        ? {'configUses': [
+            for (final (holder, owner, id) in [('phones', 'contactForm', 552), ('tRefPhones', 'tFormRefs', 101033)])
+              {'code': 'phoneNumberForm', 'kind': 'FORM', 'typeCode': 'FormRefForm', 'nodeId': id + 4, 'holderId': id,
+               'holderCode': holder, 'holderType': 'FormRef', 'ownerId': 1, 'ownerCode': owner, 'ownerType': 'DataForm',
+               'cleanedUp': false},
+          ]}
+        : null;
+    await openPhones(tester);
+    // a double-click on the inline forms opens the embedded form
+    await tester.tap(byTestId('designer.box.phones'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(byTestId('designer.box.phones'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Form phoneNumberForm'), findsOneWidget);
+    expect(byTestId('designer.banner.inlineForms.phones'), findsOneWidget);
+    expect(byTestId('designer.banner.inlineForms.tRefPhones'), findsOneWidget);
+    expect(find.text('shown as inline forms in phones (contactForm): contact is not drawn there; '
+        'Tables, inline forms and buttons are left out'), findsOneWidget);
+    expect(byTestId('designer.box.contact.notDrawn'), findsOneWidget);
+    expect(byTestId('designer.box.number.notDrawn'), findsNothing);
+  });
 }

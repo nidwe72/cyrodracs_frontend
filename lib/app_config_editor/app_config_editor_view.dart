@@ -370,6 +370,22 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     return askVisibility(context, hurt, action: action);
   }
 
+  /// The limit question before inline forms' new limits are saved
+  /// (formDesigner.md DS4.21; FD60 A, FD66 A; phase D4b): the stored
+  /// records outside them; true: save. Never on undo, redo or restore.
+  Future<bool> _askLimit(EditorNode node, int formRefId, int? min, int? max) async {
+    StepHurtInfo hurt;
+    try {
+      hurt = await _service.fetchStepHurt(formCode: node.owner.code, formRefId: formRefId, min: min, max: max);
+    } catch (_) {
+      return true; // advice: without an answer the save goes on
+    }
+    if (!mounted) return false;
+    final label = _modelOf(node.owner.id)?.label;
+    final records = label == null || label.isEmpty ? 'records' : '${label[0].toLowerCase()}${label.substring(1)}s';
+    return askLimit(context, hurt, code: node.label, pieces: node.label, records: records, min: min, max: max);
+  }
+
   Set<String> _taken(TreePlace place) {
     final owner = place.owner;
     if (owner == null) return {};
@@ -626,6 +642,14 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final forms = editorTree(tree, _kinds).children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
     final form = forms?.children.where((f) => f.id == id).firstOrNull;
     return form?.children.where((c) => c.typeCode == 'FormContent' && c.id != null).firstOrNull?.id ?? id;
+  }
+
+  /// Opens form [code] in the designer (its content selected), after the
+  /// leave question (a double-click on inline forms, DS4.21; D4b).
+  Future<void> _openForm(String code) async {
+    final id = _openFormId(_root, code);
+    if (id == null || !await _pending.mayLeave(context) || !mounted) return;
+    _select(id);
   }
 
   /// "Duplicate for this place" (formDesigner.md DS4.11; FD15 A, FD44 A;
@@ -1786,6 +1810,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                 onOpenNode: (id) => _selectGuarded(id),
                 onOpenMenu: _openMenu,
                 onDuplicateForPlace: _editable ? (use) => _duplicateForPlace(designerForm.label, use) : null,
+                onOpenForm: _openForm,
                 askBeforeStep: ({nodeIds, bindings, required parentId, slot, required action}) =>
                     _askBeforeStep(nodeIds: nodeIds, bindings: bindings, parentId: parentId, slot: slot, action: action),
                 onMenu: _pieceMenu,
@@ -1923,6 +1948,11 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
             containerId: containerId, expressionRef: expressionRef, path: path, not: not, action: 'Save'),
         afterRuleSaved: (id) => _tidyUp(id),
         extra: node.owner.form ? _layoutSection(node.owner.id, node.id) : null,
+        // D4b: a FormRef's form and link, a Wizard's after Finish with grey lines; the limit question
+        choiceList: node.owner.form
+            ? (kind, property) => _service.fetchChoiceList(kind, property, formId: node.owner.id, pieceId: node.id)
+            : null,
+        askLimit: node.owner.form ? ({required int formRefId, int? min, int? max}) => _askLimit(node, formRefId, min, max) : null,
       );
     }
     final owner = _placeAt(key)?.owner;

@@ -48,3 +48,51 @@ Future<bool> askVisibility(BuildContext context, StepHurtInfo hurt, {required St
   );
   return ok == true;
 }
+
+/// Asks before inline forms' new limits are saved (formDesigner.md DS4.21;
+/// FD60 A, FD66 A; phase D4b), in the shape of [askVisibility]: "phones: at
+/// most 1. In this database 4 contacts have more phones, for example
+/// Austrian Chess Federation (2 phones). They cannot be saved until a phone
+/// is removed." [pieces] names the inline forms' records (`phones`),
+/// [records] the form's (`contacts`); [max] a lowered, [min] a raised limit.
+/// True: save anyway. No stored record outside the limits: true at once.
+Future<bool> askLimit(BuildContext context, StepHurtInfo hurt,
+    {required String code, required String pieces, required String records, int? min, int? max}) async {
+  if (hurt.count == 0) return true;
+  final one = pieces.endsWith('s') ? pieces.substring(0, pieces.length - 1) : pieces;
+  final limit = [if (min != null) 'at least $min', if (max != null) 'at most $max'].join(' and ');
+  final n = hurt.capped ? '${hurt.count} or more' : '${hurt.count}';
+  final what = max != null ? 'more' : 'fewer';
+  final example = hurt.exampleLabel == null
+      ? ''
+      : ', for example ${hurt.exampleLabel}${hurt.exampleCount == null ? '' : ' (${hurt.exampleCount} ${hurt.exampleCount == 1 ? one : pieces})'}';
+  final until = max != null ? 'a $one is removed' : 'a $one is added';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Stored records break the new limit'),
+      content: SizedBox(
+        width: 440,
+        child: testId(
+          'designer.ask.limit',
+          Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('$code: $limit.'),
+            const SizedBox(height: 8),
+            testId(
+                'designer.ask.records',
+                Text('In this database $n $records have $what $pieces$example. '
+                    'They cannot be saved until $until.')),
+            const SizedBox(height: 8),
+            Text('The count is advice from this database, not proof.',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          ]),
+        ),
+      ),
+      actions: [
+        testId('designer.ask.cancel', TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel'))),
+        testId('designer.ask.ok', FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save anyway'))),
+      ],
+    ),
+  );
+  return ok == true;
+}
