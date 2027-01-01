@@ -108,6 +108,21 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
   /// step names the new form only. Empty after a reload.
   final Map<String, String> _copiedFrom = {};
 
+  /// The clipboard (formDesigner.md DS4.12 G8; phase D4b): the copied
+  /// pieces of one page of form [formCode], in tree order, for the editor
+  /// session (it survives opening another form, not a reload); a paste
+  /// pastes them as they are then.
+  ({List<DesignerBox> boxes, String formCode})? _clipboard;
+
+  /// The "please check" lines of each form after a paste (DS4.12; form code
+  /// → the plan's lines that are not FITS and its removed reload entries):
+  /// a line goes when its piece is deleted or the admin closes it.
+  final Map<String, ({List<PasteLineInfo> lines, List<String> removed})> _pleaseCheck = {};
+
+  /// A paste that was refused, in the admin's words (shown under the
+  /// designer's toolbar until the next selection or step).
+  String? _pasteRefusal;
+
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -288,6 +303,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       _multi.clear();
       _anchor = id;
     }
+    _pasteRefusal = null;
     String? found;
     void walk(AppConfigNode n, String key) {
       if (found != null) return;
@@ -851,6 +867,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       PieceMenuEntry(
           id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', action: _duplicateAction, greyed: _duplicateGreyed),
       PieceMenuEntry(id: 'rename', label: 'Rename', shortcut: 'F2', action: _renameAction),
+      PieceMenuEntry(id: 'copy', label: 'Copy', shortcut: 'Ctrl+C', action: _copy, greyed: _copyGreyed),
+      PieceMenuEntry(
+          id: 'paste',
+          label: _clipboard == null ? 'Paste' : 'Paste ${_clipboard!.boxes.length} ${_clipboard!.boxes.length == 1 ? 'piece' : 'pieces'}',
+          shortcut: 'Ctrl+V',
+          action: _editable ? _paste : null,
+          greyed: _pasteGreyed),
       ..._moveToPageEntry(at),
       ..._wrapEntries(),
       ..._unwrapEntry(),
@@ -862,6 +885,173 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
           action: _editable ? () => _changeKind(n, to, change!) : null,
         ),
     ]);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Copy and paste (formDesigner.md DS4.12; FD20 A, FD44 A, FD80 B; phase D4b)
+  // ---------------------------------------------------------------------------
+
+  /// Why Copy is greyed; null: it can copy the selection.
+  String? get _copyGreyed {
+    final place = _place;
+    if (place == null || !place.isPiece || place.owner == null) return 'select a piece';
+    if (!place.owner!.form) return 'copy and paste works between forms';
+    if (_selectedBoxes.isEmpty) return 'select a piece';
+    return null;
+  }
+
+  /// Ctrl+C: the selection of the open page, in tree order, for the editor session.
+  void _copy() {
+    final greyed = _copyGreyed;
+    if (greyed != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(greyed)));
+      return;
+    }
+    final boxes = _selectedBoxes;
+    setState(() => _clipboard = (boxes: boxes, formCode: _place!.owner!.code));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: testId('designer.copied', Text('${boxes.length} ${boxes.length == 1 ? 'piece' : 'pieces'} copied'))));
+  }
+
+  /// The first slot of [box] that takes pieces (as Enter): a Tabs → its
+  /// open Tab's page, a Wizard → its open Step's page.
+  DesignerSlot? _intoSlot(DesignerBox box) {
+    if (isPageBar(box)) {
+      final page = openPageOf(box, _place?.node.id, _openPages);
+      return page == null ? null : _intoSlot(page);
+    }
+    int order(DesignerSlot s) => switch (s.name) { 'content' => 0, 'children' => 1, _ => 2 };
+    final slots = [...box.slots]..sort((a, b) => order(a).compareTo(order(b)));
+    return slots.where((s) => s.holds != PlaceHolds.none).firstOrNull;
+  }
+
+  /// Where Ctrl+V pastes (DS4.12 G7): into the first slot of the selected
+  /// container (a selected slot itself, the form: its content), else right
+  /// after the selected piece; null: no form selected.
+  ({DesignerSlot slot, int? position})? get _pasteTarget {
+    final owner = _place?.owner;
+    if (owner == null || !owner.form) return null;
+    final form = _modelOf(owner.id);
+    if (form == null) return null;
+    final id = _place!.node.id;
+    final selectedSlot = form.slotById(id);
+    if (selectedSlot != null) return (slot: selectedSlot, position: null);
+    final box = form.box(id);
+    if (box == null) {
+      final content = form.content;
+      return content == null ? null : (slot: content, position: null);
+    }
+    final into = box.slots.isEmpty ? null : _intoSlot(box);
+    if (into != null) return (slot: into, position: null);
+    final slot = box.slot;
+    if (slot == null) return null;
+    return (slot: slot, position: slot.pieces.indexOf(box) + 1);
+  }
+
+  /// Why the clipboard cannot be pasted into [slot] (decided from the kind
+  /// descriptions, without a request); null: it fits.
+  String? _pasteGreyedAt(DesignerSlot slot) {
+    final boxes = _clipboard?.boxes;
+    if (boxes == null || boxes.isEmpty) return 'nothing copied';
+    for (final b in boxes) {
+      final v = placeVerdict(slot, Placing(kind: b.kind, label: '${kindLabel(b.kind)} ${b.code}', moving: b, actionType: b.actionType));
+      if (v.ok) continue;
+      if (b.kind == 'Tab' && slot.holds != PlaceHolds.tabs) return 'a tab stands only in a tab bar';
+      if (b.kind == 'Step' && slot.holds != PlaceHolds.steps) return 'a step stands only in a wizard';
+      return v.reason;
+    }
+    return null;
+  }
+
+  String? get _pasteGreyed {
+    if (_clipboard == null) return 'nothing copied';
+    final target = _pasteTarget;
+    if (target == null) return 'select a place in a form';
+    return _pasteGreyedAt(target.slot);
+  }
+
+  /// Ctrl+V / the menu's Paste at the target of [_pasteTarget].
+  Future<void> _paste() async {
+    final greyed = _pasteGreyed;
+    final target = _pasteTarget;
+    if (greyed != null || target == null) {
+      setState(() => _pasteRefusal = greyed);
+      return;
+    }
+    await _pasteAt(target.slot, target.position);
+  }
+
+  /// Pastes the clipboard into [slot] at [position] (null: the end): the
+  /// plan first (refused: its reason under the toolbar; a deleted source:
+  /// copy again), the visibility question, then one step; the plan's
+  /// lines become the form's "please check" list.
+  Future<void> _pasteAt(DesignerSlot slot, int? position) async {
+    final clip = _clipboard;
+    final parent = slot.parentId;
+    final owner = _place?.owner;
+    if (clip == null || parent == null || owner == null || !owner.form || !_editable) return;
+    final greyed = _pasteGreyedAt(slot);
+    if (greyed != null) {
+      setState(() => _pasteRefusal = greyed);
+      return;
+    }
+    if (!await _pending.mayLeave(context)) return;
+    final ids = [for (final b in clip.boxes) b.id!];
+    PastePlanInfo plan;
+    try {
+      plan = await _service.fetchPastePlan(ids, parentId: parent, slot: slot.slotName, position: position);
+    } catch (e) {
+      if (!mounted) return;
+      final text = '$e';
+      setState(() => _pasteRefusal = text.contains('no longer exists')
+          ? 'description was deleted since you copied it: copy again'
+          : text.replaceFirst('Exception: ', ''));
+      return;
+    }
+    if (!mounted) return;
+    if (!plan.allowed) {
+      setState(() => _pasteRefusal = plan.reason ?? 'it cannot be pasted here');
+      return;
+    }
+    setState(() => _pasteRefusal = null);
+    final bindings = [for (final b in clip.boxes) for (final x in [b, ...b.inside]) if (x.isInput && x.binding != null) x.binding!];
+    if (!await _askBeforeStep(bindings: bindings, parentId: parent, slot: slot.slotName, action: 'Paste')) return;
+    final before = _modelOf(owner.id)?.codes ?? const <String>{};
+    var newIds = <int>[];
+    final ok = await _step('', () async {
+      final tree = await _service.pasteNodes(ids, parentId: parent, slot: slot.slotName, position: position);
+      if (tree != null) newIds = _newPieces(tree, owner.id, before);
+      return tree;
+    }, selectIds: () => newIds);
+    if (!ok || !mounted) return;
+    final lines = [for (final l in plan.pieces) if (l.line != 'FITS') l];
+    if (lines.isNotEmpty || plan.removedReloads.isNotEmpty) {
+      setState(() => _pleaseCheck[owner.code] = (lines: lines, removed: plan.removedReloads));
+    }
+  }
+
+  /// The "please check" list of form [formCode] without the lines whose
+  /// piece is gone (DS4.12).
+  ({List<PasteLineInfo> lines, List<String> removed})? _checksOf(String formCode, DesignerForm? form) {
+    final c = _pleaseCheck[formCode];
+    if (c == null) return null;
+    final codes = form?.codes ?? const <String>{};
+    final lines = [for (final l in c.lines) if (codes.contains(l.code)) l];
+    if (lines.isEmpty && c.removed.isEmpty) return null;
+    return (lines: lines, removed: c.removed);
+  }
+
+  /// Closes line [code] (null: the whole list) of form [formCode].
+  void _closeCheck(String formCode, String? code) {
+    final c = _pleaseCheck[formCode];
+    if (c == null) return;
+    setState(() {
+      if (code == null) {
+        _pleaseCheck.remove(formCode);
+      } else {
+        _pleaseCheck[formCode] = (lines: [for (final l in c.lines) if (l.code != code) l], removed: c.removed);
+      }
+    });
   }
 
   /// The designer's model of form [formId] (a form of the tree shown), for
@@ -1541,6 +1731,14 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       if (_editable && _selectedBoxes.isNotEmpty) _wrap('Group');
       return KeyEventResult.handled;
     }
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyC) {
+      _copy();
+      return KeyEventResult.handled;
+    }
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyV) {
+      _paste();
+      return KeyEventResult.handled;
+    }
     if (ctrl && event.logicalKey == LogicalKeyboardKey.keyD) {
       _duplicateAction?.call();
       return KeyEventResult.handled;
@@ -1875,6 +2073,13 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                 onOpenForm: _openForm,
                 onUseForAdd: _editable ? (list) => _useForAdd(designerForm.label, list) : null,
                 onFormMenu: (at) => showPieceMenu(context, at, [_newWizardEntry(designerForm)]),
+                // copy and paste (DS4.12, D4b)
+                clipboardCount: _clipboard?.boxes.length,
+                pasteGreyedAt: _pasteGreyedAt,
+                onPasteAt: _editable ? (slot, index) => _pasteAt(slot, index) : null,
+                pasteRefusal: _pasteRefusal,
+                pleaseCheck: _checksOf(designerForm.label, _modelOf(designerForm.id)),
+                onCloseCheck: (code) => _closeCheck(designerForm.label, code),
                 askBeforeStep: ({nodeIds, bindings, required parentId, slot, required action}) =>
                     _askBeforeStep(nodeIds: nodeIds, bindings: bindings, parentId: parentId, slot: slot, action: action),
                 onMenu: _pieceMenu,

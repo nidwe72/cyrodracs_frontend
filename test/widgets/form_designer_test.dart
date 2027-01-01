@@ -1878,4 +1878,111 @@ void main() {
     await tester.pumpAndSettle();
     expect(byTestId('designer.form.newWizard'), findsOneWidget);
   });
+
+
+  Future<void> scrollTreeUp(WidgetTester tester) async {
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(pointer.hover(tester.getCenter(find.byType(ListView).first)));
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -3000)));
+    await tester.pumpAndSettle();
+  }
+
+  Map<String, dynamic> withDetailsPiece(Map<String, dynamic> c, Map<String, dynamic> piece) {
+    final f = (c['dataForms'] as List).firstWhere((f) => f['code'] == 'contactForm');
+    final tabs = (f['tree']['content']['children'] as List).first as Map;
+    final details = (tabs['children'] as List).first as Map;
+    ((details['content'] as Map)['children'] as List).add(piece);
+    return c;
+  }
+
+  testWidgets('copy and paste into another form: the plan, one step, the "please check" list and marks, one undo (DS4.12, b1)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tapBox(tester, 'website');
+    await ctrl(tester, LogicalKeyboardKey.keyC);
+    expect(find.text('1 piece copied'), findsOneWidget);
+    // the ＋ of a quiet place offers the clipboard first
+    await tester.tap(byTestId('designer.gap.6.plus'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: byTestId('designer.plus.paste'), matching: find.text('Paste 1 piece here')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    // another form: contactForm, right after the selected Box born_row
+    // (the tree mode on the way: the Form's panel in the designer's narrow
+    // sidebar overflows, a finding of D4b)
+    await tester.tap(byTestId('editor.mode.tree'));
+    await tester.pumpAndSettle();
+    await scrollTreeUp(tester);
+    await expand(tester, 'contactForm');
+    await expand(tester, 'contactForm_content');
+    await tapRow(tester, 'contactForm_tabs');
+    await designer(tester);
+    await tapBox(tester, 'born_row');
+    pastePlan = {'allowed': true, 'reason': null, 'removedReloads': ['website2: reload on kind removed (not in contactForm)'],
+      'pieces': [
+        {'sourceCode': 'website', 'code': 'website2', 'line': 'TWIN',
+         'words': 'two pieces on one value (website): website writes it, website2 is read-only'},
+      ]};
+    configChange = (c) => withDetailsPiece(c,
+        {'kind': 'DataFormElement', 'id': 1810, 'code': 'website2', 'editor': 'INPUT_STRING', 'binding': 'website', 'editable': true});
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    final plan = link.calls.singleWhere((c) => c.operationName == 'PastePlan').variables;
+    expect(plan['ids'], [1667]);
+    final paste = link.calls.singleWhere((c) => c.operationName == 'Paste').variables;
+    expect(paste['ids'], [1667]);
+    expect(paste['parentId'], plan['parentId']);
+    expect(paste['position'], plan['position']);
+    expect((paste['edit'] as Map).containsKey('step'), isFalse, reason: 'the server names the step');
+    expect(byTestId('designer.pleaseCheck'), findsOneWidget);
+    expect(byTestId('designer.pleaseCheck.website2'), findsOneWidget);
+    expect(find.text('website2: reload on kind removed (not in contactForm)'), findsOneWidget);
+    expect(byTestId('designer.box.website2.check'), findsOneWidget);
+    // a line closes on its own
+    await tester.tap(byTestId('designer.pleaseCheck.website2.close'));
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.pleaseCheck.website2'), findsNothing);
+    expect(byTestId('designer.box.website2.check'), findsNothing);
+
+    configChange = null;
+    await tester.tap(byTestId('treeEditor.undo'));
+    await tester.pumpAndSettle();
+    expect(link.calls.where((c) => c.operationName == 'UndoEdit'), hasLength(1));
+  });
+
+  testWidgets('Paste greyed for a Step into a Group, nothing sent; a deleted source: copy again (DS4.12, b1)', (tester) async {
+    await pump(tester);
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await scrollTreeUp(tester);
+    await expand(tester, 'newEventWizard');
+    await expand(tester, 'newEventWizard_content');
+    await tapRow(tester, 'eventSteps');
+    await designer(tester);
+    await tester.tap(byTestId('designer.page.seriesAndYear'));
+    await tester.pumpAndSettle();
+    await ctrl(tester, LogicalKeyboardKey.keyC);
+    expect(find.text('1 piece copied'), findsOneWidget);
+    await scrollTreeUp(tester);
+    await tapRow(tester, 'website');
+    await tester.tap(byTestId('designer.box.name'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: byTestId('designer.menu.paste'), matching: find.text('a step stands only in a wizard')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    expect(link.calls.where((c) => c.operationName == 'PastePlan'), isEmpty);
+    expect(find.descendant(of: byTestId('designer.refusal'), matching: find.text('a step stands only in a wizard')), findsOneWidget);
+
+    // a piece that fits, deleted since: nothing pasted
+    await tapBox(tester, 'kind');
+    await ctrl(tester, LogicalKeyboardKey.keyC);
+    extraAnswer = (name, vars) => name == 'PastePlan' ? {'__errors': [{'message': 'row 1643 no longer exists'}]} : null;
+    await tapBox(tester, 'website');
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    expect(find.descendant(of: byTestId('designer.refusal'), matching: find.text('description was deleted since you copied it: copy again')),
+        findsOneWidget);
+    expect(link.calls.where((c) => c.operationName == 'Paste'), isEmpty);
+  });
 }

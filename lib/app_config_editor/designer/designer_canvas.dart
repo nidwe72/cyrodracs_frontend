@@ -181,7 +181,11 @@ class DesignerCanvas extends StatefulWidget {
     this.onOpenForm,
     this.notDrawn = const {},
     this.onFormMenu,
+    this.checks = const {},
   });
+
+  /// The "please check" marks after a paste (code → red, the words; DS4.12, D4b).
+  final Map<String, (bool, String)> checks;
 
   /// The right-click menu of the form itself at [position] (global; D4b).
   final void Function(Offset position)? onFormMenu;
@@ -530,8 +534,11 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
   Widget _box(DesignerBox b) {
     final selected = b.id != null && (b.id == w.selectedId || w.selectedIds.length > 1 && w.selectedIds.contains(b.id));
     final isHidden = w.hidden.contains(b.code);
-    final border = b.broken
+    final check = w.checks[b.code];
+    final border = b.broken || (check != null && check.$1)
         ? Colors.red.shade400
+        : check != null
+        ? Colors.amber.shade700
         : selected
             ? Colors.blue.shade600
             : Colors.grey.shade400;
@@ -587,6 +594,10 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
           Text(b.subtitle, style: TextStyle(fontSize: 11, color: Colors.grey.shade700), overflow: TextOverflow.ellipsis),
         for (final p in b.problems)
           testId('designer.box.${b.code}.problem', Text(p, style: TextStyle(fontSize: 11, color: Colors.red.shade700))),
+        // "please check" after a paste (DS4.12, D4b)
+        if (check != null)
+          testId('designer.box.${b.code}.check',
+              Text(check.$2, style: TextStyle(fontSize: 11, color: check.$1 ? Colors.red.shade700 : Colors.amber.shade900))),
         // not drawn where this form is shown as inline forms (DS4.11, D4b)
         if (w.notDrawn[b.code] != null)
           testId('designer.box.${b.code}.notDrawn',

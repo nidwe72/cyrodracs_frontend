@@ -67,7 +67,32 @@ class FormDesignerView extends StatefulWidget {
     this.onOpenForm,
     this.onUseForAdd,
     this.onFormMenu,
+    this.clipboardCount,
+    this.pasteGreyedAt,
+    this.onPasteAt,
+    this.pasteRefusal,
+    this.pleaseCheck,
+    this.onCloseCheck,
   });
+
+  /// The number of pieces on the editor's clipboard (DS4.12, D4b); null: none.
+  final int? clipboardCount;
+
+  /// Why the clipboard does not fit place [slot]; null: it fits.
+  final String? Function(DesignerSlot slot)? pasteGreyedAt;
+
+  /// Pastes the clipboard at place [index] of [slot] (a quiet place's ＋).
+  final void Function(DesignerSlot slot, int index)? onPasteAt;
+
+  /// A refused paste in the admin's words (the editor's; under the toolbar).
+  final String? pasteRefusal;
+
+  /// The form's "please check" list after a paste (DS4.12): the plan's
+  /// lines and the removed reload entries; null: nothing to check.
+  final ({List<PasteLineInfo> lines, List<String> removed})? pleaseCheck;
+
+  /// Closes line [code] of the list (null: the whole list).
+  final void Function(String? code)? onCloseCheck;
 
   /// The right-click menu of the form (its header on the canvas; D4b).
   final void Function(Offset position)? onFormMenu;
@@ -558,11 +583,28 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     }
     if (!mounted) return;
     final kinds = pieceKindsFor(slot);
-    final picked = await showDialog<DesignerTool>(
+    final count = widget.clipboardCount;
+    final pasteGreyed = count == null ? null : widget.pasteGreyedAt?.call(slot);
+    const paste = 'paste';
+    final picked = await showDialog<Object>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text('Add to ${slot.place}'),
         children: [
+          // the clipboard first (DS4.12 G7, D4b), greyed with the reason
+          if (count != null && widget.onPasteAt != null)
+            testId(
+              'designer.plus.paste',
+              SimpleDialogOption(
+                onPressed: pasteGreyed != null ? null : () => Navigator.pop(context, paste),
+                child: Text(
+                  pasteGreyed == null
+                      ? 'Paste $count ${count == 1 ? 'piece' : 'pieces'} here'
+                      : 'Paste $count ${count == 1 ? 'piece' : 'pieces'}: $pasteGreyed',
+                  style: pasteGreyed == null ? const TextStyle(fontWeight: FontWeight.w600) : TextStyle(color: Colors.grey.shade500),
+                ),
+              ),
+            ),
           if (takesInput)
             for (final c in fields?.completions ?? const <BindingCompletion>[])
               if (!c.bound)
@@ -592,7 +634,11 @@ class _FormDesignerViewState extends State<FormDesignerView> {
         ],
       ),
     );
-    if (picked != null) await _place(picked, slot, index);
+    if (picked == paste) {
+      widget.onPasteAt?.call(slot, index);
+    } else if (picked is DesignerTool) {
+      await _place(picked, slot, index);
+    }
   }
 
   /// The first slot of [box] that takes pieces, for Enter and Alt+→
@@ -918,6 +964,69 @@ class _FormDesignerViewState extends State<FormDesignerView> {
     );
   }
 
+  /// The canvas marks of the "please check" lines (code → red, words).
+  Map<String, (bool, String)> _checks() {
+    final out = <String, (bool, String)>{};
+    for (final l in widget.pleaseCheck?.lines ?? const <PasteLineInfo>[]) {
+      final had = out[l.code];
+      out[l.code] = ((had?.$1 ?? false) || l.red, [if (had != null) had.$2, l.words ?? l.line].join(' · '));
+    }
+    return out;
+  }
+
+  /// The lasting "please check" list after a paste (DS4.12, D4b): red and
+  /// yellow lines, each a link selecting its piece, closed one by one or
+  /// all; the removed reload entries as grey lines.
+  Widget? _pleaseCheck(DesignerForm form) {
+    final c = widget.pleaseCheck;
+    if (c == null) return null;
+    return testId(
+      'designer.pleaseCheck',
+      Container(
+        color: Colors.orange.shade50,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Expanded(child: Text('Please check (after the paste):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+            testId(
+              'designer.pleaseCheck.close',
+              IconButton(
+                icon: const Icon(Icons.close, size: 14),
+                tooltip: 'Close the list',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => widget.onCloseCheck?.call(null),
+              ),
+            ),
+          ]),
+          for (final l in c.lines)
+            testId(
+              'designer.pleaseCheck.${l.code}',
+              Row(children: [
+                Icon(Icons.circle, size: 9, color: l.red ? Colors.red.shade600 : Colors.amber.shade700),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      final id = form.boxByCode(l.code)?.id;
+                      if (id != null) widget.onSelect(id);
+                    },
+                    child: Text('${l.code}: ${l.words ?? l.line}',
+                        style: const TextStyle(fontSize: 12, decoration: TextDecoration.underline)),
+                  ),
+                ),
+                testId(
+                  'designer.pleaseCheck.${l.code}.close',
+                  InkWell(onTap: () => widget.onCloseCheck?.call(l.code), child: const Icon(Icons.close, size: 12)),
+                ),
+              ]),
+            ),
+          for (final r in c.removed)
+            Text(r, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+        ]),
+      ),
+    );
+  }
+
   Widget _previewPane(DesignerForm form) {
     final description = ConfiguredForms(widget.root).form(form.code);
     if (description == null) return const Center(child: Text('The form is not in the configuration.'));
@@ -1016,10 +1125,12 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           onOpenForm: widget.onOpenForm,
           notDrawn: _notDrawn(),
           onFormMenu: widget.onFormMenu,
+          checks: _checks(),
         ),
       ),
     );
-    final refusal = _refusal;
+    final refusal = widget.pasteRefusal ?? _refusal;
+    final check = _pleaseCheck(form);
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1038,6 +1149,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
               ),
             ),
           if (banner != null) banner,
+          if (check != null && !_preview) check,
           if (widget.selectionBar != null && !_preview) widget.selectionBar!,
           const Divider(height: 1),
           Expanded(
