@@ -262,6 +262,10 @@ class DesignerCanvas extends StatefulWidget {
   State<DesignerCanvas> createState() => _DesignerCanvasState();
 }
 
+/// When the pointer last went up on an inline forms' box (code → time);
+/// outside the state, which a selection may rebuild between the clicks.
+final Map<String, DateTime> _lastUp = {};
+
 class _DesignerCanvasState extends State<DesignerCanvas> {
   final ScrollController _scroll = ScrollController();
   Timer? _edge;
@@ -620,7 +624,6 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
       behavior: HitTestBehavior.opaque,
       onTap: b.id == null ? null : () => _tap(b.id!),
       // inline forms: a double-click opens the embedded form (DS4.21, D4b)
-      onDoubleTap: b.isFormRef && b.rowForm != null && w.onOpenForm != null ? () => w.onOpenForm!(b.rowForm!) : null,
       onSecondaryTapDown: b.id == null || w.onMenu == null
           ? null
           : (d) {
@@ -651,6 +654,23 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
           ),
         ),
         childWhenDragging: Opacity(opacity: 0.3, child: card),
+        child: shown,
+      );
+    }
+    // inline forms: a double-click opens the embedded form (DS4.21, D4b).
+    // A Listener besides onDoubleTap: in the browser the box's Draggable
+    // keeps the double-tap recognizer from winning (found by the browser test)
+    if (b.isFormRef && b.rowForm != null && w.onOpenForm != null) {
+      shown = Listener(
+        onPointerUp: (_) {
+          final now = DateTime.now();
+          final last = _lastUp[b.code];
+          _lastUp[b.code] = now;
+          if (last != null && now.difference(last) < const Duration(milliseconds: 400)) {
+            _lastUp.remove(b.code);
+            w.onOpenForm!(b.rowForm!);
+          }
+        },
         child: shown,
       );
     }
