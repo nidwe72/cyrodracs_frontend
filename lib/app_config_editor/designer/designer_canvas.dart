@@ -180,7 +180,11 @@ class DesignerCanvas extends StatefulWidget {
     this.onHints,
     this.onOpenForm,
     this.notDrawn = const {},
+    this.onFormMenu,
   });
+
+  /// The right-click menu of the form itself at [position] (global; D4b).
+  final void Function(Offset position)? onFormMenu;
 
   /// A double-click on inline forms opens the embedded form [code] (DS4.21, D4b).
   final void Function(String code)? onOpenForm;
@@ -332,10 +336,13 @@ class _DesignerCanvasState extends State<DesignerCanvas> {
         Flexible(
           child: testId(
             'designer.form',
-            InkWell(
+            GestureDetector(
+              onSecondaryTapDown: w.onFormMenu == null ? null : (d) => w.onFormMenu!(d.globalPosition),
+              child: InkWell(
               onTap: () => w.onSelect(form.id),
               child: Text('Form ${form.code}${form.label == null ? '' : ' · ${form.label}'}',
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+            ),
             ),
           ),
         ),

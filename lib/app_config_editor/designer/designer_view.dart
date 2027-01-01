@@ -66,7 +66,11 @@ class FormDesignerView extends StatefulWidget {
     this.onDuplicateForPlace,
     this.onOpenForm,
     this.onUseForAdd,
+    this.onFormMenu,
   });
+
+  /// The right-click menu of the form (its header on the canvas; D4b).
+  final void Function(Offset position)? onFormMenu;
 
   /// "use for ＋ Add of a list": the wizard form becomes the add form of
   /// the menu entry [viewNodeId] (DS4.10, D4b); null: not offered.
@@ -1011,6 +1015,7 @@ class _FormDesignerViewState extends State<FormDesignerView> {
           onMenu: widget.onMenu == null ? null : (b, at) => widget.onMenu!(b.id!, at),
           onOpenForm: widget.onOpenForm,
           notDrawn: _notDrawn(),
+          onFormMenu: widget.onFormMenu,
         ),
       ),
     );

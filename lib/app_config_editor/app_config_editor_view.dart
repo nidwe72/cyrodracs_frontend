@@ -8,6 +8,7 @@ import 'app_config_detail_panel.dart';
 import 'config_kinds.dart';
 import 'config_node_data_source.dart';
 import 'designer/ask_dialog.dart';
+import 'designer/new_wizard_dialog.dart';
 import 'designer/batch_panel.dart';
 import 'designer/designer_model.dart';
 import 'designer/designer_view.dart';
@@ -657,6 +658,43 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
     final forms = editorTree(tree, _kinds).children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
     final form = forms?.children.where((f) => f.id == id).firstOrNull;
     return form?.children.where((c) => c.typeCode == 'FormContent' && c.id != null).firstOrNull?.id ?? id;
+  }
+
+  /// "New wizard from this form" as a menu entry (the form's right-click
+  /// menu; DS4.22, D4b); greyed on a wizard form.
+  PieceMenuEntry _newWizardEntry(AppConfigNode form) => PieceMenuEntry(
+        id: 'newWizard',
+        label: 'New wizard from this form',
+        greyed: form.formIsWizard ? 'it is a wizard already' : null,
+        action: _editable ? () => _newWizard(form) : null,
+      );
+
+  /// "New wizard from this form" (formDesigner.md DS4.22; FD54 A; phase
+  /// D4b): the server's proposal in the dialog, then one step; the new form
+  /// opens, undo opens [form] again (remembered as its source).
+  Future<void> _newWizard(AppConfigNode form) async {
+    final id = form.id;
+    if (id == null || !_editable) return;
+    if (!await _pending.mayLeave(context)) return;
+    WizardProposalInfo proposal;
+    try {
+      proposal = await _service.fetchWizardProposal(id);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+      return;
+    }
+    if (!mounted) return;
+    final forms = _root?.children.where((c) => c.isCollection && c.label == 'dataForms').firstOrNull;
+    final taken = {for (final f in forms?.children ?? const <AppConfigNode>[]) f.label};
+    final choice = await showNewWizardDialog(context, formCode: form.label, proposal: proposal, taken: taken);
+    if (choice == null || !mounted) return;
+    int? newId;
+    final ok = await _step('new wizard ${choice.code} from ${form.label}', () async {
+      final tree = await _service.newWizardFromForm(id, code: choice.code, label: choice.label, steps: choice.steps);
+      newId = _openFormId(tree, choice.code);
+      return tree;
+    }, selectId: () => newId);
+    if (ok) _copiedFrom[choice.code] = form.label;
   }
 
   /// "use for ＋ Add of a list" (formDesigner.md DS4.10; phase D4b): the
@@ -1836,6 +1874,7 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
                 onDuplicateForPlace: _editable ? (use) => _duplicateForPlace(designerForm.label, use) : null,
                 onOpenForm: _openForm,
                 onUseForAdd: _editable ? (list) => _useForAdd(designerForm.label, list) : null,
+                onFormMenu: (at) => showPieceMenu(context, at, [_newWizardEntry(designerForm)]),
                 askBeforeStep: ({nodeIds, bindings, required parentId, slot, required action}) =>
                     _askBeforeStep(nodeIds: nodeIds, bindings: bindings, parentId: parentId, slot: slot, action: action),
                 onMenu: _pieceMenu,
@@ -1993,7 +2032,22 @@ class _AppConfigEditorViewState extends State<AppConfigEditorView> {
       onDelete: owner != null && owner.form && node?.typeCode == 'DataFormElement' && node?.id != null
           ? (n) => _deleteWithUses(n, owner.id, _placeAt(key)?.container?.id)
           : null,
-      extra: owner != null && owner.form && node?.typeCode == 'DataFormElement' ? _layoutSection(owner.id, node?.id) : null,
+      extra: owner != null && owner.form && node?.typeCode == 'DataFormElement'
+          ? _layoutSection(owner.id, node?.id)
+          : node?.typeCode == 'DataForm' && node?.id != null && node!.formTree != null
+              // a tree form's panel: "New wizard from this form" (DS4.22, D4b)
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: testId(
+                    'designer.form.newWizard',
+                    OutlinedButton.icon(
+                      onPressed: _editable && !node.formIsWizard ? () => _newWizard(node) : null,
+                      icon: const Icon(Icons.auto_fix_high, size: 16),
+                      label: const Text('New wizard from this form'),
+                    ),
+                  ),
+                )
+              : null,
       // a select's list with hints and "Create list …" (DS4.9, FD87 D; D4b)
       choiceList: owner != null && owner.form && node?.typeCode == 'DataFormElement' && node?.id != null
           ? (property) => _service.fetchChoiceList('DataFormElement', property, formId: owner.id, pieceId: node!.id)

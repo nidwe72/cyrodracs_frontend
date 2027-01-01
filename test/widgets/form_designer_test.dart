@@ -1804,4 +1804,78 @@ void main() {
     expect(byTestId('designer.delete.inside'), findsNothing);
     expect(link.calls.where((c) => c.operationName == 'DeleteNode'), isEmpty);
   });
+
+  testWidgets('New wizard from this form: the dialog from the proposal, 2 of 4 steps ticked; Create opens it, undo the source (DS4.22, b8)', (tester) async {
+    await pump(tester);
+    wizardProposal = {
+      'code': 'contactOverviewFormWizard', 'label': 'New Contact overview',
+      'steps': [
+        {'label': 'Details', 'code': 'details', 'ticked': true, 'reason': null, 'pieces': [
+          {'id': 1643, 'code': 'kind', 'ticked': true, 'reason': null},
+          {'id': 1650, 'code': 'created', 'ticked': false, 'reason': 'set by the server'},
+        ]},
+        {'label': 'Addresses', 'code': 'addresses', 'ticked': true, 'reason': null, 'pieces': [
+          {'id': 552, 'code': 'phones', 'ticked': true, 'reason': null},
+          {'id': 560, 'code': 'addresses', 'ticked': false, 'reason': 'left out: a table needs a saved record'},
+        ]},
+        {'label': 'Jobs & members', 'code': 'jobsMembers', 'ticked': false, 'reason': 'only tables', 'pieces': [
+          {'id': 570, 'code': 'jobs', 'ticked': false, 'reason': 'left out: a table needs a saved record'},
+        ]},
+        {'label': 'Tags & events', 'code': 'tagsEvents', 'ticked': false, 'reason': 'only tables', 'pieces': []},
+      ],
+      'leftOut': [{'piece': 'date', 'what': 'reload on year removed', 'reason': 'year not copied'}],
+    };
+    await openOverview(tester);
+    await tapRow(tester, 'website');
+    await designer(tester);
+    await tester.tap(byTestId('designer.form'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(byTestId('designer.menu.newWizard'));
+    await tester.pumpAndSettle();
+    expect(link.calls.singleWhere((c) => c.operationName == 'WizardProposal').variables['formId'], 1641);
+    expect(byTestId('designer.newWizard'), findsOneWidget);
+    Checkbox tick(int i) => tester.widget<Checkbox>(find.descendant(of: byTestId('designer.newWizard.step.$i.tick'), matching: find.byType(Checkbox)));
+    expect([for (var i = 0; i < 4; i++) tick(i).value], [true, true, false, false]);
+    expect(find.descendant(of: byTestId('designer.newWizard.step.2.reason'), matching: find.text('only tables')), findsOneWidget);
+    expect(find.text('created (set by the server)'), findsOneWidget);
+    expect(find.text('addresses (left out: a table needs a saved record)'), findsOneWidget);
+    expect(find.text('date: reload on year removed (year not copied)'), findsOneWidget);
+    final code = tester.widget<TextField>(find.descendant(of: byTestId('designer.newWizard.code'), matching: find.byType(TextField)));
+    expect(code.controller!.text, 'contactOverviewFormWizard');
+    // rename step 2
+    await tester.enterText(find.descendant(of: byTestId('designer.newWizard.step.1.label'), matching: find.byType(TextField)), 'Phones');
+    await tester.pumpAndSettle();
+
+    configChange = (c) => withFormCopy(c, 'contactOverviewForm', 'contactOverviewFormWizard', 5100);
+    undoTargets = [
+      {'name': 'new wizard contactOverviewFormWizard from contactOverviewForm', 'targetKind': 'FORM', 'targetId': 5100,
+       'targetCode': 'contactOverviewFormWizard', 'nodeIds': [5100]},
+    ];
+    await tester.tap(byTestId('designer.newWizard.ok'));
+    await tester.pumpAndSettle();
+    final made = link.calls.singleWhere((c) => c.operationName == 'NewWizardFromForm').variables;
+    expect(made['formId'], 1641);
+    expect(made['code'], 'contactOverviewFormWizard');
+    expect(made['label'], 'New Contact overview');
+    expect(made['steps'], [
+      {'label': 'Details', 'ids': [1643]},
+      {'label': 'Phones', 'ids': [552]},
+    ]);
+    expect(find.textContaining('Form contactOverviewFormWizard'), findsOneWidget);
+
+    configChange = null;
+    await tester.tap(byTestId('treeEditor.undo'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Form contactOverviewForm · '), findsOneWidget);
+  });
+
+  testWidgets("the Form's panel offers New wizard from this form (DS4.22, b8)", (tester) async {
+    await pump(tester);
+    await expand(tester, 'default');
+    await expand(tester, 'dataForms');
+    await tapRow(tester, 'eventForm');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(byTestId('designer.form.newWizard'), findsOneWidget);
+  });
 }
